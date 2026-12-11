@@ -10,6 +10,13 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded all locked dependencies to their latest compatible versions
+  (NiceGUI 4.1.0, pandas 3.1.2, playwright 1.66.0, fastapi 0.167.0,
+  ruff 0.17.7, among others). Run `mise run install-browsers` after syncing
+  to fetch the matching Chromium build.
+
 ## [0.6.0] - 2026-10-28
 
 ### Changed
