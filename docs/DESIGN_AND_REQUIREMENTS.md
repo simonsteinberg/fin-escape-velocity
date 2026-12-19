@@ -761,7 +761,8 @@ locally; the app loads nothing from an external host.
 Python does not know the scheme `auto` resolves to. `static/frame.js` therefore
 builds an ECharts theme from the active tokens in the browser and applies it with
 `setTheme` once the chart exists and whenever `body--dark` changes; a theme, unlike
-options, survives the option updates of a forecast run. Series take the eight
+options, survives the option updates of a forecast run. Series hidden through the
+legend stay hidden across a scheme change. Series take the eight
 `--series-*` colors in column order; from the ninth on the colors repeat with a
 dashed line (`ui_view.chart_series`). The same script drives the section rail.
 

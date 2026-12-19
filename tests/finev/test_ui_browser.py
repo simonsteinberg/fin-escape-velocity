@@ -121,6 +121,12 @@ def test_chart_follows_auto_toggle_and_os_changes(
 ) -> None:
     page = _open(browser, app_url)
     toggle = page.get_by_role("button", name="Color scheme")
+    hidden = """getElement(document.querySelector(".fev-chart")).chart
+      .getOption().legend[0].selected.Notgroschen"""
+    page.evaluate(
+        """getElement(document.querySelector(".fev-chart")).chart
+          .dispatchAction({type: "legendUnSelect", name: "Notgroschen"})"""
+    )
 
     _assert_chart_matches_scheme(page, dark=True)  # auto, OS dark
     page.emulate_media(color_scheme="light")
@@ -129,6 +135,8 @@ def test_chart_follows_auto_toggle_and_os_changes(
     _assert_chart_matches_scheme(page, dark=False)  # light
     toggle.click()
     _assert_chart_matches_scheme(page, dark=True)  # dark
+    # A series hidden through the legend stays hidden throughout.
+    assert page.evaluate(hidden) is False
     # A new series count replaces the chart options; the theme must survive.
     page.get_by_role("button", name="Add asset").click()
     page.wait_for_timeout(500)

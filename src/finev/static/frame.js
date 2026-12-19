@@ -107,8 +107,12 @@
   const themeChart = () => {
     const element = document.querySelector(".fev-chart");
     const chart = element && getElement(element)?.chart;
-    chart?.setTheme(chartTheme());
-    return Boolean(chart);
+    if (!chart) return false;
+    // setTheme() shows every series again; keep the ones the user hid.
+    const selected = chart.getOption().legend[0].selected;
+    chart.setTheme(chartTheme());
+    chart.setOption({ legend: { selected } });
+    return true;
   };
 
   document.addEventListener("DOMContentLoaded", () => {
