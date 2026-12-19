@@ -10,6 +10,28 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded all locked dependencies to their latest compatible versions
+  (NiceGUI 4.2.0, fastapi 0.168.3, starlette 1.11.2, uvicorn 0.58.0,
+  mypy 2.5.0, playwright 1.66.1, ruff 0.17.8, among others). Run
+  `mise run install-browsers` after syncing to fetch the matching Chromium
+  build.
+- Number inputs set `precision` explicitly, because NiceGUI 4.2.0 no longer
+  rounds the stored value to the display `format`. A value typed with extra
+  decimals is still rounded when the field loses focus, so the forecast uses
+  the number shown.
+
+### Security
+
+- NiceGUI 4.2.0 replaces `orjson`, which has unpatched vulnerabilities
+  reachable through every socket message, with its patched fork `meteorjson`
+  ([GHSA-v8r2-w4jh-4x2g](https://github.com/zauberzeug/nicegui/security/advisories/GHSA-v8r2-w4jh-4x2g)).
+- NiceGUI 4.2.0 also removes the generated routes of source elements such as
+  `ui.image` for file names that need URL encoding, which leaked one route per
+  page load
+  ([GHSA-78p7-qr38-4v6c](https://github.com/zauberzeug/nicegui/security/advisories/GHSA-78p7-qr38-4v6c)).
+
 ## [0.6.1] - 2026-12-11
 
 ### Changed
