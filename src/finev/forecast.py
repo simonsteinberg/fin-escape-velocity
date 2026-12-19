@@ -670,9 +670,12 @@ def _build_depot_plan(
         )
     start_age = metadata.start_age_months
     payout_end = asset.avd_payout_end_age * 12
-    if payout_end <= start_age:
+    # The first simulated payout falls one month after the forecast start, so
+    # a plan ending then would never pay out and lock the money forever.
+    if payout_end <= start_age + 1:
         raise ValueError(
-            f"Asset '{asset.name}' payout plan must end after the current age"
+            f"Asset '{asset.name}' payout plan must end at least two months "
+            "after the current age"
         )
     planned_start = asset.avd_payout_start_age * 12
     takes_lump_sum = (

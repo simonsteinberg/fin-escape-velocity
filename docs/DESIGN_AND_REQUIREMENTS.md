@@ -590,7 +590,9 @@ reviewed every twelve months. That is 100% where the law asks for at least 80%,
 at a review interval shorter than the three years it allows. The rest keeps
 earning the gain rate, and the last instalment pays out everything that is left,
 so the depot is at exactly zero when the user reaches the end age. A payout that
-began before the forecast start continues without another one-time payment.
+began before the forecast start continues without another one-time payment. A
+plan that ends less than two months after the current age is rejected, because no
+monthly payout would be left to simulate.
 
 **Where the money goes.** The net one-time payment is credited like the refund.
 The net instalment covers the withdrawal need that is left after the pensions;

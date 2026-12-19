@@ -499,3 +499,21 @@ def test_second_depot_and_finished_plan_are_rejected() -> None:
         )
     with pytest.raises(ValueError, match="after the current age"):
         forecast_wealth(_profile(86), [_depot(current_value=1), _cash()])
+
+
+def test_plan_without_a_single_payout_month_is_rejected() -> None:
+    assets = [
+        _depot(current_value=100_000, annual_gain_rate=0.06),
+        _cash(),
+    ]
+    # One month before the plan end nothing could ever be paid out.
+    with pytest.raises(ValueError, match="at least two months after"):
+        forecast_wealth(
+            _profile(84, current_age_months=11, end_age=95), assets
+        )
+
+    df = forecast_wealth(
+        _profile(84, current_age_months=10, end_age=95), assets
+    )
+    assert df[NAME].iloc[1] == 0.0
+    assert df["Cash"].iloc[1] == pytest.approx(100_000)
