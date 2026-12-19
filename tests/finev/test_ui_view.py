@@ -311,11 +311,15 @@ def test_depot_contribution_hint_says_what_the_switch_does(
         0.0,
         avd_contribute_after_retirement=on,
     )
-    for language in ("en", "de"):
+    for language, debt_rule in (
+        ("en", "Nothing is paid in while you have debt"),
+        ("de", "Solange du Schulden hast, wird nichts eingezahlt"),
+    ):
         hint = depot_contribution_hint(
             depot, age * 12, retirement * 12, make_translator(language)
         )
         assert "{" not in hint
+        assert (debt_rule in hint) == ("until the payout" in expected)
         if language == "en":
             assert expected in hint
             # The assumption is stated wherever it affects the result.

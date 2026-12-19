@@ -631,8 +631,10 @@ The order within such a month is:
 The contribution comes after everything the user has to pay, because it is
 voluntary. It also comes after the top-up: the emergency buffer is there for the
 months in which money is short, and the depot is locked. Nothing is paid in while
-there is debt. An investment loan that is being repaid does not count as debt
-here. If the ETF and Cash assets cannot cover the contribution, they are sold in
+there is debt. The forecast does not repay debt from savings, so an overdraft from
+before retirement can block all of these contributions even next to a large ETF;
+the row names this rule. An investment loan that is being repaid does not count as
+debt here. If the ETF and Cash assets cannot cover the contribution, they are sold in
 full and the depot gets exactly what is left after tax. So a contribution never
 borrows in its own month. It does lock money away, though, which can bring a
 later shortfall forward.

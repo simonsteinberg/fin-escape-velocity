@@ -339,6 +339,36 @@ def test_nothing_is_paid_in_while_there_is_debt() -> None:
     assert _at(df, 62)[NAME] == pytest.approx(150 + 75)
 
 
+@pytest.mark.parametrize(
+    ("price", "pays_in"), [(35_000, True), (41_000, False)]
+)
+def test_old_debt_blocks_contributions_even_next_to_a_large_etf(
+    price: float, pays_in: bool
+) -> None:
+    def run(on: bool) -> pd.DataFrame:
+        return forecast_wealth(
+            _profile(40, debt_interest_rate=0.08),
+            [
+                _depot(avd_contribute_after_retirement=on),
+                _etf(
+                    20_000, annual_gain_rate=0.06, monthly_contribution=1_500
+                ),
+                _asset(
+                    AssetType.INVESTMENT,
+                    0,
+                    investment_amount=price,
+                    investment_age=41,
+                ),
+            ],
+            WithdrawalPlan(monthly_withdrawal=1_000),
+        )
+
+    # Savings never repay debt, so the dearer purchase leaves an overdraft.
+    df = run(True)
+    assert _at(df, 60)["ETF"] > 600_000
+    assert df.equals(run(False)) is not pays_in
+
+
 def test_buffer_top_up_goes_before_the_contribution() -> None:
     df = forecast_wealth(
         _profile(), [_depot(), _buffer(100_000, rate=0.02), _cash(200)]
