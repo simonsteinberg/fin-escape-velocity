@@ -10,7 +10,9 @@ import pytest
 
 from finev.altersvorsorge import (
     DepotLedger,
+    contribution_stop,
     first_capped_year,
+    first_year_support,
     grundzulage,
     kinderzulage,
     monthly_payout,
@@ -195,6 +197,24 @@ def test_first_capped_year_stops_at_the_payout_start() -> None:
     assert first_capped_year(depot, 60 * 12, 70 * 12, RULES) == 4
     # The fourth year has only eleven payments, which stay below the cap.
     assert first_capped_year(depot, 61 * 12, 70 * 12, RULES) is None
+
+
+@pytest.mark.parametrize(
+    ("on", "retirement", "stop", "payments"),
+    [(False, 60, 60, 3), (True, 60, 67, 12), (True, 68, 67, 0)],
+)
+def test_contribution_stop_follows_the_switch(
+    on: bool, retirement: int, stop: int, payments: int
+) -> None:
+    depot = _depot(
+        monthly_contribution=150, avd_contribute_after_retirement=on
+    )
+    assert contribution_stop(depot, retirement * 12) == stop * 12
+    # The first-year figures on the asset row use the same stop.
+    paid, _ = first_year_support(
+        depot, retirement * 12 - 4, retirement * 12, RULES
+    )
+    assert paid == 150 * payments
 
 
 def test_monthly_payout_meets_the_legal_minimum() -> None:
