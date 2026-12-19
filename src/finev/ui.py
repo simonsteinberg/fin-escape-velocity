@@ -324,7 +324,8 @@ def _rate_bound_inputs(
 ) -> tuple[ui.number, ui.number]:
     """Render the optional lower and upper bound of a rate side by side.
 
-    The pair fills one cell of a two-column grid, next to its rate.
+    The pair fills one cell of a two-column grid, next to its rate. On phones
+    the rate and the pair take a full row each (see ``static/theme.css``).
 
     Args:
         values: Current lower and upper bound in percent.
@@ -356,7 +357,7 @@ def _rate_bound_inputs(
         )
         return number
 
-    with ui.grid(columns=2).classes("w-full gap-2"):
+    with ui.grid(columns=2).classes("w-full gap-2 fev-bounds"):
         return (
             bound("rate.lower", values[0], commits[0]),
             bound("rate.upper", values[1], commits[1]),

@@ -287,6 +287,21 @@ def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
+def test_bound_labels_fit_on_a_phone(
+    browser: Browser, app_url: str, tmp_path: Path, language: str
+) -> None:
+    (tmp_path / "state.json").write_text(json.dumps({"language": language}))
+    t = make_translator(language)
+    page = _open(browser, app_url, width=390)
+
+    cut = page.evaluate(_CUT_LABELS_JS)
+
+    for key in ("rate.lower", "rate.upper"):
+        assert page.get_by_label(t(key)).count() == 4
+        assert t(key) not in cut
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
 def test_depot_row_fits_the_layout(
     browser: Browser,

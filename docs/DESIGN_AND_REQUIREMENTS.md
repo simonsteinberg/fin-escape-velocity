@@ -846,7 +846,8 @@ whenever the kind or name of any series changes, and carries over which series t
 user has hidden.
 
 The bound inputs sit in one half-width cell next to their rate, are empty by default
-and show "optional". The chart title has a help icon that explains the area.
+and show "optional". Below 560px the rate and its pair of bounds take a full row
+each, so the labels stay readable. The chart title has a help icon that explains the area.
 
 **Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and
 Python does not know the scheme `auto` resolves to. `static/frame.js` therefore
