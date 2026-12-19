@@ -38,6 +38,10 @@ saving into an ETF:
 ETF withdrawals apply taxes at 26.25% on 70% of the gains portion. The
 console output includes yearly taxes and net cashflow.
 
+In the app you can also add a state-subsidised pension depot
+(Altersvorsorgedepot, from 2027). The rules and their sources are in
+[docs/sources/altersvorsorgedepot.md](docs/sources/altersvorsorgedepot.md).
+
 To customize the console defaults, edit `src/finev/cli.py`.
 
 ## Project Setup and Customization
