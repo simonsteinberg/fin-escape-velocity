@@ -117,10 +117,41 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_children": "Children with Kindergeld",
         "asset.avd_child_benefit_end_age": "Your age when Kindergeld ends",
         "asset.avd_marginal_tax_rate": "Marginal tax rate today (%)",
+        "asset.avd_contribute_after_retirement": (
+            "Keep paying in after early retirement"
+        ),
+        "asset.avd_contribute_note_off": (
+            "Contributions stop when you retire at {retirement}. Turn this on "
+            "to keep paying in from your ETF and Cash until the payout starts "
+            "at {start}."
+        ),
+        "asset.avd_contribute_note_off_retired": (
+            "Contributions have stopped because you are retired. Turn this on "
+            "to keep paying in from your ETF and Cash until the payout starts "
+            "at {start}."
+        ),
+        "asset.avd_contribute_note_on": (
+            "From retirement until the payout starts at {start}, the "
+            "contribution comes out of your ETF and Cash. Living costs go "
+            "first, and selling ETF shares costs tax. The forecast assumes "
+            "that the state subsidy continues and that your marginal tax rate "
+            "stays the same. The subsidy generally requires eligibility, for "
+            "example compulsory pension insurance, so the result can be too "
+            "high."
+        ),
+        "asset.avd_contribute_note_unused": (
+            "No effect with your current ages: this only matters between an "
+            "early retirement and the payout start at {start}."
+        ),
         "asset.avd_payout_option": "Payout",
         "asset.avd_payout_monthly": "Monthly payout only",
         "asset.avd_payout_lump_sum": (
             "One-time payment plus smaller monthly payout"
+        ),
+        "asset.avd_lump_sum_note": (
+            "After tax, the one-time payment first repays any debt. The rest "
+            "goes into your ETF in the same month and keeps earning there "
+            "(into Cash if you have no ETF)."
         ),
         "asset.avd_lump_sum_ratio": "One-time payment (%, max. {lump_max})",
         "asset.avd_payout_start_age": "Payout start age ({start_min} to {start_max})",
@@ -395,9 +426,41 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_children": "Kinder mit Kindergeld",
         "asset.avd_child_benefit_end_age": "Dein Alter am Kindergeld-Ende",
         "asset.avd_marginal_tax_rate": "Grenzsteuersatz heute (%)",
+        "asset.avd_contribute_after_retirement": (
+            "Nach frühem Ruhestand weiter einzahlen"
+        ),
+        "asset.avd_contribute_note_off": (
+            "Die Beiträge enden mit deinem Ruhestand mit {retirement}. "
+            "Schalte dies ein, um bis zum Auszahlungsbeginn mit {start} aus "
+            "ETF und Cash weiter einzuzahlen."
+        ),
+        "asset.avd_contribute_note_off_retired": (
+            "Die Beiträge haben geendet, weil du im Ruhestand bist. Schalte "
+            "dies ein, um bis zum Auszahlungsbeginn mit {start} aus ETF und "
+            "Cash weiter einzuzahlen."
+        ),
+        "asset.avd_contribute_note_on": (
+            "Vom Ruhestand bis zum Auszahlungsbeginn mit {start} kommt der "
+            "Beitrag aus deinem ETF und Cash. Lebenshaltungskosten gehen vor, "
+            "und der Verkauf von ETF-Anteilen kostet Steuern. Die Prognose "
+            "nimmt an, dass die staatliche Förderung weiterläuft und dein "
+            "Grenzsteuersatz gleich bleibt. Die Förderung setzt in der Regel "
+            "eine Förderberechtigung voraus, zum Beispiel als "
+            "Pflichtversicherte in der gesetzlichen Rentenversicherung. Das "
+            "Ergebnis kann daher zu hoch sein."
+        ),
+        "asset.avd_contribute_note_unused": (
+            "Mit deinen Altersangaben ohne Wirkung: Das zählt nur zwischen "
+            "einem frühen Ruhestand und dem Auszahlungsbeginn mit {start}."
+        ),
         "asset.avd_payout_option": "Auszahlung",
         "asset.avd_payout_monthly": "Nur monatliche Auszahlung",
         "asset.avd_payout_lump_sum": "Einmalzahlung plus kleinere Monatsrate",
+        "asset.avd_lump_sum_note": (
+            "Nach Steuern tilgt die Einmalzahlung zuerst Schulden. Der Rest "
+            "fließt im selben Monat in deinen ETF und erwirtschaftet dort "
+            "weiter Rendite (ohne ETF in Cash)."
+        ),
         "asset.avd_lump_sum_ratio": "Einmalzahlung (%, max. {lump_max})",
         "asset.avd_payout_start_age": "Auszahlung ab Alter ({start_min} bis {start_max})",
         "asset.avd_payout_end_age": "Auszahlung bis Alter (ab {end_min})",

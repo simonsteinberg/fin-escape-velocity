@@ -16,6 +16,7 @@ from finev.ui_view import (
     add_total_range,
     asset_value_columns,
     chart_series,
+    depot_contribution_hint,
     depot_subsidy_note,
     depot_text_values,
     export_csv_filename,
@@ -287,6 +288,40 @@ def test_depot_note_names_a_missing_or_reached_child_benefit_age() -> None:
 def test_depot_note_tells_an_uncounted_refund_from_none() -> None:
     assert "tax refund not counted" in _note()
     assert "0 EUR tax refund to you" in _note(avd_marginal_tax_rate=0.1)
+
+
+@pytest.mark.parametrize(
+    ("age", "retirement", "on", "expected"),
+    [
+        (40, 60, False, "Contributions stop when you retire at 60."),
+        (40, 60, True, "until the payout starts at 67"),
+        (62, 60, False, "Contributions have stopped"),
+        (62, 60, True, "until the payout starts at 67"),
+        (40, 67, False, "No effect"),
+        (40, 68, True, "No effect"),
+        (67, 60, True, "No effect"),
+    ],
+)
+def test_depot_contribution_hint_says_what_the_switch_does(
+    age: int, retirement: int, on: bool, expected: str
+) -> None:
+    depot = Asset(
+        "AVD",
+        AssetType.ALTERSVORSORGEDEPOT,
+        0.0,
+        avd_contribute_after_retirement=on,
+    )
+    for language in ("en", "de"):
+        hint = depot_contribution_hint(
+            depot, age * 12, retirement * 12, make_translator(language)
+        )
+        assert "{" not in hint
+        if language == "en":
+            assert expected in hint
+            # The assumption is stated wherever it affects the result.
+            assert ("subsidy continues" in hint) == (
+                "until the payout" in expected
+            )
 
 
 def test_depot_note_without_any_contribution_month() -> None:

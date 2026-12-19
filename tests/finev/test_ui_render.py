@@ -140,6 +140,51 @@ def test_depot_shows_lump_sum_fields_only_for_that_option() -> None:
         assert label in lump_sum
 
 
+def test_depot_row_says_where_the_one_time_payment_goes() -> None:
+    depot = AssetType.ALTERSVORSORGEDEPOT.value
+    text = make_translator("en")("asset.avd_lump_sum_note")
+
+    assert "ETF" in text and "debt" in text
+    assert text not in _rendered_labels(type=depot)
+    assert text in _rendered_labels(type=depot, avd_payout_option="lump_sum")
+
+
+def test_depot_switch_keeps_its_value_and_updates_the_hint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def check(page: _WealthPage, client: Client) -> None:
+        def shown(start: str) -> bool:
+            return any(
+                isinstance(element, ui.label)
+                and element.text.startswith(start)
+                for element in client.elements.values()
+            )
+
+        page.retirement_age.value = 60
+        page._commit_profile_edit(60)
+        assert shown("Contributions stop when you retire at 60")
+        (switch,) = (
+            element
+            for element in client.elements.values()
+            if isinstance(element, ui.switch)
+            and element.text == "Keep paying in after early retirement"
+        )
+        before = [row["AVD"] for row in page.table.rows]
+        switch.value = True
+        assert page.asset_rows[-1]["avd_contribute_after_retirement"] is True
+        assert shown("From retirement until the payout starts at 67")
+        assert [row["AVD"] for row in page.table.rows] != before
+        # Without an early retirement the switch stays, marked as unused.
+        page.retirement_age.value = 67
+        page._commit_profile_edit(67)
+        assert shown("No effect")
+        assert switch.value is True
+        saved = json.loads((tmp_path / "state.json").read_text())
+        assert saved["assets"][-1]["avd_contribute_after_retirement"] is True
+
+    _run_on_page(monkeypatch, tmp_path, check, monthly_contribution=150)
+
+
 def test_depot_row_states_the_subsidy() -> None:
     labels = _rendered_labels(
         type=AssetType.ALTERSVORSORGEDEPOT.value,

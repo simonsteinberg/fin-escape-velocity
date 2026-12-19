@@ -142,6 +142,9 @@ from finev.ui_view import (
     chart_y_axis as _chart_y_axis,
 )
 from finev.ui_view import (
+    depot_contribution_hint as _depot_contribution_hint,
+)
+from finev.ui_view import (
     depot_subsidy_note as _depot_subsidy_note,
 )
 from finev.ui_view import (
@@ -402,7 +405,7 @@ def _render_depot_fields(
         saver_ages: Returns the current age and the retirement age in months.
 
     Returns:
-        A callable that recomputes the subsidy note from the row and the ages.
+        A callable that recomputes the notes from the row and the ages.
     """
     texts = _depot_text_values()
     rules = get_config().avd
@@ -410,15 +413,21 @@ def _render_depot_fields(
     def text(key: str) -> str:
         return t(key).format(**texts)
 
-    def refresh_note() -> None:
-        note.text = _depot_subsidy_note(_asset_from_row(row), *saver_ages(), t)
+    def refresh_notes() -> None:
+        asset, ages = _asset_from_row(row), saver_ages()
+        note.text = _depot_subsidy_note(asset, *ages, t)
+        contribution_hint.text = _depot_contribution_hint(asset, *ages, t)
+
+    def commit_switch(value: bool) -> None:
+        on_field_change(index, "avd_contribute_after_retirement", value)
+        refresh_notes()
 
     def number(
         field: str, label: str, decimals: int = 0, **limits: Any
     ) -> None:
         def commit(value: Any) -> None:
             on_field_change(index, field, value)
-            refresh_note()
+            refresh_notes()
 
         value = row.get(field)
         _commit_on_enter(
@@ -452,6 +461,12 @@ def _render_depot_fields(
             min=_MIN_ANNUAL_RATE_PCT,
             step=0.1,
         )
+    ui.switch(
+        t("asset.avd_contribute_after_retirement"),
+        value=bool(row.get("avd_contribute_after_retirement", False)),
+        on_change=lambda e: commit_switch(e.value),
+    )
+    contribution_hint = ui.label().classes("text-xs fev-muted")
     _panel_header(
         t("asset.avd_subsidy"), text("asset.avd_subsidy_help"), level=3
     )
@@ -472,7 +487,7 @@ def _render_depot_fields(
             step=1,
         )
     note = ui.label().classes("text-xs fev-muted")
-    refresh_note()
+    refresh_notes()
     _panel_header(
         t("asset.avd_payout"), text("asset.avd_payout_help"), level=3
     )
@@ -487,6 +502,8 @@ def _render_depot_fields(
             index, "avd_payout_option", e.value
         ),
     ).classes("w-full")
+    if lump_sum:
+        ui.label(t("asset.avd_lump_sum_note")).classes("text-xs fev-muted")
     with ui.grid(columns=2).classes("w-full gap-2"):
         number(
             "avd_payout_start_age",
@@ -527,7 +544,7 @@ def _render_depot_fields(
             max=_MAX_DEPOT_TAX_RATE_PCT,
             step=1,
         )
-    return refresh_note
+    return refresh_notes
 
 
 def _render_asset_row(

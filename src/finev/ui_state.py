@@ -50,6 +50,7 @@ _DEPOT_ROW_DEFAULTS: dict[str, Any] = {
     "avd_children": 0,
     "avd_child_benefit_end_age": "",
     "avd_marginal_tax_rate_pct": 0.0,
+    "avd_contribute_after_retirement": False,
     "avd_payout_option": DepotPayoutOption.MONTHLY.value,
     "avd_lump_sum_ratio_pct": 30.0,
     "avd_payout_start_age": 67,
@@ -337,6 +338,8 @@ def _coerce_depot_field(field: str, value: Any) -> Any:
     rules = get_config().avd
     if value in (None, ""):
         return _DEPOT_ROW_DEFAULTS[field]
+    if field == "avd_contribute_after_retirement":
+        return value is True
     if field == "avd_payout_option":
         try:
             return DepotPayoutOption(str(value)).value
@@ -792,6 +795,9 @@ def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
             else values["avd_child_benefit_end_age"]
         ),
         "avd_marginal_tax_rate": rate("avd_marginal_tax_rate_pct"),
+        "avd_contribute_after_retirement": values[
+            "avd_contribute_after_retirement"
+        ],
         "avd_payout_option": DepotPayoutOption(values["avd_payout_option"]),
         "avd_lump_sum_ratio": rate("avd_lump_sum_ratio_pct"),
         "avd_payout_start_age": values["avd_payout_start_age"],
