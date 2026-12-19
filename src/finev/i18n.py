@@ -96,6 +96,74 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.investment_age": "Age at purchase",
         "asset.investment_interest": "Loan interest (% p.a.)",
         "asset.investment_monthly_payment": "Monthly repayment",
+        "asset.avd_children": "Children with Kindergeld",
+        "asset.avd_child_benefit_end_age": "Your age when Kindergeld ends",
+        "asset.avd_marginal_tax_rate": "Marginal tax rate today (%)",
+        "asset.avd_payout_option": "Payout",
+        "asset.avd_payout_monthly": "Monthly payout only",
+        "asset.avd_payout_lump_sum": (
+            "One-time payment plus smaller monthly payout"
+        ),
+        "asset.avd_lump_sum_ratio": "One-time payment (%, max. {lump_max})",
+        "asset.avd_payout_start_age": "Payout start age ({start_min} to {start_max})",
+        "asset.avd_payout_end_age": "Payout plan ends at age (min. {end_min})",
+        "asset.avd_payout_tax_rate": "Monthly payout tax (%)",
+        "asset.avd_lump_sum_tax_rate": "One-time payment tax (%)",
+        "asset.avd_note": (
+            "First year: {paid} EUR paid in, {allowance} EUR allowance into "
+            "the depot, {refund}."
+        ),
+        "asset.avd_note_refund": "{refund} EUR tax refund to you",
+        "asset.avd_note_refund_not_counted": (
+            "tax refund not counted (no marginal tax rate entered)"
+        ),
+        "asset.avd_note_no_contributions": (
+            "Nothing is paid in, because retirement or the payout start is "
+            "already reached."
+        ),
+        "asset.avd_note_child_age_missing": (
+            "The child allowance counts in every year until you enter your "
+            "age when Kindergeld ends."
+        ),
+        "asset.avd_note_child_age_reached": (
+            "No child allowance is counted, because you have already reached "
+            "the age when Kindergeld ends."
+        ),
+        "asset.avd_note_capped": (
+            "From forecast year {year} on, the contribution stays at the "
+            "legal maximum of {cap} EUR a year."
+        ),
+        "asset.avd_note_too_high": (
+            "The law allows at most {cap} EUR a year in own contributions."
+        ),
+        "asset.avd_subsidy": "State subsidy",
+        "asset.avd_payout": "Payout phase",
+        "asset.avd_subsidy_help": (
+            "Available from 2027 if you are eligible, for example as an "
+            "employee in the statutory pension insurance, a civil servant or "
+            "self-employed. From {minimum} EUR a year the state adds "
+            "{rate_1}% on the first {tier_1} EUR and {rate_2}% up to {tier_2} "
+            "EUR, up to {child} EUR per child, and once {bonus} EUR if you "
+            "start before age {bonus_age}. The contract takes at most {cap} "
+            "EUR a year. Marginal tax rate today: enter your rate including "
+            "Soli to count the extra tax refund; 0 leaves it out. The refund "
+            "is paid to you, so it goes to your other assets. The depot is "
+            "locked until the payout starts."
+        ),
+        "asset.avd_payout_help": (
+            "The monthly payout is recalculated every year and uses up the "
+            "depot by the end age. With the second option, up to {lump_max}% "
+            "is paid out at once at the start. If you are already past the "
+            "payout start age, the payout counts as running and the one-time "
+            "payment is skipped; choose a later start age if yours has not "
+            "begun. Payouts are taxed as income. "
+            "The one-time payment has its own tax rate, because that much "
+            "income in a single year usually falls under a higher one. Empty "
+            "tax fields use {payout_tax}% and {lump_tax}%, which are planning "
+            "assumptions. Payouts cover your monthly withdrawal first; the "
+            "rest goes to your other assets. Not included: a lifelong "
+            "annuity, early withdrawal and inheriting the depot."
+        ),
         # Inheritance relationship options
         "inheritance.rel.ehegatte": "Spouse / partner (I, €500k)",
         "inheritance.rel.kind": "Child / stepchild (I, €400k)",
@@ -145,6 +213,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "table.age": "Age",
         "table.net_cashflow": "Net Cashflow p.m.",
         "table.taxes": "Taxes p.m.",
+        "table.depot_subsidy": "State subsidy p.a.",
         # Notifications
         "notify.clear_cache_fail": "Failed to clear cached state: {error}",
         "notify.save_profile_fail": "Failed to save profile: {error}",
@@ -186,7 +255,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "panel.assets.help": (
             "Your wealth building blocks. Add ETF, bAV (occupational pension), "
-            "Cash, Inheritance, VBLklassik or Investment entries; each type "
+            "Cash, Inheritance, VBLklassik, Investment or "
+            "Altersvorsorgedepot entries; each type "
             "shows only the fields relevant to it. An investment is a planned "
             "purchase at a given age, paid in one go or financed by a loan you "
             "repay monthly; it is paid out of your assets, and what you buy is "
@@ -264,6 +334,74 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.investment_age": "Alter beim Kauf",
         "asset.investment_interest": "Kreditzins (% p. a.)",
         "asset.investment_monthly_payment": "Monatliche Rate",
+        "asset.avd_children": "Kinder mit Kindergeld",
+        "asset.avd_child_benefit_end_age": "Dein Alter am Kindergeld-Ende",
+        "asset.avd_marginal_tax_rate": "Grenzsteuersatz heute (%)",
+        "asset.avd_payout_option": "Auszahlung",
+        "asset.avd_payout_monthly": "Nur monatliche Auszahlung",
+        "asset.avd_payout_lump_sum": "Einmalzahlung plus kleinere Monatsrate",
+        "asset.avd_lump_sum_ratio": "Einmalzahlung (%, max. {lump_max})",
+        "asset.avd_payout_start_age": "Auszahlung ab Alter ({start_min} bis {start_max})",
+        "asset.avd_payout_end_age": "Auszahlung bis Alter (ab {end_min})",
+        "asset.avd_payout_tax_rate": "Steuer Monatsrate (%)",
+        "asset.avd_lump_sum_tax_rate": "Steuer Einmalzahlung (%)",
+        "asset.avd_note": (
+            "Erstes Jahr: {paid} EUR Eigenbeitrag, {allowance} EUR Zulagen "
+            "ins Depot, {refund}."
+        ),
+        "asset.avd_note_refund": "{refund} EUR Steuererstattung an dich",
+        "asset.avd_note_refund_not_counted": (
+            "Steuererstattung nicht gezählt (kein Grenzsteuersatz angegeben)"
+        ),
+        "asset.avd_note_no_contributions": (
+            "Es wird nichts eingezahlt, weil Ruhestand oder "
+            "Auszahlungsbeginn schon erreicht sind."
+        ),
+        "asset.avd_note_child_age_missing": (
+            "Die Kinderzulage zählt in jedem Jahr, bis du dein Alter am "
+            "Kindergeld-Ende einträgst."
+        ),
+        "asset.avd_note_child_age_reached": (
+            "Es wird keine Kinderzulage gezählt, weil du dein Alter am "
+            "Kindergeld-Ende schon erreicht hast."
+        ),
+        "asset.avd_note_capped": (
+            "Ab Prognosejahr {year} bleibt der Beitrag beim gesetzlichen "
+            "Höchstbetrag von {cap} EUR im Jahr."
+        ),
+        "asset.avd_note_too_high": (
+            "Erlaubt sind höchstens {cap} EUR Eigenbeitrag im Jahr."
+        ),
+        "asset.avd_subsidy": "Staatliche Förderung",
+        "asset.avd_payout": "Auszahlungsphase",
+        "asset.avd_subsidy_help": (
+            "Ab 2027 für Förderberechtigte, zum Beispiel Pflichtversicherte "
+            "in der gesetzlichen Rentenversicherung, Beamtinnen und Beamte "
+            "oder Selbstständige. Ab {minimum} EUR im Jahr gibt der Staat "
+            "{rate_1} % auf die ersten {tier_1} EUR und {rate_2} % bis "
+            "{tier_2} EUR dazu, bis zu {child} EUR je Kind und einmalig "
+            "{bonus} EUR bei Beginn vor dem Alter von {bonus_age}. Der "
+            "Vertrag nimmt höchstens {cap} EUR im Jahr an. Grenzsteuersatz "
+            "heute: Mit deinem Satz inklusive Soli wird die zusätzliche "
+            "Steuererstattung gezählt, bei 0 nicht. Die Erstattung geht an "
+            "dich und damit in dein übriges Vermögen. Das Depot ist bis zum "
+            "Auszahlungsbeginn gesperrt."
+        ),
+        "asset.avd_payout_help": (
+            "Die Monatsrate wird jährlich neu berechnet und verbraucht das "
+            "Depot bis zum Endalter. Bei der zweiten Option werden bis zu "
+            "{lump_max} % zu Beginn auf einmal ausgezahlt. Hast du das "
+            "Alter für den Auszahlungsbeginn schon überschritten, gilt die "
+            "Auszahlung als laufend und die Einmalzahlung entfällt; wähle "
+            "ein späteres Alter, wenn sie noch nicht begonnen hat. Auszahlungen "
+            "werden als Einkommen versteuert. Die Einmalzahlung hat einen "
+            "eigenen Steuersatz, weil so viel Einkommen in einem Jahr meist "
+            "unter einen höheren Satz fällt. Leere Steuerfelder rechnen mit "
+            "{payout_tax} % und {lump_tax} %, beides Planungsannahmen. "
+            "Auszahlungen decken zuerst deine monatliche Entnahme, der Rest "
+            "geht in dein übriges Vermögen. Nicht enthalten: lebenslange "
+            "Leibrente, vorzeitige Entnahme und Vererbung des Depots."
+        ),
         # Inheritance relationship options
         "inheritance.rel.ehegatte": ("Ehegatte / Lebenspartner (I, 500 K€)"),
         "inheritance.rel.kind": "Kind / Stiefkind (I, 400 K€)",
@@ -318,6 +456,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "table.age": "Alter",
         "table.net_cashflow": "Netto-Cashflow mtl.",
         "table.taxes": "Steuern mtl.",
+        "table.depot_subsidy": "Förderung p. a.",
         # Notifications
         "notify.clear_cache_fail": (
             "Zwischenspeicher konnte nicht geleert werden: {error}"
@@ -367,7 +506,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "panel.assets.help": (
             "Deine Vermögensbausteine. Füge ETF, bAV, Cash, Erbschaft, "
-            "VBLklassik oder Anschaffungen hinzu; jeder Typ zeigt nur die "
+            "VBLklassik, Anschaffungen oder ein Altersvorsorgedepot hinzu; jeder Typ zeigt nur die "
             "relevanten Felder. Eine Anschaffung ist ein geplanter Kauf in "
             "einem bestimmten Alter, auf einmal bezahlt oder über einen "
             "Kredit finanziert, den du monatlich tilgst; sie wird aus deinem "

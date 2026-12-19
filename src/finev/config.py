@@ -52,6 +52,68 @@ class VblConfig:
 
 
 @dataclass(frozen=True)
+class AvdConfig:
+    """Statutory parameters of the Altersvorsorgedepot (from 2027).
+
+    The sources (with verbatim excerpts) are collected in
+    ``docs/sources/altersvorsorgedepot.md``. The two tax rates at the end are
+    planning assumptions, not statutory figures.
+
+    Attributes:
+        grundzulage_stufe_1_satz: Allowance rate on the first tier of own
+            contributions (§ 84 EStG).
+        grundzulage_stufe_1_bis_euro: Upper end of the first tier per year.
+        grundzulage_stufe_2_satz: Allowance rate on the second tier, which
+            ends at ``gefoerderter_hoechstbeitrag_euro``.
+        gefoerderter_hoechstbeitrag_euro: Own contributions per year that are
+            subsidised at most (§§ 10a, 84 EStG).
+        kinderzulage_satz: Child allowance per euro of own contribution and
+            child (§ 85 EStG).
+        kinderzulage_max_euro: Maximum child allowance per child and year.
+        berufseinsteigerbonus_euro: One-time bonus for young savers (§ 84).
+        berufseinsteigerbonus_unter_alter: The bonus requires an age below
+            this at the start of the contribution year.
+        mindesteigenbeitrag_euro: Own contribution per year below which no
+            allowance is granted at all (§ 86 EStG).
+        hoechsteinzahlung_euro: Own contributions a contract may accept per
+            year (§ 1 Abs. 1 Nr. 5 AltZertG).
+        auszahlungsbeginn_min_alter: Earliest payout start age.
+        auszahlungsbeginn_max_alter: Latest payout start age.
+        auszahlungsplan_ende_min_alter: Earliest end age of a payout plan.
+        teilkapitalauszahlung_max_anteil: Largest share of the capital that
+            may be paid out at once at the payout start.
+        ungefoerdert_steuerpflichtiger_ertragsanteil: Taxable share of the
+            gains on unsubsidised contributions once the contract has run for
+            ``ungefoerdert_mindestlaufzeit_jahre`` (§ 22 Nr. 5 Satz 2 c with
+            § 20 Abs. 1 Nr. 6 Satz 2 EStG).
+        ungefoerdert_mindestlaufzeit_jahre: Contract years needed for that
+            reduced taxable share.
+        auszahlung_steuersatz: Default flat tax rate on monthly payouts.
+        teilkapitalauszahlung_steuersatz: Default flat tax rate on the
+            one-time payment.
+    """
+
+    grundzulage_stufe_1_satz: float
+    grundzulage_stufe_1_bis_euro: float
+    grundzulage_stufe_2_satz: float
+    gefoerderter_hoechstbeitrag_euro: float
+    kinderzulage_satz: float
+    kinderzulage_max_euro: float
+    berufseinsteigerbonus_euro: float
+    berufseinsteigerbonus_unter_alter: int
+    mindesteigenbeitrag_euro: float
+    hoechsteinzahlung_euro: float
+    auszahlungsbeginn_min_alter: int
+    auszahlungsbeginn_max_alter: int
+    auszahlungsplan_ende_min_alter: int
+    teilkapitalauszahlung_max_anteil: float
+    ungefoerdert_steuerpflichtiger_ertragsanteil: float
+    ungefoerdert_mindestlaufzeit_jahre: int
+    auszahlung_steuersatz: float
+    teilkapitalauszahlung_steuersatz: float
+
+
+@dataclass(frozen=True)
 class EtfTaxConfig:
     """Configuration for ETF taxation."""
 
@@ -208,6 +270,7 @@ class FinevConfig:
 
     drv: DrvConfig
     vbl: VblConfig
+    avd: AvdConfig
     etf: EtfTaxConfig
     inheritance_tax: InheritanceTaxConfig
     insolvency: InsolvencyConfig
@@ -258,6 +321,60 @@ def _parse_brackets(
         bis_13m=_require_float(raw, f"{prefix}_BIS_13M"),
         bis_26m=_require_float(raw, f"{prefix}_BIS_26M"),
         ueber_26m=_require_float(raw, f"{prefix}_UEBER_26M"),
+    )
+
+
+def _parse_avd(raw: dict[str, Any]) -> AvdConfig:
+    """Parse the Altersvorsorgedepot parameters (``AVD_*`` keys)."""
+    return AvdConfig(
+        grundzulage_stufe_1_satz=_require_float(
+            raw, "AVD_GRUNDZULAGE_STUFE_1_SATZ"
+        ),
+        grundzulage_stufe_1_bis_euro=_require_float(
+            raw, "AVD_GRUNDZULAGE_STUFE_1_BIS_EURO"
+        ),
+        grundzulage_stufe_2_satz=_require_float(
+            raw, "AVD_GRUNDZULAGE_STUFE_2_SATZ"
+        ),
+        gefoerderter_hoechstbeitrag_euro=_require_float(
+            raw, "AVD_GEFOERDERTER_HOECHSTBEITRAG_EURO"
+        ),
+        kinderzulage_satz=_require_float(raw, "AVD_KINDERZULAGE_SATZ"),
+        kinderzulage_max_euro=_require_float(raw, "AVD_KINDERZULAGE_MAX_EURO"),
+        berufseinsteigerbonus_euro=_require_float(
+            raw, "AVD_BERUFSEINSTEIGERBONUS_EURO"
+        ),
+        berufseinsteigerbonus_unter_alter=_require_int(
+            raw, "AVD_BERUFSEINSTEIGERBONUS_UNTER_ALTER"
+        ),
+        mindesteigenbeitrag_euro=_require_float(
+            raw, "AVD_MINDESTEIGENBEITRAG_EURO"
+        ),
+        hoechsteinzahlung_euro=_require_float(
+            raw, "AVD_HOECHSTEINZAHLUNG_EURO"
+        ),
+        auszahlungsbeginn_min_alter=_require_int(
+            raw, "AVD_AUSZAHLUNGSBEGINN_MIN_ALTER"
+        ),
+        auszahlungsbeginn_max_alter=_require_int(
+            raw, "AVD_AUSZAHLUNGSBEGINN_MAX_ALTER"
+        ),
+        auszahlungsplan_ende_min_alter=_require_int(
+            raw, "AVD_AUSZAHLUNGSPLAN_ENDE_MIN_ALTER"
+        ),
+        teilkapitalauszahlung_max_anteil=_require_float(
+            raw, "AVD_TEILKAPITALAUSZAHLUNG_MAX_ANTEIL"
+        ),
+        ungefoerdert_steuerpflichtiger_ertragsanteil=_require_float(
+            raw, "AVD_UNGEFOERDERT_STEUERPFLICHTIGER_ERTRAGSANTEIL"
+        ),
+        ungefoerdert_mindestlaufzeit_jahre=_require_int(
+            raw, "AVD_UNGEFOERDERT_MINDESTLAUFZEIT_JAHRE"
+        ),
+        auszahlung_steuersatz=_require_float(raw, "AVD_AUSZAHLUNG_STEUERSATZ"),
+        teilkapitalauszahlung_steuersatz=_require_float(
+            raw, "AVD_TEILKAPITALAUSZAHLUNG_STEUERSATZ"
+        ),
     )
 
 
@@ -339,6 +456,7 @@ def _parse_config(raw: dict[str, Any]) -> FinevConfig:
     return FinevConfig(
         drv=drv,
         vbl=vbl,
+        avd=_parse_avd(raw),
         etf=etf,
         inheritance_tax=inheritance_tax,
         insolvency=insolvency,
@@ -352,6 +470,62 @@ def _require_float(raw: dict[str, Any], key: str) -> float:
     if not isinstance(value, (int, float)):
         raise ValueError(f"Config value for {key} must be a number.")
     return float(value)
+
+
+def _require_int(raw: dict[str, Any], key: str) -> int:
+    value = _require_float(raw, key)
+    if not value.is_integer():
+        raise ValueError(f"Config value for {key} must be a whole number.")
+    return int(value)
+
+
+def _validate_avd(avd: AvdConfig) -> None:
+    """Check the ranges and the order of the Altersvorsorgedepot values."""
+    for name in (
+        "grundzulage_stufe_1_satz",
+        "grundzulage_stufe_2_satz",
+        "kinderzulage_satz",
+        "teilkapitalauszahlung_max_anteil",
+        "ungefoerdert_steuerpflichtiger_ertragsanteil",
+        "auszahlung_steuersatz",
+        "teilkapitalauszahlung_steuersatz",
+    ):
+        _require_fraction(getattr(avd, name), f"AVD_{name.upper()}")
+    for name in (
+        "grundzulage_stufe_1_bis_euro",
+        "gefoerderter_hoechstbeitrag_euro",
+        "berufseinsteigerbonus_unter_alter",
+        "hoechsteinzahlung_euro",
+        "auszahlungsbeginn_min_alter",
+        "auszahlungsbeginn_max_alter",
+        "auszahlungsplan_ende_min_alter",
+        "ungefoerdert_mindestlaufzeit_jahre",
+    ):
+        _require_positive(getattr(avd, name), f"AVD_{name.upper()}")
+    for name in (
+        "kinderzulage_max_euro",
+        "berufseinsteigerbonus_euro",
+        "mindesteigenbeitrag_euro",
+    ):
+        _require_non_negative(getattr(avd, name), f"AVD_{name.upper()}")
+    if not (
+        avd.grundzulage_stufe_1_bis_euro
+        <= avd.gefoerderter_hoechstbeitrag_euro
+        <= avd.hoechsteinzahlung_euro
+    ):
+        raise ValueError(
+            "AVD contribution limits must be ordered: first tier, subsidised "
+            "maximum, contract maximum."
+        )
+    if not (
+        avd.auszahlungsbeginn_min_alter
+        <= avd.auszahlungsbeginn_max_alter
+        < avd.auszahlungsplan_ende_min_alter
+    ):
+        raise ValueError(
+            "AVD payout ages must be ordered: earliest start, latest start, "
+            "earliest plan end."
+        )
 
 
 def _validate_config(config: FinevConfig) -> None:
@@ -379,6 +553,8 @@ def _validate_config(config: FinevConfig) -> None:
     _require_fraction(
         config.vbl.brutto_rente_steuersatz, "VBL_BRUTTO_RENTE_STEUERSATZ"
     )
+
+    _validate_avd(config.avd)
 
     if 1 - config.drv.rentenabschlag_pro_jahr * MAX_EARLY_RETIREMENT_YEARS < 0:
         raise ValueError(

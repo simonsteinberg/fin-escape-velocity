@@ -651,3 +651,12 @@ def test_annual_income_drives_the_first_working_year(
 
     assert withdrawal.state_pension is not None
     assert withdrawal.state_pension.monthly_growth_per_working_year > 0
+
+
+def test_depot_payout_option_rerenders_its_fields(page: _WealthPage) -> None:
+    page.update_asset_row(0, "type", AssetType.ALTERSVORSORGEDEPOT.value)
+    page.calls.clear()  # type: ignore[attr-defined]
+    page.update_asset_row(0, "avd_payout_option", "lump_sum")
+
+    assert page.asset_rows[0]["avd_payout_option"] == "lump_sum"
+    assert page.calls == ["render", ("immediate", False)]  # type: ignore[attr-defined]

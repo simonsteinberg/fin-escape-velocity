@@ -27,10 +27,11 @@ they stay unit-testable without rendering a page.
 
 | Module | Role |
 |--------|------|
-| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment), `BAVStrategy`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind` |
+| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment/Altersvorsorgedepot), `BAVStrategy`, `DepotPayoutOption`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind` |
 | `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants) |
 | `forecast.py` | Core calculation engine — deterministic monthly projection using the above models; returns a pandas DataFrame |
 | `pension.py` | Pure DRV state-pension estimate helpers (display-only figures); no I/O, no UI |
+| `altersvorsorge.py` | Pure Altersvorsorgedepot rules (allowances, tax refund, payout instalment, taxable part of a payout); sources in `docs/sources/altersvorsorgedepot.md` |
 | `ui_state.py` | Pure UI state: defaults, JSON persistence, coercion, row normalization, and row→`Asset` conversion; no NiceGUI dependency |
 | `ui_view.py` | Pure UI presentation helpers: currency formatting, chart options, yearly display frame; no NiceGUI dependency |
 | `i18n.py` | Pure translation catalog and lookup helpers (English default, German); `make_translator` resolves the active language to a translator callable. Lookups fall back to English then the raw key; no NiceGUI dependency |

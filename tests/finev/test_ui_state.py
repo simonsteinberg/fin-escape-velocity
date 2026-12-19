@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
+
 from finev.models import (
     AssetType,
     BAVStrategy,
+    DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
 )
@@ -12,12 +15,16 @@ from finev.ui_config import ColorScheme
 from finev.ui_state import (
     MIN_ANNUAL_RATE_PCT,
     apply_type_change_defaults,
+    asset_from_row,
     coerce_asset_field,
+    default_asset_rows,
     default_gain_pct,
+    load_asset_rows,
     load_color_scheme,
     load_language,
     load_log_scale,
     new_asset_row,
+    normalize_asset_row,
 )
 
 
@@ -229,3 +236,77 @@ def test_coerce_notgroschen_fields() -> None:
     assert (
         coerce_asset_field(row, "notgroschen_inflation_rate_pct", 2.5) == 2.5
     )
+
+
+def test_rows_saved_before_the_depot_existed_load_unchanged() -> None:
+    old = [
+        {
+            key: value
+            for key, value in row.items()
+            if not key.startswith("avd_")
+        }
+        for row in default_asset_rows()
+    ]
+
+    loaded = load_asset_rows({"assets": old})
+
+    assert [
+        {k: v for k, v in row.items() if k in old_row}
+        for row, old_row in zip(loaded, old, strict=True)
+    ] == old
+    assert [asset_from_row(row) for row in loaded] == [
+        asset_from_row(row) for row in old
+    ]
+
+
+def test_depot_row_round_trips_into_an_asset() -> None:
+    row = new_asset_row()
+    apply_type_change_defaults(row, AssetType.ALTERSVORSORGEDEPOT)
+    row |= {
+        "type": AssetType.ALTERSVORSORGEDEPOT.value,
+        "current_value": 1_000.0,
+        "unrealized_gains": 500.0,
+        "avd_children": 2,
+        "avd_marginal_tax_rate_pct": 42.0,
+        "avd_payout_option": "lump_sum",
+        "avd_lump_sum_ratio_pct": 20.0,
+        "avd_payout_start_age": 70,
+        "avd_payout_tax_rate_pct": 0.0,
+    }
+
+    asset = asset_from_row(normalize_asset_row(row))
+
+    assert asset.effective_annual_gain_rate() == pytest.approx(0.06)
+    assert asset.effective_cost_basis() == 1_000
+    assert asset.avd_children == 2
+    # Without an age the children count, instead of being dropped silently.
+    assert asset.avd_child_benefit_end_age is None
+    assert asset.avd_marginal_tax_rate == pytest.approx(0.42)
+    assert asset.avd_payout_option == DepotPayoutOption.LUMP_SUM
+    assert asset.avd_lump_sum_ratio == pytest.approx(0.2)
+    assert asset.avd_payout_start_age == 70
+    assert asset.avd_payout_end_age == 85
+    # An explicit 0% is kept; an empty field falls back to the config.
+    assert asset.avd_payout_tax_rate == 0
+    assert asset.avd_lump_sum_tax_rate is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("avd_payout_start_age", 60, 65),
+        ("avd_payout_start_age", 72, 70),
+        ("avd_payout_end_age", 80, 85),
+        ("avd_lump_sum_ratio_pct", 50, 30),
+        ("avd_children", -1, 0),
+        ("avd_children", None, 0),
+        ("avd_child_benefit_end_age", None, ""),
+        ("avd_payout_option", "weekly", "monthly"),
+        ("avd_payout_tax_rate_pct", None, ""),
+        ("avd_payout_tax_rate_pct", 100, 99),
+    ],
+)
+def test_depot_fields_are_clamped_to_the_legal_limits(
+    field: str, value: object, expected: object
+) -> None:
+    assert coerce_asset_field(new_asset_row(), field, value) == expected

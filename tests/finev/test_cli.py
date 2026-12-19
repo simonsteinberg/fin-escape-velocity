@@ -14,6 +14,7 @@ from finev.cli import (
     summarize_yearly,
 )
 from finev.forecast import forecast_wealth
+from finev.models import Asset, AssetType, UserProfile
 
 
 def test_default_scenario_builders_are_consistent() -> None:
@@ -83,3 +84,25 @@ def test_run_prints_a_forecast(
     out = capsys.readouterr().out
     assert "ETF MSCI World" in out
     assert "total" in out
+
+
+def test_depot_subsidy_is_a_yearly_sum_of_its_own(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assets = [
+        Asset(
+            name="AVD",
+            asset_type=AssetType.ALTERSVORSORGEDEPOT,
+            current_value=0,
+            monthly_contribution=150,
+        ),
+        Asset(name="Cash", asset_type=AssetType.CASH, current_value=0),
+    ]
+    monthly = forecast_wealth(UserProfile(40, end_age=67), assets)
+    yearly = summarize_yearly(monthly, asset_names=["AVD", "Cash"])
+
+    assert yearly["depot_subsidy"].tolist()[:3] == [0, 540, 540]
+    assert yearly["net_cashflow"].tolist()[1:3] == [1_800, 1_800]
+
+    print_yearly_summary(yearly, assets=assets, currency="EUR")
+    assert "depot_subsidy" in capsys.readouterr().out

@@ -10,6 +10,21 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- New asset type **Altersvorsorgedepot**: the state-subsidised pension depot
+  available in Germany from 2027. It has its own balance, contribution and gain
+  rate, stays locked until the payout starts, and respects the legal maximum of
+  6,840 EUR a year.
+- State subsidy for it: basic allowance (up to 540 EUR a year), child allowance
+  (up to 300 EUR per child and year), the one-time 200 EUR bonus for savers under
+  25, and, if you enter your marginal tax rate, the additional tax refund. The
+  yearly table shows it as its own "State subsidy p.a." column, so the monthly net
+  cashflow stays monthly.
+- Two payout options for it: monthly payout only, or a one-time payment of up to
+  30% plus a smaller monthly payout. Both are taxed, cover your monthly withdrawal
+  first, and pass any surplus on to your other assets.
+
 ## [0.6.2] - 2026-12-19
 
 ### Changed

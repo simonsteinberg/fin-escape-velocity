@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import pandas as pd
+import pytest
 
-from finev.models import Asset, AssetType
+from finev.forecast import forecast_wealth
+from finev.i18n import TRANSLATIONS, make_translator
+from finev.models import Asset, AssetType, UserProfile
 from finev.ui_view import (
     DARK_PAGE_BG,
     DARK_SCROLLBAR_THUMB,
@@ -17,12 +21,15 @@ from finev.ui_view import (
     NAVBAR_LIGHT_BG,
     asset_value_columns,
     chart_series,
+    depot_subsidy_note,
+    depot_text_values,
     export_csv_filename,
     favicon_svg,
     forecast_csv,
     forecast_table_columns,
     inline_logo_svg,
     theme_css,
+    yearly_display_frame,
 )
 
 
@@ -97,6 +104,51 @@ def test_forecast_table_columns_has_fixed_then_value_columns() -> None:
     age_column = next(c for c in columns if c["name"] == "age")
     assert age_column["sortable"] is False
     assert all(c["sortable"] is True for c in columns if c["name"] != "age")
+
+
+@pytest.mark.parametrize(
+    ("language", "label"),
+    [("en", "State subsidy p.a."), ("de", "Förderung p. a.")],
+)
+def test_forecast_table_columns_add_the_yearly_depot_subsidy(
+    language: str, label: str
+) -> None:
+    columns = forecast_table_columns(
+        ["AVD", "total"], make_translator(language), has_depot_subsidy=True
+    )
+    assert [c["name"] for c in columns][3:5] == ["taxes", "depot_subsidy"]
+    assert columns[4]["label"] == label
+
+
+@pytest.mark.parametrize("start_month", [0, 1, 7, 11])
+def test_yearly_subsidy_does_not_depend_on_the_start_month(
+    start_month: int,
+) -> None:
+    df = forecast_wealth(
+        UserProfile(
+            current_age_years=40,
+            current_age_months=start_month,
+            retirement_age=67,
+            end_age=67,
+        ),
+        [
+            Asset(
+                name="AVD",
+                asset_type=AssetType.ALTERSVORSORGEDEPOT,
+                current_value=0,
+                monthly_contribution=150,
+                avd_marginal_tax_rate=0.4431,
+            ),
+            Asset(name="Cash", asset_type=AssetType.CASH, current_value=0),
+        ],
+    )
+
+    yearly = yearly_display_frame(df).set_index("age_years")
+
+    assert yearly.loc[42:66, "depot_subsidy"].tolist() == pytest.approx(
+        [540 + 496.854] * 25
+    )
+    assert set(yearly.loc[42:66, "net_cashflow"]) == {150.0}
 
 
 def test_forecast_table_columns_translates_fixed_labels() -> None:
@@ -192,3 +244,124 @@ def test_chart_series_clamps_non_positive_values_in_log_scale() -> None:
     # the log axis stays well-defined. Positive values (incl. 500, which is below
     # the 1000 EUR axis bottom) pass through and slide off the chart on their own.
     assert logarithmic[0]["data"] == [5000.0, 500.0, 1.0, 1, 1]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_depot_texts_fill_every_placeholder(language: str) -> None:
+    translate = make_translator(language)
+    values = depot_text_values()
+    for key in TRANSLATIONS[language]:
+        if key.startswith("asset.avd_") and "note" not in key:
+            assert "{" not in translate(key).format(**values)
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", "choose a later start age"),
+        ("de", "wähle ein späteres Alter"),
+    ],
+)
+def test_depot_payout_help_explains_a_skipped_one_time_payment(
+    language: str, expected: str
+) -> None:
+    assert expected in make_translator(language)("asset.avd_payout_help")
+
+
+def _note(age: int = 40, retirement_age: int = 67, **fields: Any) -> str:
+    depot = Asset(
+        **(
+            {
+                "name": "AVD",
+                "asset_type": AssetType.ALTERSVORSORGEDEPOT,
+                "current_value": 0.0,
+                "monthly_contribution": 150.0,
+            }
+            | fields
+        )
+    )
+    return depot_subsidy_note(
+        depot, age * 12, retirement_age * 12, make_translator("en")
+    )
+
+
+def test_depot_note_announces_the_contribution_cap() -> None:
+    def note(monthly: float, growth: float, age: int = 40) -> str:
+        return _note(
+            age,
+            monthly_contribution=monthly,
+            monthly_contribution_growth_rate=growth,
+        )
+
+    assert "maximum" not in note(150, 0)
+    assert "From forecast year 4 on" in note(500, 0.05)
+    assert "From forecast year 2 on" in note(570, 0.05)
+    assert "at most 6,840 EUR" in note(600, 0)
+    # The cap would be reached in year 89, long after the last contribution.
+    assert "maximum" not in note(100, 0.02, age=52)
+
+
+def test_depot_note_names_a_missing_or_reached_child_benefit_age() -> None:
+    assert "until you enter your age" in _note(avd_children=1)
+    assert "already reached" in _note(
+        avd_children=1, avd_child_benefit_end_age=40
+    )
+    assert "Kindergeld" not in _note(
+        avd_children=1, avd_child_benefit_end_age=41
+    )
+    assert "Kindergeld" not in _note(avd_child_benefit_end_age=40)
+
+
+def test_depot_note_tells_an_uncounted_refund_from_none() -> None:
+    assert "tax refund not counted" in _note()
+    assert "0 EUR tax refund to you" in _note(avd_marginal_tax_rate=0.1)
+
+
+def test_depot_note_without_any_contribution_month() -> None:
+    assert "Nothing is paid in" in _note(67)
+    assert "Nothing is paid in" in _note(66, avd_payout_start_age=66)
+
+
+@pytest.mark.parametrize("age", [23, 40, 52, 66])
+@pytest.mark.parametrize("end_age", [None, 50, 55])
+@pytest.mark.parametrize(
+    ("monthly", "growth", "rate"),
+    [(150, 0.0, 0.42), (10, -0.01, 0.0), (570, 0.05, 0.3)],
+)
+def test_depot_note_agrees_with_the_forecast(
+    age: int, end_age: int | None, monthly: float, growth: float, rate: float
+) -> None:
+    depot = Asset(
+        name="AVD",
+        asset_type=AssetType.ALTERSVORSORGEDEPOT,
+        current_value=0,
+        annual_gain_rate=0,
+        monthly_contribution=monthly,
+        monthly_contribution_growth_rate=growth,
+        avd_children=2,
+        avd_child_benefit_end_age=end_age,
+        avd_marginal_tax_rate=rate,
+    )
+    cash = Asset(
+        name="Cash",
+        asset_type=AssetType.CASH,
+        current_value=0,
+        annual_gain_rate=0,
+    )
+    df = forecast_wealth(
+        UserProfile(current_age_years=age, retirement_age=67, end_age=90),
+        [depot, cash],
+    )
+    note = depot_subsidy_note(depot, age * 12, 67 * 12, make_translator("en"))
+    cash_after_year = df["Cash"].iloc[12]
+
+    if age == 66:
+        # Contributions stop in month 12, where the payout already begins.
+        assert f"First year: {11 * monthly:,.0f} EUR paid in" in note
+        return
+    paid = 12 * monthly
+    allowance = df["AVD"].iloc[12] - paid
+    assert f"First year: {paid:,.0f} EUR paid in" in note
+    assert f"{allowance:,.0f} EUR allowance" in note
+    if rate:
+        assert f"{cash_after_year:,.0f} EUR tax refund" in note

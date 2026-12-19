@@ -9,7 +9,7 @@ from typing import Any
 from nicegui import ui
 
 from finev.config import get_config
-from finev.forecast import forecast_wealth
+from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -26,6 +26,7 @@ from finev.models import (
     Asset,
     AssetType,
     BAVStrategy,
+    DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
     StatePension,
@@ -61,6 +62,9 @@ from finev.ui_config import (
 )
 from finev.ui_config import (
     scheme_to_dark_mode as _scheme_to_dark_mode,
+)
+from finev.ui_state import (
+    MAX_DEPOT_TAX_RATE_PCT as _MAX_DEPOT_TAX_RATE_PCT,
 )
 from finev.ui_state import (
     MIN_ANNUAL_RATE_PCT as _MIN_ANNUAL_RATE_PCT,
@@ -130,6 +134,12 @@ from finev.ui_view import (
 )
 from finev.ui_view import (
     chart_y_axis as _chart_y_axis,
+)
+from finev.ui_view import (
+    depot_subsidy_note as _depot_subsidy_note,
+)
+from finev.ui_view import (
+    depot_text_values as _depot_text_values,
 )
 from finev.ui_view import (
     export_csv_filename as _export_csv_filename,
@@ -250,13 +260,155 @@ def _commit_on_enter(
     return widget
 
 
+def _render_depot_fields(
+    index: int,
+    row: dict[str, Any],
+    on_field_change: Callable[[int, str, Any], None],
+    t: Callable[[str], str],
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None]:
+    """Render the inputs of an Altersvorsorgedepot row.
+
+    Args:
+        index: Position of the row (passed back to the callback).
+        row: The asset row data to render.
+        on_field_change: Called as ``(index, field, value)`` when an input
+            changes.
+        t: Translator mapping a catalog key to its localized label.
+        saver_ages: Returns the current age and the retirement age in months.
+
+    Returns:
+        A callable that recomputes the subsidy note from the row and the ages.
+    """
+    texts = _depot_text_values()
+    rules = get_config().avd
+
+    def text(key: str) -> str:
+        return t(key).format(**texts)
+
+    def refresh_note() -> None:
+        note.text = _depot_subsidy_note(_asset_from_row(row), *saver_ages(), t)
+
+    def number(
+        field: str, label: str, decimals: int = 0, **limits: Any
+    ) -> None:
+        def commit(value: Any) -> None:
+            on_field_change(index, field, value)
+            refresh_note()
+
+        value = row.get(field)
+        _commit_on_enter(
+            ui.number(
+                label=text(label),
+                value=None if value == "" else value,
+                format=f"%.{decimals}f",
+                precision=decimals,
+                **limits,
+            )
+            .classes("w-full")
+            .props("stack-label"),
+            commit,
+        )
+
+    lump_sum = row.get("avd_payout_option") == DepotPayoutOption.LUMP_SUM.value
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number("current_value", "asset.current_value", min=0, step=1000)
+        number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
+        number(
+            "monthly_contribution",
+            "asset.monthly_contribution",
+            min=0,
+            step=10,
+        )
+        number(
+            "monthly_contribution_growth_pct",
+            "asset.contribution_growth",
+            1,
+            min=_MIN_ANNUAL_RATE_PCT,
+            step=0.1,
+        )
+    _panel_header(t("asset.avd_subsidy"), text("asset.avd_subsidy_help"))
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number("avd_children", "asset.avd_children", min=0, step=1)
+        number(
+            "avd_child_benefit_end_age",
+            "asset.avd_child_benefit_end_age",
+            min=0,
+            step=1,
+        )
+        number(
+            "avd_marginal_tax_rate_pct",
+            "asset.avd_marginal_tax_rate",
+            1,
+            min=0,
+            max=_MAX_DEPOT_TAX_RATE_PCT,
+            step=1,
+        )
+    note = ui.label().classes("text-sm")
+    refresh_note()
+    _panel_header(t("asset.avd_payout"), text("asset.avd_payout_help"))
+    ui.select(
+        options={
+            DepotPayoutOption.MONTHLY.value: t("asset.avd_payout_monthly"),
+            DepotPayoutOption.LUMP_SUM.value: t("asset.avd_payout_lump_sum"),
+        },
+        value=row.get("avd_payout_option", DepotPayoutOption.MONTHLY.value),
+        label=t("asset.avd_payout_option"),
+        on_change=lambda e: on_field_change(
+            index, "avd_payout_option", e.value
+        ),
+    ).classes("w-full")
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number(
+            "avd_payout_start_age",
+            "asset.avd_payout_start_age",
+            min=rules.auszahlungsbeginn_min_alter,
+            max=rules.auszahlungsbeginn_max_alter,
+            step=1,
+        )
+        number(
+            "avd_payout_end_age",
+            "asset.avd_payout_end_age",
+            min=rules.auszahlungsplan_ende_min_alter,
+            step=1,
+        )
+        if lump_sum:
+            number(
+                "avd_lump_sum_ratio_pct",
+                "asset.avd_lump_sum_ratio",
+                min=0,
+                max=rules.teilkapitalauszahlung_max_anteil * 100,
+                step=5,
+            )
+            number(
+                "avd_lump_sum_tax_rate_pct",
+                "asset.avd_lump_sum_tax_rate",
+                1,
+                placeholder=texts["lump_tax"],
+                min=0,
+                max=_MAX_DEPOT_TAX_RATE_PCT,
+                step=1,
+            )
+        number(
+            "avd_payout_tax_rate_pct",
+            "asset.avd_payout_tax_rate",
+            1,
+            placeholder=texts["payout_tax"],
+            min=0,
+            max=_MAX_DEPOT_TAX_RATE_PCT,
+            step=1,
+        )
+    return refresh_note
+
+
 def _render_asset_row(
     index: int,
     row: dict[str, Any],
     on_field_change: Callable[[int, str, Any], None],
     on_remove: Callable[[int], None],
     t: Callable[[str], str],
-) -> None:
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None] | None:
     """Render the widgets for one asset row into the current container.
 
     Args:
@@ -266,6 +418,11 @@ def _render_asset_row(
             changes.
         on_remove: Called as ``(index,)`` when the delete button is pressed.
         t: Translator mapping a catalog key to its localized label.
+        saver_ages: Returns the current age and the retirement age in months.
+
+    Returns:
+        A callable that refreshes the row texts depending on those ages, or
+        ``None`` when the row has none.
     """
     with ui.column().classes("w-full gap-1 p-2 border rounded"):
         with ui.row().classes("w-full gap-2 items-center"):
@@ -298,7 +455,11 @@ def _render_asset_row(
                 on_change=lambda e, i=index: on_field_change(
                     index, "type", e.value
                 ),
-            ).classes("w-28")
+            ).classes(
+                "w-44"
+                if asset_type == AssetType.ALTERSVORSORGEDEPOT
+                else "w-28"
+            )
             ui.button(
                 icon="delete",
                 on_click=lambda i=index: on_remove(i),
@@ -440,6 +601,10 @@ def _render_asset_row(
                                 index, "investment_monthly_payment", value
                             ),
                         )
+        elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
+            return _render_depot_fields(
+                index, row, on_field_change, t, saver_ages
+            )
         elif asset_type == AssetType.VBL_KLASSIK:
             input_mode = str(row.get("vbl_input_mode", "points"))
             with ui.column().classes("w-full gap-2"):
@@ -703,6 +868,7 @@ def _render_asset_row(
                                 index, "bav_retirement_age", value
                             ),
                         )
+    return None
 
 
 class _WealthPage:
@@ -765,6 +931,7 @@ class _WealthPage:
             cached_state, self.ui_config.color_scheme
         )
         self.log_scale: bool = _load_log_scale(cached_state)
+        self._age_dependent_notes: list[Callable[[], None]] = []
 
     # ── Forecast runs ───────────────────────
     def run_immediate(self, rebuild_assets: bool = False) -> None:
@@ -789,7 +956,19 @@ class _WealthPage:
         :meth:`run_forecast` reads every widget, so the value argument exists
         only to satisfy the :func:`_commit_on_enter` callback signature.
         """
+        # Refresh in place: rebuilding the rows here would take the focus from
+        # a row field the user has just clicked into.
+        for refresh in self._age_dependent_notes:
+            refresh()
         self.run_immediate()
+
+    def _saver_ages(self) -> tuple[int, int]:
+        """Return the entered current age and retirement age in months."""
+        return (
+            int(self.current_age_years.value or 0) * 12
+            + int(self.current_age_months.value or 0),
+            int(self.retirement_age.value or 0) * 12,
+        )
 
     # ── Asset-row handlers ────────────────────
     def update_asset_row(self, index: int, field: str, value: Any) -> None:
@@ -814,6 +993,7 @@ class _WealthPage:
             "type",
             "bav_strategy",
             "active",
+            "avd_payout_option",
             "inheritance_relationship",
             "investment_kind",
             "notgroschen",
@@ -1193,15 +1373,19 @@ class _WealthPage:
     def render_asset_rows(self) -> None:
         """Render the asset input rows."""
         self.assets_container.clear()
+        self._age_dependent_notes.clear()
         for index, row in enumerate(self.asset_rows):
             with self.assets_container:
-                _render_asset_row(
+                refresh = _render_asset_row(
                     index,
                     row,
                     self.update_asset_row,
                     self.remove_asset_row,
                     self.t,
+                    self._saver_ages,
                 )
+            if refresh is not None:
+                self._age_dependent_notes.append(refresh)
 
     def _build_forecast_inputs(
         self,
@@ -1334,7 +1518,11 @@ class _WealthPage:
         )
 
         asset_columns = _asset_value_columns(assets)
-        self.table.columns = _forecast_table_columns(asset_columns, self.t)
+        self.table.columns = _forecast_table_columns(
+            asset_columns,
+            self.t,
+            has_depot_subsidy=DEPOT_SUBSIDY_COLUMN in display_df,
+        )
         self.table.rows = rounded.to_dict(orient="records")
         self.table.update()
 

@@ -8,6 +8,12 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from finev.altersvorsorge import (
+    DepotLedger,
+    contribution_stop,
+    contribution_year,
+    monthly_payout,
+)
 from finev.config import get_config
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
@@ -15,6 +21,7 @@ from finev.models import (
     Asset,
     AssetType,
     BAVStrategy,
+    DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
     StatePension,
@@ -25,6 +32,10 @@ from finev.pension import accrued_pension_growth
 
 if TYPE_CHECKING:
     from finev.config import FinevConfig
+
+#: Column with the allowances and the tax refund of an Altersvorsorgedepot in
+#: the month they are credited; present only while such a depot is active.
+DEPOT_SUBSIDY_COLUMN = "depot_subsidy"
 
 
 @dataclass(frozen=True)
@@ -185,6 +196,64 @@ def _validate_investment(asset: Asset) -> None:
         )
 
 
+def _validate_depot(asset: Asset) -> None:
+    """Validate the Altersvorsorgedepot inputs against the legal limits.
+
+    Args:
+        asset: The active depot asset to check.
+
+    Raises:
+        ValueError: If the contribution, the payout plan or a rate is outside
+            what the law (``AVD_*`` in ``config.json``) allows.
+    """
+    rules = get_config().avd
+    label = f"Asset '{asset.name}'"
+    yearly = asset.monthly_contribution * 12
+    if yearly > rules.hoechsteinzahlung_euro:
+        raise ValueError(
+            f"{label} may take at most {rules.hoechsteinzahlung_euro:,.0f} "
+            f"per year ({rules.hoechsteinzahlung_euro / 12:,.0f} per month) "
+            "in own contributions"
+        )
+    if asset.avd_children < 0:
+        raise ValueError(f"{label} number of children must be non-negative")
+    if (asset.avd_child_benefit_end_age or 0) < 0:
+        raise ValueError(f"{label} Kindergeld end age must be non-negative")
+    try:
+        option = DepotPayoutOption(asset.avd_payout_option)
+    except ValueError as exc:
+        valid = ", ".join(item.value for item in DepotPayoutOption)
+        raise ValueError(
+            f"{label} payout option must be one of: {valid}"
+        ) from exc
+    max_ratio = rules.teilkapitalauszahlung_max_anteil
+    if option == DepotPayoutOption.LUMP_SUM and not (
+        0 <= asset.avd_lump_sum_ratio <= max_ratio
+    ):
+        raise ValueError(
+            f"{label} one-time payment must be between 0% and {max_ratio:.0%} "
+            "of the capital"
+        )
+    earliest = rules.auszahlungsbeginn_min_alter
+    latest = rules.auszahlungsbeginn_max_alter
+    if not earliest <= asset.avd_payout_start_age <= latest:
+        raise ValueError(
+            f"{label} payout must start between age {earliest} and {latest}"
+        )
+    if asset.avd_payout_end_age < rules.auszahlungsplan_ende_min_alter:
+        raise ValueError(
+            f"{label} payout plan must not end before age "
+            f"{rules.auszahlungsplan_ende_min_alter}"
+        )
+    for name, rate in (
+        ("marginal tax rate", asset.avd_marginal_tax_rate),
+        ("payout tax rate", asset.avd_payout_tax_rate),
+        ("one-time payment tax rate", asset.avd_lump_sum_tax_rate),
+    ):
+        if rate is not None and not 0 <= rate < 1:
+            raise ValueError(f"{label} {name} must be between 0% and 100%")
+
+
 def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
     """Validate asset inputs and normalize into a list.
 
@@ -291,6 +360,8 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
             raise ValueError(
                 f"Asset '{asset.name}' cost basis must be non-negative"
             )
+        if asset.asset_type == AssetType.ALTERSVORSORGEDEPOT and asset.active:
+            _validate_depot(asset)
         if asset.asset_type == AssetType.BAV:
             try:
                 BAVStrategy(asset.bav_strategy)
@@ -469,6 +540,36 @@ class _InvestmentPlan:
 
 
 @dataclass(frozen=True)
+class _DepotPlan:
+    """The active Altersvorsorgedepot with its resolved timeline and rates.
+
+    Attributes:
+        index: Position of the depot in the run's asset list.
+        asset: The depot asset itself.
+        contribution_stop: Age in months from which nothing is paid in: the
+            earlier of retirement and payout start.
+        payout_start: Age in months of the first payout in this forecast. A
+            payout already running (or due) at the forecast start begins in
+            the first simulated month.
+        payout_end: Age in months at which the plan is used up; the last
+            payout falls in the month before.
+        lump_sum_ratio: Share paid out at once at ``payout_start``; zero for
+            the monthly option or when the payout began in the past.
+        payout_tax_rate: Tax rate on the monthly payouts.
+        lump_sum_tax_rate: Tax rate on the one-time payment.
+    """
+
+    index: int
+    asset: Asset
+    contribution_stop: int
+    payout_start: int
+    payout_end: int
+    lump_sum_ratio: float
+    payout_tax_rate: float
+    lump_sum_tax_rate: float
+
+
+@dataclass(frozen=True)
 class _EngineParams:
     """Immutable per-run context shared by every monthly step.
 
@@ -496,6 +597,8 @@ class _EngineParams:
     notgroschen_indices: list[tuple[int, Asset]]
     # Active planned purchases with their (pre-computed) loan interest rate.
     investment_plans: list[_InvestmentPlan]
+    # The active Altersvorsorgedepot, if there is one.
+    depot: _DepotPlan | None
     etf_tax_rate: float
     etf_taxable_share: float
     etf_annual_allowance: float
@@ -509,8 +612,9 @@ class _MonthlyState:
     """Mutable state evolving across the monthly timeline.
 
     ``balances``, ``cost_bases``, ``remaining_etf_allowance`` and ``debt`` carry
-    over from month to month. ``taxes`` and ``net_cashflow`` accumulate within a
-    single month and are reset by the caller at the start of each month.
+    over from month to month. ``taxes``, ``net_cashflow`` and ``depot_subsidy``
+    accumulate within a single month and are reset by the caller at the start of
+    each month.
 
     ``debt`` is the outstanding borrowed amount (a non-negative number) that
     accrues once withdrawals exhaust the assets; total wealth is the asset sum
@@ -520,6 +624,8 @@ class _MonthlyState:
     balances: list[float]
     cost_bases: list[float]
     remaining_etf_allowance: float
+    # Subsidy and tax bookkeeping of the Altersvorsorgedepot.
+    depot_ledger: DepotLedger
     # Outstanding balance of each financed investment's loan, keyed by asset
     # index; entries appear in the purchase month and are dropped to zero once
     # the loan is repaid.
@@ -527,6 +633,89 @@ class _MonthlyState:
     debt: float = 0.0
     taxes: float = 0.0
     net_cashflow: float = 0.0
+    depot_subsidy: float = 0.0
+
+
+def _build_depot_plan(
+    metadata: ForecastMetadata,
+    assets_list: list[Asset],
+    config: FinevConfig,
+    *,
+    has_credit_target: bool,
+) -> _DepotPlan | None:
+    """Resolve the active Altersvorsorgedepot, if any.
+
+    Args:
+        metadata: Derived timeline boundaries.
+        assets_list: All assets of the run.
+        config: Loaded configuration.
+        has_credit_target: Whether an ETF or regular Cash asset can receive
+            money leaving the depot.
+
+    Returns:
+        The depot plan, or ``None`` without an active depot.
+
+    Raises:
+        ValueError: If there are several active depots, nowhere to credit
+            their money, or a payout plan that has already ended.
+    """
+    depots = [
+        (index, asset)
+        for index, asset in enumerate(assets_list)
+        if asset.asset_type == AssetType.ALTERSVORSORGEDEPOT and asset.active
+    ]
+    if not depots:
+        return None
+    if len(depots) > 1:
+        raise ValueError(
+            "Only one active Altersvorsorgedepot is supported, because the "
+            "subsidy is granted per person; combine them into one"
+        )
+    index, asset = depots[0]
+    # One-time payments, surplus payouts and tax refunds all need a home.
+    # Without one the money would vanish, so the plan is refused up front.
+    if not has_credit_target:
+        raise ValueError(
+            "An Altersvorsorgedepot requires at least one active ETF or Cash "
+            "asset (not a Notgroschen) to receive its payouts"
+        )
+    start_age = metadata.start_age_months
+    payout_end = asset.avd_payout_end_age * 12
+    # The first simulated payout falls one month after the forecast start, so
+    # a plan ending then would never pay out and lock the money forever.
+    if payout_end <= start_age + 1:
+        raise ValueError(
+            f"Asset '{asset.name}' payout plan must end at least two months "
+            "after the current age"
+        )
+    planned_start = asset.avd_payout_start_age * 12
+    takes_lump_sum = (
+        DepotPayoutOption(asset.avd_payout_option)
+        == DepotPayoutOption.LUMP_SUM
+        and planned_start >= start_age
+    )
+    rules = config.avd
+    return _DepotPlan(
+        index=index,
+        asset=asset,
+        contribution_stop=contribution_stop(
+            asset, metadata.retirement_age_months
+        ),
+        # Month 0 is only the seeded state, so nothing can be paid out there.
+        payout_start=max(planned_start, start_age + 1),
+        payout_end=payout_end,
+        lump_sum_ratio=asset.avd_lump_sum_ratio if takes_lump_sum else 0.0,
+        payout_tax_rate=(
+            asset.avd_payout_tax_rate
+            if asset.avd_payout_tax_rate is not None
+            else rules.auszahlung_steuersatz
+        ),
+        lump_sum_tax_rate=(
+            asset.avd_lump_sum_tax_rate
+            if asset.avd_lump_sum_tax_rate is not None
+            else rules.teilkapitalauszahlung_steuersatz
+        ),
+    )
 
 
 def _build_engine_params(
@@ -539,7 +728,9 @@ def _build_engine_params(
     """Build the immutable per-run context and validate cross-asset rules.
 
     Raises:
-        ValueError: If a bAV transfer lacks a required ETF or Cash target.
+        ValueError: If a bAV transfer lacks a required ETF or Cash target, or
+            the Altersvorsorgedepot cannot be run (see
+            :func:`_build_depot_plan`).
     """
     # Only consider active assets for allocation targets and transfer checks.
     etf_indices = [
@@ -643,6 +834,12 @@ def _build_engine_params(
         vbl_assets=vbl_assets,
         notgroschen_indices=notgroschen_indices,
         investment_plans=investment_plans,
+        depot=_build_depot_plan(
+            metadata,
+            assets_list,
+            config,
+            has_credit_target=bool(etf_indices or cash_indices),
+        ),
         etf_tax_rate=config.capital_gains_tax_rate,
         etf_taxable_share=config.etf.taxable_share,
         etf_annual_allowance=config.etf.steuerfreibetrag_euro,
@@ -675,7 +872,32 @@ def _initial_state(
         balances=balances,
         cost_bases=cost_bases,
         remaining_etf_allowance=params.etf_annual_allowance,
+        depot_ledger=(
+            DepotLedger.open_for(params.depot.asset)
+            if params.depot is not None
+            else DepotLedger(bonus_open=False)
+        ),
     )
+
+
+def _credit_to_portfolio(
+    params: _EngineParams, state: _MonthlyState, amount: float
+) -> None:
+    """Hand money to the user: repay debt first, then invest the rest.
+
+    The rest goes to the ETF assets by balance weight, or to Cash when there
+    is no ETF, increasing both balance and cost basis.
+    """
+    if state.debt > 0:
+        repayment = min(state.debt, amount)
+        state.debt -= repayment
+        amount -= repayment
+    targets = params.etf_indices or params.cash_indices
+    for target_idx, allocation in _allocate_amount(
+        amount, targets, state.balances
+    ):
+        state.balances[target_idx] += allocation
+        state.cost_bases[target_idx] += allocation
 
 
 def _apply_inheritance(
@@ -697,18 +919,7 @@ def _apply_inheritance(
         net_amount = gross_amount - inh_tax
         state.taxes += inh_tax
         state.net_cashflow += net_amount
-        # Pay down any outstanding debt before investing the remainder.
-        if state.debt > 0:
-            repayment = min(state.debt, net_amount)
-            state.debt -= repayment
-            net_amount -= repayment
-        # Distribute net proceeds to ETF assets first, Cash as fallback.
-        targets = params.etf_indices or params.cash_indices
-        for target_idx, allocation in _allocate_amount(
-            net_amount, targets, state.balances
-        ):
-            state.balances[target_idx] += allocation
-            state.cost_bases[target_idx] += allocation
+        _credit_to_portfolio(params, state, net_amount)
 
 
 def _apply_contributions(
@@ -723,14 +934,31 @@ def _apply_contributions(
     annual adaption steps the payment up or down at every anniversary of the
     forecast start. Contributions only ever run pre-retirement, and the adapted
     amount is floored at zero, so a paying-in asset can never pay out here.
+    An Altersvorsorgedepot takes no more than its legal yearly maximum and
+    nothing once its payout has begun. Its adaption steps with the
+    contribution year, so that one year never mixes two amounts.
     """
-    years_elapsed = (age_months - params.metadata.start_age_months) // 12
+    months_run = age_months - params.metadata.start_age_months
+    years_elapsed = months_run // 12
     contributions = [
         asset.monthly_contribution_at(years_elapsed)
         if asset.active and asset.asset_type not in NON_BALANCE_ASSET_TYPES
         else 0.0
         for asset in params.assets_list
     ]
+    depot = params.depot
+    if depot is not None:
+        contributions[depot.index] = (
+            state.depot_ledger.accept(
+                depot.asset.monthly_contribution_at(
+                    contribution_year(months_run)
+                ),
+                state.balances[depot.index],
+                params.config.avd,
+            )
+            if age_months < depot.contribution_stop
+            else 0.0
+        )
     state.balances = [
         balance + contribution
         for balance, contribution in zip(
@@ -782,6 +1010,106 @@ def _apply_pre_retirement_pension(
     state.net_cashflow += net_pension
 
 
+def _settle_depot_year(
+    params: _EngineParams,
+    state: _MonthlyState,
+    age_months: int,
+) -> None:
+    """Credit the state support when a depot contribution year ends.
+
+    A contribution year is a block of twelve monthly payments counted from the
+    forecast start; the last one ends early when the contributions stop. The
+    allowances go into the depot, the tax refund to the person.
+    """
+    depot = params.depot
+    if depot is None or state.depot_ledger.year_contributions <= 0:
+        return
+    months_run = age_months - params.metadata.start_age_months
+    if months_run % 12 != 0 and age_months != depot.contribution_stop:
+        return
+    year_start_age = (
+        params.metadata.start_age_months + contribution_year(months_run) * 12
+    )
+    subsidy = state.depot_ledger.settle_year(
+        depot.asset,
+        state.balances[depot.index],
+        year_start_age,
+        params.config.avd,
+    )
+    state.balances[depot.index] += subsidy.paid_into_depot
+    state.cost_bases[depot.index] += subsidy.paid_into_depot
+    _credit_to_portfolio(params, state, subsidy.tax_refund)
+    state.depot_subsidy += subsidy.paid_into_depot + subsidy.tax_refund
+
+
+def _pay_out_of_depot(
+    params: _EngineParams,
+    state: _MonthlyState,
+    age_months: int,
+    gross: float,
+    tax_rate: float,
+) -> float:
+    """Take a gross amount out of the depot and return it net of tax."""
+    depot = params.depot
+    if depot is None or gross <= 0:
+        return 0.0
+    balance = state.balances[depot.index]
+    # The forecast start stands in for the signing date, which is unknown.
+    contract_years = (age_months - params.metadata.start_age_months) / 12
+    tax = tax_rate * state.depot_ledger.taxable_part(
+        gross, balance, contract_years, params.config.avd
+    )
+    state.balances[depot.index] = balance - gross
+    state.cost_bases[depot.index] *= 1 - gross / balance
+    state.taxes += tax
+    return gross - tax
+
+
+def _apply_depot_payout(
+    params: _EngineParams,
+    state: _MonthlyState,
+    age_months: int,
+) -> float:
+    """Run this month's step of the Altersvorsorgedepot payout plan.
+
+    At the payout start the optional one-time payment is credited to the other
+    assets. The monthly instalment is fixed then and reviewed every twelve
+    months; the last one pays out whatever is left, so the plan ends at zero.
+
+    Returns:
+        The net monthly payout, which the caller must pass on: towards the
+        withdrawal need in retirement, otherwise to the other assets.
+    """
+    depot = params.depot
+    if depot is None or not (
+        depot.payout_start <= age_months < depot.payout_end
+    ):
+        return 0.0
+    if age_months == depot.payout_start and depot.lump_sum_ratio > 0:
+        net_lump_sum = _pay_out_of_depot(
+            params,
+            state,
+            age_months,
+            state.balances[depot.index] * depot.lump_sum_ratio,
+            depot.lump_sum_tax_rate,
+        )
+        _credit_to_portfolio(params, state, net_lump_sum)
+    balance = state.balances[depot.index]
+    ledger = state.depot_ledger
+    remaining_months = depot.payout_end - age_months
+    if (
+        ledger.instalment is None
+        or (age_months - depot.payout_start) % 12 == 0
+    ):
+        ledger.instalment = monthly_payout(balance, remaining_months)
+    gross = (
+        balance if remaining_months == 1 else min(ledger.instalment, balance)
+    )
+    return _pay_out_of_depot(
+        params, state, age_months, gross, depot.payout_tax_rate
+    )
+
+
 def _withdrawable_indices(
     params: _EngineParams,
     age_months: int,
@@ -789,7 +1117,8 @@ def _withdrawable_indices(
     """Return indices of assets withdrawable at this age.
 
     ETFs and Cash are always withdrawable; bAV becomes withdrawable once its
-    configured bAV retirement age has been reached. A Cash asset marked as a
+    configured bAV retirement age has been reached. An Altersvorsorgedepot is
+    never withdrawable: it pays out by its own plan only. A Cash asset marked as a
     Notgroschen is never withdrawable — that is the whole point of the buffer
     (§7.13) — so a need it could have covered is borrowed instead.
     """
@@ -867,12 +1196,15 @@ def _apply_withdrawal(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
+    depot_income: float = 0.0,
 ) -> None:
     """Withdraw the inflated net target proportionally across assets, after tax.
 
     The net monthly target is inflated to the current month and reduced by the
-    net state and VBLklassik pensions; whatever remains is drawn from the
-    withdrawable assets by :func:`_draw_from_assets`.
+    net state and VBLklassik pensions, then by the net payout of an
+    Altersvorsorgedepot; whatever remains is drawn from the withdrawable
+    assets by :func:`_draw_from_assets`. A depot payout beyond the need is
+    credited to the other assets, so depot money never disappears.
     """
     months_since_start = age_months - params.metadata.start_age_months
     inflation_multiplier = _compound_growth_multiplier(
@@ -893,6 +1225,10 @@ def _apply_withdrawal(
         config=params.config,
     )
     withdrawal_target = max(withdrawal_target - net_pension, 0.0)
+    spent_from_depot = min(depot_income, withdrawal_target)
+    withdrawal_target -= spent_from_depot
+    state.net_cashflow -= spent_from_depot
+    _credit_to_portfolio(params, state, depot_income - spent_from_depot)
     if withdrawal_target <= 0:
         return
     _draw_from_assets(params, state, withdrawal_target, age_months)
@@ -1228,6 +1564,8 @@ def _build_row(
         "net_cashflow": float(state.net_cashflow),
         "taxes": float(state.taxes),
     }
+    if params.depot is not None:
+        row[DEPOT_SUBSIDY_COLUMN] = float(state.depot_subsidy)
     # INHERITANCE assets always hold a zero balance — exclude from columns.
     for asset, balance in zip(params.assets_list, state.balances, strict=True):
         if asset.asset_type not in NON_BALANCE_ASSET_TYPES:
@@ -1266,7 +1604,8 @@ def forecast_wealth(
         withdrawal: Withdrawal configuration after retirement.
 
     Returns:
-        DataFrame with monthly balances, net cashflow, taxes, and totals.
+        DataFrame with monthly balances, net cashflow, taxes, and totals, plus
+        :data:`DEPOT_SUBSIDY_COLUMN` when an Altersvorsorgedepot is active.
 
     Raises:
         ValueError: If inputs are invalid.
@@ -1293,13 +1632,18 @@ def forecast_wealth(
 
         state.taxes = 0.0
         state.net_cashflow = 0.0
+        state.depot_subsidy = 0.0
         if month_index > 0:
             _apply_inheritance(params, state, age_months)
             if age_months < metadata.retirement_age_months:
                 _apply_contributions(params, state, age_months)
                 _apply_pre_retirement_pension(params, state, age_months)
+            _settle_depot_year(params, state, age_months)
+            depot_income = _apply_depot_payout(params, state, age_months)
+            if age_months < metadata.retirement_age_months:
+                _credit_to_portfolio(params, state, depot_income)
             else:
-                _apply_withdrawal(params, state, age_months)
+                _apply_withdrawal(params, state, age_months, depot_income)
                 _apply_notgroschen_topup(params, state, age_months)
             _apply_investments(params, state, age_months)
             _apply_bav_transfer(params, state, age_months)

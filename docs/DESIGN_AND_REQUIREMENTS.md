@@ -22,6 +22,8 @@ end age (default 100), accounting for:
 - statutory state pension (**DRV**) income that offsets withdrawals,
 - **VBLklassik** public-sector occupational pension as a lifelong, income-taxed
   annuity that offsets withdrawals,
+- the state-subsidised **Altersvorsorgedepot** (from 2027) with allowances, tax
+  refund and two payout options,
 - inheritance events with **Erbschaftsteuer** by heir class.
 
 It ships as both a NiceGUI web app and a CLI, backed by a single pure forecasting
@@ -49,6 +51,10 @@ engine.
   people are supported instead through named **settings profiles** persisted via
   a pluggable store (local disk today; an S3/database backend can be added by
   implementing the same interface).
+- No lifelong annuity (*Leibrente*) from an Altersvorsorgedepot: it needs an
+  insurer's annuity factor. Only the payout plan (*Auszahlungsplan*) is modelled.
+- No early withdrawal (housing, *schädliche Verwendung*) and no inheritance of an
+  Altersvorsorgedepot.
 - No real-time market data; all inputs are user-supplied or configured.
 
 ---
@@ -69,6 +75,9 @@ engine.
 | **bAV strategy** | How a bAV pays out: `transfer` (move balance to ETF/Cash over a window) or `income` (pay monthly gains). |
 | **DRV** | *Deutsche Rentenversicherung* — the statutory state-pension system. |
 | **VBLklassik** | Mandatory public-sector occupational pension (*Zusatzversorgung*) run by the VBL: a defined-benefit lifelong annuity of €4/Versorgungspunkt gross monthly, fully income-taxed and (here) not inflation-compensated. |
+| **Altersvorsorgedepot** | State-subsidised private pension depot without a capital guarantee, available from 2027 (§ 1 Abs. 1b AltZertG). |
+| **Zulagen** | Allowances the state pays into the depot: *Grundzulage*, *Kinderzulage* and a one-time bonus for savers under 25. |
+| **Günstigerprüfung** | Tax-office check that refunds the part of the § 10a tax saving that exceeds the allowances. |
 | **Erbschaftsteuer** | German inheritance tax, by heir class and Freibetrag. |
 | **Teilfreistellung** | Partial tax exemption on equity-fund gains (30%). |
 | **Sparerpauschbetrag** | Annual capital-gains tax-free allowance (€1,000). |
@@ -80,7 +89,7 @@ engine.
 The domain flows in one direction:
 
 ```
-models → config / forecast / pension → ui_state / ui_view → ui / cli / app
+models → config / altersvorsorge / forecast / pension → ui_state / ui_view → ui / cli / app
 ```
 
 Business logic stays in the pure engine modules. The presentation modules
@@ -93,6 +102,7 @@ contain no domain math.
 | [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer parameters and derived rates. | ✅ |
 | [`forecast.py`](../src/finev/forecast.py) | The calculation engine: validates inputs, builds an immutable per-run context, runs the monthly pipeline, returns a pandas `DataFrame`. | ✅ |
 | [`pension.py`](../src/finev/pension.py) | DRV state-pension **display** estimates (growth-per-working-year, early-retirement penalty, pension at start). No I/O. | ✅ |
+| [`altersvorsorge.py`](../src/finev/altersvorsorge.py) | Altersvorsorgedepot rules: allowances, tax refund, contribution maximum, payout instalment and the taxable part of a payout. No I/O, no timeline. | ✅ |
 | [`i18n.py`](../src/finev/i18n.py) | UI internationalization: the English/German translation catalog and lookup helpers (`translate`, `normalize_language`, `make_translator`), with English→key fallback. No NiceGUI dependency. | ✅ |
 | [`ui_state.py`](../src/finev/ui_state.py) | UI defaults, JSON state persistence (autosave cache, incl. the language preference), value coercion/clamping, row normalization, row→`Asset` conversion. No NiceGUI dependency. | ✅ |
 | [`profile_store.py`](../src/finev/profile_store.py) | Named settings-profile storage behind the `ProfileStore` abstraction; `LocalDiskProfileStore` keeps one JSON file per profile. Pluggable backend (S3/DB later). No NiceGUI dependency. | ✅ |
@@ -114,7 +124,9 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 `_EngineParams`:
 
 1. `_apply_inheritance` — credit net inheritance proceeds due this month.
-2. `_apply_contributions` *(pre-retirement)* **or** `_apply_withdrawal` *(post-retirement)*.
+2. `_apply_contributions` *(pre-retirement)*, then `_settle_depot_year` and
+   `_apply_depot_payout` for an Altersvorsorgedepot (both phases), then
+   `_apply_withdrawal` *(post-retirement)*.
 3. `_apply_notgroschen_topup` *(post-retirement)* — keep a protected Cash buffer level.
 4. `_apply_investments` — pay for a purchase due this month and service any financed-investment loan.
 5. `_apply_bav_transfer` — move an in-window slice of each TRANSFER bAV to ETF/Cash.
@@ -169,7 +181,7 @@ the gross pension by the engine (see §7.6).
 ### 5.3 Assets (`Asset`)
 
 Each asset row carries a name, a type (`ETF`, `bAV`, `Cash`, `Inheritance`,
-`VBLklassik`, `Investment`), a current value, an optional annual gain-rate override, a monthly
+`VBLklassik`, `Investment`, `Altersvorsorgedepot`), a current value, an optional annual gain-rate override, a monthly
 contribution, an annual **contribution adaption**
 (`monthly_contribution_growth_rate`, §7.3), and an `active` toggle. ETF/Cash/bAV
 also carry *unrealized gains* in the UI, which is converted to an
@@ -207,6 +219,17 @@ is a planned purchase, not a holding, so it has no balance column and takes no
 contributions. What it costs is modelled (§7.12); what it is worth afterwards is
 not.
 
+**Altersvorsorgedepot-specific fields** (rules in §7.14): `avd_children` and
+`avd_child_benefit_end_age` (the *user's* age when the Kindergeld ends; default
+empty, which counts the children in every contribution year),
+`avd_marginal_tax_rate` (while working, including Soli; default 0 means the tax
+refund is not counted), `avd_payout_option` (`monthly`/`lump_sum`),
+`avd_lump_sum_ratio` (at most 30%), `avd_payout_start_age` (65 to 70, default 67),
+`avd_payout_end_age` (at least 85, default 85), and the optional
+`avd_payout_tax_rate` and `avd_lump_sum_tax_rate`. The depot holds a running
+balance and takes a monthly contribution with its adaption. It has no
+*unrealized gains* input, because gains inside it are not taxed separately.
+
 #### Default annual gain rates (`models.DEFAULT_ANNUAL_GAIN_RATES`)
 
 | Asset type | Default annual gain rate |
@@ -217,6 +240,7 @@ not.
 | Inheritance | 0.0% (no running balance) |
 | VBLklassik | 0.0% (no running balance; income annuity) |
 | Investment | 0.0% (no running balance; a purchase, not a holding) |
+| Altersvorsorgedepot | 6.0% (invested in funds, like an ETF) |
 
 Defaults are configurable per-asset in the UI; the type default is used when no
 override is given.
@@ -237,12 +261,19 @@ override is given.
 ## 6. Configuration (`config.json`)
 
 Validated on load into frozen dataclasses (`FinevConfig` → `DrvConfig`,
-`VblConfig`, `EtfTaxConfig`, `InheritanceTaxConfig`). Fractions are range-checked
+`VblConfig`, `AvdConfig`, `EtfTaxConfig`, `InheritanceTaxConfig`). Fractions are range-checked
 `[0,1]`, euro amounts checked non-negative/positive as appropriate.
 
 **VBLklassik** — `VBL_RENTE_PRO_PUNKT_EURO` (gross monthly pension per
 Versorgungspunkt, currently **€4.00**) and `VBL_BRUTTO_RENTE_STEUERSATZ` (default
 income-tax rate on the gross VBL pension, currently **16%**).
+
+**Altersvorsorgedepot** (`AVD_*`): all statutory figures used in §7.14, with
+verbatim excerpts in
+[sources/altersvorsorgedepot.md](sources/altersvorsorgedepot.md). Two entries are
+planning assumptions instead: `AVD_AUSZAHLUNG_STEUERSATZ` (**16%** on monthly
+payouts, the same default as for the other pensions) and
+`AVD_TEILKAPITALAUSZAHLUNG_STEUERSATZ` (**30%** on the one-time payment).
 
 **ETF tax** — effective rate = `abgeltungssteuer × (1 + soli + kirchensteuer)`
 (currently 25% × 1.055 = **26.25%**); taxable share = `1 − teilfreistellung`
@@ -317,11 +348,13 @@ twice.
 
 1. Inflate the base net target to the current month.
 2. Subtract the **net state pension** and the **net VBLklassik pension** (§7.9)
-   for the month; floor at 0.
+   for the month; floor at 0. Then subtract the **net Altersvorsorgedepot
+   payout** (§7.14); what it exceeds the remaining need by is credited to the
+   other assets.
 3. Determine **withdrawable** assets: ETF and Cash always; bAV only once its
    bAV retirement age is reached. (State and VBLklassik pensions are income, not
    withdrawable balances; a Cash asset marked as a Notgroschen is excluded
-   entirely, §7.13.)
+   entirely, §7.13, and so is an Altersvorsorgedepot, §7.14.)
 4. **Gross up** the net target to cover ETF capital-gains tax on the taxable
    gains portion, accounting for any remaining annual allowance (`_gross_up_withdrawal`).
 5. Allocate the grossed-up amount **proportionally** by balance across
@@ -516,6 +549,91 @@ extra ETF return is assumed from having it.
   and only the tax the draw incurred lands in `taxes` (the same split
   §7.7's bAV transfer uses).
 
+### 7.14 Altersvorsorgedepot
+
+The legal basis is collected in
+[sources/altersvorsorgedepot.md](sources/altersvorsorgedepot.md). The user must
+be eligible for the subsidy (§§ 10a, 79 EStG): mainly people with compulsory
+statutory pension insurance, civil servants and equivalent groups, compulsory
+members of professional pension schemes, and, below 67, the self-employed who
+file a tax return. The app does not check this. The smaller allowance for
+indirectly eligible spouses (at most 175 EUR) is not modelled.
+
+**Contributions** run until retirement or the payout start, whichever comes
+first. A plan above 6,840 EUR a year is rejected. When the annual adaption grows
+past that amount, each contribution year is capped at it and the asset row says
+from which forecast year on, if that happens before the contributions stop.
+The adaption steps with the contribution year, one month later than for the other
+asset types (§7.3), so all twelve payments of a contribution year are equal.
+
+**State support** is computed per contribution year on what was actually paid:
+
+```
+grundzulage  = 50% × min(paid, 360) + 25% × (min(paid, 1800) − 360, if positive)
+kinderzulage = children × min(paid, 300)
+bonus        = 200 once, if younger than 25 when the contribution year starts
+tax refund   = max(0, marginal rate × (min(paid, 1800) + grundzulage + kinderzulage)
+                      − grundzulage − kinderzulage)
+```
+
+Below 120 EUR a year there is no allowance and no bonus. The allowances go into
+the depot. The refund goes to the person, so it repays debt first and is then
+credited to the ETF assets (or Cash), like an inheritance. The bonus stays out of
+the refund formula (§ 10a Abs. 1 Satz 6 EStG). A depot that starts with money in
+it gets no bonus, because its first contribution year has passed.
+
+The asset row states what the first contribution year brings, computed by the
+same functions as the forecast (`altersvorsorge.first_year_support`) from the
+current age and the retirement age. It says so when children are entered without
+an end age for the Kindergeld, when that age is already reached, and when no
+marginal tax rate is entered, so the refund is not counted.
+
+**Locked balance.** Withdrawals, purchases, loan payments and Notgroschen top-ups
+never touch the depot, before or during the payout.
+
+**Payout** has two options. With `monthly`, the whole capital is paid out in
+monthly instalments. With `lump_sum`, up to 30% of the capital is paid out at
+once in the first payout month and the rest in smaller instalments. The
+instalment is `remaining capital / remaining months`, set at the start and
+reviewed every twelve months. That is 100% where the law asks for at least 80%,
+at a review interval shorter than the three years it allows. The rest keeps
+earning the gain rate, and the last instalment pays out everything that is left,
+so the depot is at exactly zero when the user reaches the end age. A payout that
+began before the forecast start continues without another one-time payment. A
+plan that ends less than two months after the current age is rejected, because no
+monthly payout would be left to simulate.
+
+**Where the money goes.** The net one-time payment is credited like the refund.
+The net instalment covers the withdrawal need that is left after the pensions;
+any surplus, and the whole instalment before retirement, is credited the same
+way. Depot money is therefore never lost. An active depot without any ETF or
+regular Cash asset to receive it is rejected, and so is a second active depot,
+because the subsidy is granted per person.
+
+**Tax on payouts.** Capital resting on subsidised contributions, allowances and
+their gains is taxed in full at the rate for that kind of payout (§ 22 Nr. 5
+Satz 1 EStG). Contributions above 1,800 EUR a year, and years in which neither an
+allowance nor a refund was granted, are tracked as unsubsidised capital: only
+their gain is taxed, and only half of it once the contract has run for twelve
+years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
+
+**Simplifications** and the direction in which they err:
+
+| Simplification | Effect on the forecast |
+|---|---|
+| A contribution year is twelve payments from the forecast start, not a calendar year. | Small, either way; the ages for the bonus and the Kindergeld are checked at the start of that year. |
+| The first payment falls one month after the forecast start and the month of the stop has none, so the last contribution year is short: eleven payments when the contributions stop on a full year. | Slightly too low: 150 EUR a month brings 502.50 EUR of allowance in that year instead of 540 EUR, and 10 EUR a month falls below the 120 EUR minimum. |
+| One Kindergeld end age applies to all children. | Too high if you enter the age for the youngest child, too low for the oldest. |
+| Allowances and refund are credited at the end of the contribution year; in reality they arrive after an application or a tax return. | Slightly too high. |
+| The allowances and limits stay nominal for the whole forecast. | Follows current law; lower real value over time. |
+| A starting balance counts as fully subsidised. | Tax too high if part of it was not. |
+| The forecast start counts as the date the contract was signed. | Tax on unsubsidised gains too high for a contract that is older. |
+| Contributions without support are reclassified without their gains of the same year. | Tax marginally too high. |
+| Flat tax rates instead of the progressive tariff. | Depends on the rates entered; the one-time payment has its own rate for this reason. |
+| One constant gain rate, also in the payout phase. | Too high if the depot is moved to safer assets with age, as the standard depot does. |
+| The payout cannot start before 65, although the law allows it with an earlier statutory pension. | None for other users. |
+| Two contracts are legal but only one depot can be active. | Contributions above 6,840 EUR a year cannot be modelled. |
+
 ---
 
 ## 8. Outputs
@@ -526,8 +644,9 @@ extra ETF return is assumed from having it.
 |---|---|
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
-| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. |
-| `taxes` | Total tax deducted that month (ETF + bAV + inheritance). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
+| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. |
+| `taxes` | Total tax deducted that month (ETF + bAV + inheritance + Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
+| `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited (§7.14). Only present while such a depot is active, so other scenarios keep their columns. |
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik and investments hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan (§7.12). The debt part is floored at the Privatinsolvenz threshold (§7.11); a running investment loan can take the reported total below it. |
 
@@ -539,9 +658,14 @@ output:
   by age rather than by month offset keeps each row's value at exactly the age
   it is labelled with when the forecast starts mid-year (e.g. at 25y1m the
   next row is age 26, eleven months later, not 26y1m). `year_index` counts
-  age-years since the first row.
+  age-years since the first row. `depot_subsidy` arrives in one month of the year
+  that depends on the forecast start, so its column holds the sum over the twelve
+  months up to the row ("State subsidy p.a."). When the contributions stop, the
+  short last contribution year can fall into the same twelve months as the full one
+  before it and adds to it. The column is not plotted.
 - `cli.summarize_yearly` groups by `age_years` and takes the **last** month of
-  each age-year, so its rows are end-of-age-year balances.
+  each age-year, so its rows are end-of-age-year balances. Net cashflow, taxes
+  and `depot_subsidy` (if present) are summed over the age-year.
 
 ---
 
@@ -674,7 +798,8 @@ The navbar's **Export** action recomputes the forecast for the current inputs
 and downloads the **detailed** result as a CSV via the browser's download folder.
 Unlike the on-screen table (a rounded, yearly-sampled view), the export is the
 full engine output: one row per month and every computed column (`month_index`,
-`age_years`, `age_months`, `net_cashflow`, `taxes`, the per-asset balances, and
+`age_years`, `age_months`, `net_cashflow`, `taxes`, the monthly `depot_subsidy` of
+an Altersvorsorgedepot, the per-asset balances, and
 `total`). The inputs are assembled once by `_WealthPage._build_forecast_inputs`
 (shared with the live forecast), serialized by `ui_view.forecast_csv`, and named
 by `ui_view.export_csv_filename` (a timestamped `wealth-forecast-…csv`). To keep
@@ -735,6 +860,7 @@ arrives tax-free until the user changes it.
 | FR17 | Per-asset annual contribution adaption (default 0%, may be negative, entered in 0.1% steps in the UI): the monthly contribution steps once per forecast year and is floored at zero, so a pre-retirement contribution is never negative. |
 | FR18 | Investment assets: a planned purchase at a configurable age, either paid in one go or financed by a loan at a configurable interest rate and fixed monthly repayment. Purchases and repayments are raised from the assets like a withdrawal (tax and borrowing included); outstanding loans reduce total wealth; unrepayable loan terms are rejected. |
 | FR19 | A Cash asset can be marked as a Notgroschen: never withdrawn from, never an allocation target, and contributed to normally before retirement. A second toggle chooses what happens in retirement: leave the buffer alone, or keep its inflation adaption at a user-defined annual rate funded from the other assets (skipped in months they cannot cover it). |
+| FR20 | Altersvorsorgedepot: a locked, subsidised pension depot with yearly Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal contribution maximum, and a payout plan either in monthly instalments only or with a one-time payment of up to 30% plus smaller instalments. Net payouts offset the withdrawal need and any surplus is credited to the other assets. |
 
 ---
 
@@ -761,11 +887,15 @@ arrives tax-free until the user changes it.
 | AC16 | Saving a named profile persists the current snapshot and lists it; loading it restores the inputs and re-runs; deleting it removes it. Profile names are slugified (rejecting empty names and neutralizing path traversal), and the local backend round-trips the stored state. |
 | AC17 | A VBLklassik asset reduces the post-retirement withdrawal target by its net (income-taxed) monthly pension from `vbl_start_age` onward, stays nominal under inflation, accrues one point per working year when "still in public service" is set, and produces no balance column; points convert to euros at `VBL_RENTE_PRO_PUNKT_EURO`. |
 | AC18 | The navbar offers an English/German toggle; English is the default with no cache. `i18n.translate` returns the language-specific string, falling back to English and then to the raw key for missing entries. Selecting a language persists it to the cache (`language` key) and reloads; an unchanged selection is a no-op. |
-| AC19 | A configured contribution adaption steps the monthly contribution at each anniversary of the forecast start and nowhere in between; a rate of 0% leaves contributions flat; a negative rate shrinks them without ever producing a negative contribution; rates at or below −100% are rejected by the engine and clamped by the UI. |
+| AC19 | A configured contribution adaption steps the monthly contribution at each anniversary of the forecast start (for an Altersvorsorgedepot one month later, with its contribution year) and nowhere in between; a rate of 0% leaves contributions flat; a negative rate shrinks them without ever producing a negative contribution; rates at or below −100% are rejected by the engine and clamped by the UI. |
 | AC20 | A one-time investment reduces the assets by its amount in exactly the month of `investment_age` and in no other month, borrowing anything the assets cannot cover. A financed investment lowers total wealth by the loan when taken on, transfers each payment from assets to loan (leaving the total unchanged apart from interest), stops when the loan is repaid, and continues across the retirement boundary. Inactive investments are ignored, and investments produce no value column. |
 | AC21 | A Notgroschen keeps its balance through retirement withdrawals (the need becomes debt once the other assets are exhausted), is refused as a bAV transfer target, still accepts pre-retirement contributions, stays flat while its retirement adaption is switched off (even with a rate configured), grows at exactly the configured rate once it is switched on and the other assets fund it, and is left untouched in months they cannot. |
 | AC22 | The Notgroschen top-up is drawn from the other assets on top of the withdrawal, but is reported as a transfer: `net_cashflow` shows only the month's withdrawal, while any capital-gains tax the draw triggered is counted in `taxes`. |
 | AC23 | A positive average annual salary increase raises the accrued state pension over the working years (and a negative one lowers it), progressively rather than in one jump, with the same formula behind the engine and the read-only UI estimate. |
+| AC24 | The allowance is 0 at 119 EUR, 60 EUR at 120 EUR, 180 EUR at 360 EUR and 540 EUR from 1,800 EUR of own contributions a year; the child allowance ends with the Kindergeld; the bonus is paid once; 1,800 EUR at a 42% rate plus Soli refunds 497 EUR. |
+| AC25 | With either payout option the depot is at exactly zero when the user reaches the plan end age, for positive, zero and negative gain rates; before that, nothing but its own payout plan reduces it. |
+| AC26 | Without growth, every monthly change in total wealth equals `net_cashflow + depot_subsidy − taxes`, so no contribution, allowance or payout of an Altersvorsorgedepot is lost or counted twice. |
+| AC27 | Saved states and profiles from before the Altersvorsorgedepot load with unchanged assets and unchanged results. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)
 (notably `test_forecast.py`, `test_forecast_golden.py`, `test_validation.py`,
@@ -780,7 +910,7 @@ the app server boots and serves the page (run on demand via `mise run test-e2e`)
 ## 12. Extensibility and design constraints
 
 - **Engine/UI separation:** presentation modules must contain no domain math;
-  business logic stays in `forecast`/`config`/`pension`.
+  business logic stays in `forecast`/`config`/`pension`/`altersvorsorge`.
 - **Per-month hook points:** new monthly adjustments are added as pipeline steps
   in `forecast_wealth`, not as edits to a monolithic loop.
 - **Asset types:** adding a type means adding handling to the relevant step
