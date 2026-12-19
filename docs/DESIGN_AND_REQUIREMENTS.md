@@ -106,7 +106,7 @@ contain no domain math.
 | [`i18n.py`](../src/finev/i18n.py) | UI internationalization: the English/German translation catalog and lookup helpers (`translate`, `normalize_language`, `make_translator`), with English→key fallback. No NiceGUI dependency. | ✅ |
 | [`ui_state.py`](../src/finev/ui_state.py) | UI defaults, JSON state persistence (autosave cache, incl. the language preference), value coercion/clamping, row normalization, row→`Asset` conversion. No NiceGUI dependency. | ✅ |
 | [`profile_store.py`](../src/finev/profile_store.py) | Named settings-profile storage behind the `ProfileStore` abstraction; `LocalDiskProfileStore` keeps one JSON file per profile. Pluggable backend (S3/DB later). No NiceGUI dependency. | ✅ |
-| [`ui_view.py`](../src/finev/ui_view.py) | Presentation helpers: currency formatting, chart/table option shaping, yearly display frame, version label text, theme CSS (scheme-following navbar/surfaces/scrollbars). No NiceGUI dependency. | ✅ |
+| [`ui_view.py`](../src/finev/ui_view.py) | Presentation helpers: currency formatting, chart/table option shaping, yearly display frame, version label text, and loaders for the bundled `static/` files (favicon, `theme.css`, `frame.js`). No NiceGUI dependency. | ✅ |
 | [`ui_config.py`](../src/finev/ui_config.py) | Loads and validates `ui_config.json` (layout max width, color scheme) into a frozen typed dataclass; maps the scheme to NiceGUI's dark-mode value and the width to a CSS declaration, and provides the navbar toggle's cycle/icon helpers. No NiceGUI dependency. | ✅ |
 | [`ui.py`](../src/finev/ui.py) | NiceGUI page. The `_WealthPage` controller holds widget refs + state and binds event handlers as methods; `build_wealth_page()` is the thin entry point. | ❌ (presentation) |
 | [`app.py`](../src/finev/app.py) | NiceGUI server launcher; auto-selects a free port in 8081–8130; honours `WEALTH_APP_PORT`. | ❌ (I/O) |
@@ -674,19 +674,32 @@ output:
 ### 9.1 Web app (NiceGUI)
 
 `mise run app` launches `python -m finev.app`, which serves the page at `/` on the
-first free port from 8081 (override with `WEALTH_APP_PORT`). An always-visible top
-**navbar** (`ui.header`) carries the app logo, the title, **File**, **Export**
-and **About** actions, and — pushed to the far right — a **language toggle**.
-Below it the page (`_WealthPage`) has a left sidebar (Profile,
-State pension, Assets cards with an add/reset control and per-row editors) and a
-right panel (a row holding the summary label and a **log-scale toggle**, then the
-ECharts line chart and yearly table). The two regions
-fill the height below the navbar and **scroll independently** — each is its own
-scroll frame (`overflow-y-auto`, full height of a viewport-bounded row), so a
-tall sidebar (many asset rows) does not push the chart/table out of view and the
-page never scrolls as a single block. The ECharts chart is pinned to its fixed
-500px height (`shrink-0`) so flexbox does not collapse it inside the scroll
-frame.
+first free port from 8081 (override with `WEALTH_APP_PORT`). The page
+(`_WealthPage`) follows the page frame of the `claude_artifact_templates` design
+system, with petrol in place of its indigo accent:
+
+- **Top bar** (`ui.header`, 56px, always visible): the logo and a two-line title
+  in the accent color on the left; **File**, **Export**, **About**, the
+  **color-scheme toggle** and the **language toggle** on the right, as bordered
+  secondary buttons. Below 560px the labeled actions show only their icon (with
+  an `aria-label`), so the bar stays on one row.
+- **Section rail** (220px, left): one link each for Profile, State pension,
+  Assets, the forecast chart and the yearly table. A link scrolls its section
+  into view inside that section's own scroll frame and is marked with
+  `aria-current`; scrolling a frame updates the mark. Below 1360px the rail is a
+  drawer behind a menu button (Escape, a link or a click outside closes it).
+- **Lab panel**: the input cards (Profile, State pension, Assets with an
+  add/reset control and per-row editors) on the left, 440px wide, and the
+  outputs on the right: the summary label with a **log-scale toggle**, the
+  ECharts line chart and the yearly table, whose last column (the total) stays
+  in view while the others scroll sideways.
+
+The inputs and the outputs fill the height below the top bar and **scroll
+independently**: each is its own scroll frame (`.fev-frame`), so a tall input
+column (many asset rows) does not push the chart/table out of view and the page
+never scrolls as a single block. Below 800px the two stack in one column and the
+panel scrolls as a whole. The ECharts chart is pinned to its fixed 500px height
+(`shrink-0`) so flexbox does not collapse it inside the scroll frame.
 
 A **log-scale toggle** (a `ui.switch` next to the summary label) switches the
 capital (y) axis between a linear and a logarithmic scale live —
@@ -711,8 +724,7 @@ The browser tab uses a bundled SVG favicon (`src/finev/static/favicon.svg`, a
 rising-trend arrow), loaded via `ui_view.favicon_svg()` and passed to `ui.run`.
 The same artwork is rendered inline as the navbar logo and inside the About
 window via `ui_view.inline_logo_svg()`, which rescales the icon's fixed root
-dimensions to its container; the navbar background is a matching teal in light
-mode and a dark gray in dark mode (see the color-scheme note below).
+dimensions to its container.
 
 The navbar's **About** action opens a window showing the application version
 (e.g. `v0.1.0`), sourced from `ui_view.version_label_text()` →
@@ -721,7 +733,7 @@ The navbar's **About** action opens a window showing the application version
 **Layout width and color scheme** default from `ui_config.json` via
 `ui_config.get_ui_config()`. `MAX_WIDTH_PX` caps the centred content width (in
 pixels; `0` means full width — the historical behaviour), applied as a
-`max-width` CSS declaration on the page's outer column. `COLOR_SCHEME` is one of
+`max-width` CSS declaration on the content right of the section rail. `COLOR_SCHEME` is one of
 `auto` | `light` | `dark` and is applied through `ui.dark_mode(...)`: `dark`/
 `light` force a fixed scheme, while `auto` defers to the operating
 system/browser preference (the `prefers-color-scheme` media query), so the app
@@ -731,12 +743,27 @@ A navbar **color-scheme toggle** (an icon button, left of the language toggle)
 lets the user cycle `auto → light → dark` live — `set_color_scheme` updates the
 page's `ui.dark_mode` element without a reload, swaps the button icon, and
 persists the choice to the cached state (alongside the language) so it survives a
-reload; `ui_config.json` provides only the default. Global theme CSS
-(`ui_view.theme_css`, injected via `ui.add_head_html`) keys off Quasar's
-`body--dark` class so the **navbar background** (brand teal in light, dark gray
-in dark), the **page/card surfaces** (overriding Quasar's near-black defaults
-with neutral grays) and the **scrollbars** all follow whichever scheme is active,
-including auto-resolved dark.
+reload; `ui_config.json` provides only the default.
+
+**Theme.** `static/theme.css` (loaded by `ui_view.theme_css`, injected via
+`ui.add_head_html`) defines the design tokens as CSS custom properties: neutral
+surfaces, inks, borders, the petrol accent (`--brand`: `#0f766e` in light,
+`#38b8ac` in dark) and the chart series colors. Raw colors appear only in its
+token blocks. The dark values are set under Quasar's `body--dark` class, so
+everything follows the active scheme, including auto-resolved dark. Quasar's own
+`--q-primary` points at `--brand`, which moves inputs, switches and checkboxes to
+petrol. Every ink and the accent keep a WCAG contrast of at least 4.5:1 on every
+surface of both schemes (checked in `test_ui_theme.py`). The font stack names
+Figtree first and falls back to the system font; the app loads nothing from an
+external host.
+
+**Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and
+Python does not know the scheme `auto` resolves to. `static/frame.js` therefore
+builds an ECharts theme from the active tokens in the browser and applies it with
+`setTheme` once the chart exists and whenever `body--dark` changes; a theme, unlike
+options, survives the option updates of a forecast run. Series take the eight
+`--series-*` colors in column order; from the ninth on the colors repeat with a
+dashed line (`ui_view.chart_series`). The same script drives the section rail.
 
 Each input panel (Profile, State pension, Assets) carries a single **`?` help
 icon** in its header instead of a tooltip per field. Resting on the icon reveals
@@ -861,6 +888,7 @@ arrives tax-free until the user changes it.
 | FR18 | Investment assets: a planned purchase at a configurable age, either paid in one go or financed by a loan at a configurable interest rate and fixed monthly repayment. Purchases and repayments are raised from the assets like a withdrawal (tax and borrowing included); outstanding loans reduce total wealth; unrepayable loan terms are rejected. |
 | FR19 | A Cash asset can be marked as a Notgroschen: never withdrawn from, never an allocation target, and contributed to normally before retirement. A second toggle chooses what happens in retirement: leave the buffer alone, or keep its inflation adaption at a user-defined annual rate funded from the other assets (skipped in months they cannot cover it). |
 | FR20 | Altersvorsorgedepot: a locked, subsidised pension depot with yearly Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal contribution maximum, and a payout plan either in monthly instalments only or with a one-time payment of up to 30% plus smaller instalments. Net payouts offset the withdrawal need and any surplus is credited to the other assets. |
+| FR21 | The web UI offers a section rail that brings each input panel, the chart and the table into view, and keeps every action and section reachable at any window width. The chart follows the active color scheme, including live toggles and OS changes under `auto`. |
 
 ---
 
@@ -896,6 +924,7 @@ arrives tax-free until the user changes it.
 | AC25 | With either payout option the depot is at exactly zero when the user reaches the plan end age, for positive, zero and negative gain rates; before that, nothing but its own payout plan reduces it. |
 | AC26 | Without growth, every monthly change in total wealth equals `net_cashflow + depot_subsidy − taxes`, so no contribution, allowance or payout of an Altersvorsorgedepot is lost or counted twice. |
 | AC27 | Saved states and profiles from before the Altersvorsorgedepot load with unchanged assets and unchanged results. |
+| AC28 | Clicking a rail link scrolls only the frame holding its section and marks the link; at 1280px, 900px and 390px every top-bar action is visible and every section reachable through the menu button. The chart's colors equal the active scheme's tokens after a toggle, an OS change under `auto` and a change of the series count. The page requests nothing from an external host. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)
 (notably `test_forecast.py`, `test_forecast_golden.py`, `test_validation.py`,
@@ -904,6 +933,9 @@ end-to-end coverage of the two runnable entry points — it launches
 `python -m finev.cli` (as `mise run run`) and `python -m finev.app` (as
 `mise run app`) as real subprocesses and asserts the CLI prints the forecast and
 the app server boots and serves the page (run on demand via `mise run test-e2e`).
+`test_ui_browser.py` drives the running page in headless Chromium for AC28; it is
+skipped where the browser is not installed (`mise run install-browsers`), which
+includes CI.
 
 ---
 
