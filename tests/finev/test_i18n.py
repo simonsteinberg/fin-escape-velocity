@@ -107,3 +107,19 @@ def test_panel_help_keys_are_translated(key: str) -> None:
         text = translate(key, language)
         assert text != key, f"missing {language} panel help for {key}"
         assert text.strip(), f"empty {language} panel help for {key}"
+
+
+def test_disclaimer_texts_exist_in_both_languages() -> None:
+    notice_en = translate("disclaimer.notice", "en")
+    notice_de = translate("disclaimer.notice", "de")
+    assert "not financial, tax or legal advice" in notice_en
+    assert "at your own risk" in notice_en
+    assert "keine Anlage-, Steuer- oder Rechtsberatung" in notice_de
+    assert "auf eigene Gefahr" in notice_de
+
+    about_en = translate("disclaimer.about", "en")
+    about_de = translate("disclaimer.about", "de")
+    assert "There is no guarantee" in about_en
+    assert "Es gibt keine Gewähr" in about_de
+    assert len(about_en) > len(notice_en)
+    assert len(about_de) > len(notice_de)

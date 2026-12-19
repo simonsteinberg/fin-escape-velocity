@@ -61,6 +61,20 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # About dialog
         "about.app_name": "Financial Escape Velocity",
         "about.close": "Close",
+        # Disclaimer: short notice by the forecast, longer text in About
+        "disclaimer.notice": (
+            "For information only, not financial, tax or legal advice. "
+            "Results may be wrong or incomplete. Use at your own risk."
+        ),
+        "disclaimer.about": (
+            "This app is a private planning aid. The forecasts rest on your "
+            "inputs and on simplified assumptions about returns, inflation, "
+            "taxes and pensions, and actual results will differ. There is no "
+            "guarantee that the calculations are correct, complete, up to "
+            "date or suitable for your purpose. They are not financial, tax "
+            "or legal advice. You use the app and its results at your own "
+            "risk."
+        ),
         # Asset rows
         "asset.name": "Name",
         "asset.type": "Type",
@@ -322,6 +336,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # About dialog
         "about.app_name": "Financial Escape Velocity",
         "about.close": "Schließen",
+        # Disclaimer: short notice by the forecast, longer text in About
+        "disclaimer.notice": (
+            "Nur zur Information, keine Anlage-, Steuer- oder "
+            "Rechtsberatung. Alle Angaben ohne Gewähr, Nutzung auf eigene "
+            "Gefahr."
+        ),
+        "disclaimer.about": (
+            "Diese App ist eine private Planungshilfe. Die Prognosen beruhen "
+            "auf deinen Eingaben und auf vereinfachten Annahmen zu Renditen, "
+            "Inflation, Steuern und Renten, die tatsächliche Entwicklung "
+            "wird abweichen. Es gibt keine Gewähr, dass die Berechnungen "
+            "richtig, vollständig, aktuell oder für deinen Zweck geeignet "
+            "sind. Sie sind keine Anlage-, Steuer- oder Rechtsberatung. Du "
+            "nutzt die App und ihre Ergebnisse auf eigene Gefahr."
+        ),
         # Asset rows
         "asset.name": "Name",
         "asset.type": "Typ",

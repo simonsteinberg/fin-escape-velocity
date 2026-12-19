@@ -7,9 +7,10 @@ import json
 from pathlib import Path
 
 import pytest
-from nicegui import Client
+from nicegui import Client, ui
 from nicegui.element import Element
 
+from finev.i18n import translate
 from finev.ui import build_wealth_page
 from finev.ui_state import new_asset_row
 
@@ -109,3 +110,22 @@ def test_depot_groups_rank_below_the_panel_titles(
     assert {group.props["aria-level"] for group in groups} == {"3"}
     titles = _with_class(page, "fev-heading")
     assert {title.props["aria-level"] for title in titles} == {"2"}
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_disclaimer_is_shown_with_the_forecast_and_in_about(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, language: str
+) -> None:
+    page = _build(monkeypatch, tmp_path, {"language": language})
+
+    notice = translate("disclaimer.notice", language)
+    (section,) = [
+        element
+        for element in _with_class(page, "fev-section")
+        if notice in _texts(element)
+    ]
+    assert _texts(section)[0] == translate("forecast.chart", language)
+
+    about = translate("disclaimer.about", language)
+    dialogs = [element for element in page if isinstance(element, ui.dialog)]
+    assert sum(about in _texts(dialog) for dialog in dialogs) == 1
