@@ -15,6 +15,7 @@ class AssetType(StrEnum):
     INHERITANCE = "Inheritance"
     VBL_KLASSIK = "VBLklassik"
     INVESTMENT = "Investment"
+    ALTERSVORSORGEDEPOT = "Altersvorsorgedepot"
 
 
 class BAVStrategy(StrEnum):
@@ -36,6 +37,19 @@ class InvestmentKind(StrEnum):
 
     ONE_TIME = "one_time"
     LONG_TERM = "long_term"
+
+
+class DepotPayoutOption(StrEnum):
+    """How an Altersvorsorgedepot is paid out (Auszahlungsplan).
+
+    Attributes:
+        MONTHLY: The whole capital is paid out in monthly instalments.
+        LUMP_SUM: Part of the capital is paid out at once at the payout start
+            (Teilkapitalauszahlung), the rest in smaller instalments.
+    """
+
+    MONTHLY = "monthly"
+    LUMP_SUM = "lump_sum"
 
 
 class AllocationStrategy(StrEnum):
@@ -87,6 +101,8 @@ DEFAULT_ANNUAL_GAIN_RATES: dict[AssetType, float] = {
     # not holdings); the forecast tracks what they cost, not what they are
     # worth. Same reason as above for the placeholder rate.
     AssetType.INVESTMENT: 0.0,
+    # The depot is invested in funds without a guarantee, like an ETF.
+    AssetType.ALTERSVORSORGEDEPOT: 0.06,
 }
 
 
@@ -174,6 +190,25 @@ class Asset:
             until the outstanding balance reaches zero (LONG_TERM investments
             only). Must exceed the first month's interest, otherwise the loan
             would never be repaid.
+        avd_children: Number of children the user receives Kindergeld for and
+            claims the Kinderzulage for (ALTERSVORSORGEDEPOT only, like all
+            ``avd_*`` fields).
+        avd_child_benefit_end_age: The *user's* age when the Kindergeld ends;
+            no Kinderzulage is granted for contribution years starting later.
+        avd_marginal_tax_rate: Marginal income-tax rate while working,
+            including Soli if it applies. Drives the § 10a tax refund; 0 means
+            the refund is not counted.
+        avd_payout_option: Monthly payout only, or a one-time payment plus a
+            smaller monthly payout.
+        avd_lump_sum_ratio: Share of the capital paid out at once
+            (``LUMP_SUM`` option only).
+        avd_payout_start_age: Age (years) at which the payout begins.
+        avd_payout_end_age: Age (years) at which the payout plan has used up
+            the capital.
+        avd_payout_tax_rate: Optional flat tax rate on the monthly payouts;
+            the configured default is used when omitted.
+        avd_lump_sum_tax_rate: Optional flat tax rate on the one-time payment;
+            the configured default is used when omitted.
     """
 
     name: str
@@ -204,6 +239,15 @@ class Asset:
     investment_age: int = 67
     investment_interest_rate: float = 0.0
     investment_monthly_payment: float = 0.0
+    avd_children: int = 0
+    avd_child_benefit_end_age: int = 0
+    avd_marginal_tax_rate: float = 0.0
+    avd_payout_option: DepotPayoutOption = DepotPayoutOption.MONTHLY
+    avd_lump_sum_ratio: float = 0.3
+    avd_payout_start_age: int = 67
+    avd_payout_end_age: int = 85
+    avd_payout_tax_rate: float | None = None
+    avd_lump_sum_tax_rate: float | None = None
 
     def effective_cost_basis(self) -> float:
         """Return the starting cost basis for this asset.
