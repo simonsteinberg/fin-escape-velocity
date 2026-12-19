@@ -64,7 +64,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Disclaimer: short notice by the forecast, longer text in About
         "disclaimer.notice": (
             "For information only, not financial, tax or legal advice. "
-            "Results may be wrong or incomplete. Use at your own risk."
+            "No guarantee of correctness. Use at your own risk."
         ),
         "disclaimer.about": (
             "This app is a private planning aid. The forecasts rest on your "
