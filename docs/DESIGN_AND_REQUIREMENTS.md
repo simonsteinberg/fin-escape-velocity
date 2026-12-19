@@ -933,7 +933,17 @@ The current working state is autosaved to a local JSON cache
 damaged (not a JSON object, or a value of the wrong type), the app starts with
 the default values and says so. It first renames the file to
 `wealth_state.damaged.json` in the same folder, because the next autosave would
-replace it. Only the latest damaged file is kept.
+replace it. Later damaged files get a number (`wealth_state.damaged-2.json` and
+so on), so no kept file is ever replaced. The message stays until the user closes
+it, and it waits for the first page that a browser really opens.
+
+If the file cannot be read (for example no permission) or cannot be renamed, the
+app leaves it in place and turns autosave off for that page. Reset then keeps the
+file, and the language cannot be switched, because that needs a reload.
+
+A state without any asset is valid: the inputs load and the forecast says that it
+needs at least one asset. Values too large to calculate with give an error
+message.
 
 ### 9.1.0 Language toggle (i18n)
 

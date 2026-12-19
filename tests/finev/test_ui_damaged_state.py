@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from nicegui import Client
+from nicegui import Client, context
 
 from finev.ui import _WealthPage
 from finev.ui_state import default_asset_rows, default_profile_state
@@ -33,6 +33,7 @@ _DAMAGED = {
     "not-json": '{"profile": ',
     "not-an-object": "[1, 2]",
     "not-utf8": b"\xff\xfe",
+    "deeply-nested": "[" * 200_000,
 }
 
 _damaged = pytest.mark.parametrize(
@@ -67,6 +68,12 @@ def messages(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
         ),
     )
     return records
+
+
+@pytest.fixture(autouse=True)
+def _no_unseen_notices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Headless pages never connect, so drop what they leave behind."""
+    monkeypatch.setattr("finev.ui._unseen_notices", [])
 
 
 def _on_page(check: Callable[[_WealthPage], None]) -> None:
@@ -118,6 +125,7 @@ def test_failed_profile_load_keeps_inputs_and_autosave(
         assert text.startswith("Failed to load profile 'broken': ")
         assert kind == "negative"
         assert any(r.levelno == logging.ERROR for r in caplog.records)
+        assert "abc" not in caplog.text
 
         _edit_income(page, 52_000)
         assert _saved_income(state_file) == 52_000
@@ -186,6 +194,7 @@ def test_failed_reset_does_not_stop_autosave(
 def test_app_starts_with_defaults_and_keeps_a_damaged_autosave(
     state_file: Path,
     messages: list[tuple[str, Any]],
+    caplog: pytest.LogCaptureFixture,
     content: str | bytes,
 ) -> None:
     _write(state_file, content)
@@ -200,6 +209,7 @@ def test_app_starts_with_defaults_and_keeps_a_damaged_autosave(
         assert str(backup) in text
         assert kind == "negative"
         assert backup.read_bytes() == raw
+        assert "abc" not in caplog.text
 
         _edit_income(page, 52_000)
         assert _saved_income(state_file) == 52_000
@@ -223,19 +233,193 @@ def test_damaged_autosave_message_uses_the_saved_language(
     _on_page(check)
 
 
-def test_autosave_that_cannot_be_kept_is_reported(
+def _use_every_save(page: _WealthPage) -> None:
+    """Trigger everything that writes or deletes the autosave file."""
+    _edit_income(page, 52_000)
+    page.cycle_color_scheme()
+    page.set_log_scale(True)
+    page.set_language("de")
+    page.reset_state()
+    page.add_asset_row()
+
+
+def test_damaged_autosave_that_cannot_be_renamed_is_never_overwritten(
     state_file: Path,
     messages: list[tuple[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _write(state_file, "[]")
+    content = '{"profile": {"annual_income": "abc", "end_age": 91}}'
+    _write(state_file, content)
 
-    def fail() -> Path:
+    def fail(_self: Path, _target: Path) -> Path:
         raise PermissionError("denied")
 
-    monkeypatch.setattr("finev.ui._set_aside_cached_state", fail)
+    monkeypatch.setattr(Path, "replace", fail)
 
-    def check(_page: _WealthPage) -> None:
+    def check(page: _WealthPage) -> None:
         assert "could not be kept: denied" in messages[0][0]
+        assert "Autosave is off" in messages[0][0]
+        _use_every_save(page)
+        assert page.language == "en"
+        assert state_file.read_text() == content
 
     _on_page(check)
+    assert [path.name for path in state_file.parent.iterdir()] == [
+        "state.json"
+    ]
+
+
+def test_unreadable_autosave_is_neither_moved_nor_overwritten(
+    state_file: Path,
+    messages: list[tuple[str, Any]],
+) -> None:
+    content = '{"profile": {"annual_income": 51000}}'
+    _write(state_file, content)
+    state_file.chmod(0o200)
+
+    def check(page: _WealthPage) -> None:
+        assert "could not be read: " in messages[0][0]
+        assert "Autosave is off" in messages[0][0]
+        assert "damaged" not in messages[0][0]
+        _use_every_save(page)
+
+    _on_page(check)
+    state_file.chmod(0o600)
+    assert state_file.read_text() == content
+    assert [path.name for path in state_file.parent.iterdir()] == [
+        "state.json"
+    ]
+
+
+def test_state_path_that_is_a_folder_is_not_moved(
+    state_file: Path, messages: list[tuple[str, Any]]
+) -> None:
+    _write(state_file / "other.txt", "keep")
+
+    def check(page: _WealthPage) -> None:
+        assert "could not be read: " in messages[0][0]
+        _use_every_save(page)
+
+    _on_page(check)
+    assert (state_file / "other.txt").read_text() == "keep"
+
+
+def test_every_damaged_autosave_is_kept(
+    state_file: Path, messages: list[tuple[str, Any]]
+) -> None:
+    for content in ("[1]", "[2]", "[3]"):
+        _write(state_file, content)
+        _on_page(lambda _page: None)
+
+    assert [
+        state_file.with_name(f"state.damaged{number}.json").read_text()
+        for number in ("", "-2", "-3")
+    ] == ["[1]", "[2]", "[3]"]
+
+
+def test_profile_loads_when_there_are_no_rows(
+    state_file: Path, messages: list[tuple[str, Any]]
+) -> None:
+    _write(
+        state_file.parent / "profiles" / "good.json",
+        '{"profile": {"annual_income": 1}, "assets": [{"name": "Other"}]}',
+    )
+
+    def check(page: _WealthPage) -> None:
+        while page.asset_rows:
+            page.remove_asset_row(0)
+        page._refresh_profile_options(select="good")
+
+        page.load_profile()
+
+        assert messages[-1] == ("Loaded profile 'good'.", "positive")
+        assert [row["name"] for row in page.asset_rows] == ["Other"]
+
+    _on_page(check)
+
+
+def test_state_without_rows_is_not_damaged(
+    state_file: Path, messages: list[tuple[str, Any]]
+) -> None:
+    content = '{"profile": {"annual_income": 51000}, "assets": []}'
+    _write(state_file, content)
+    _write(state_file.parent / "profiles" / "empty.json", content)
+
+    def check(page: _WealthPage) -> None:
+        assert messages == [("At least one asset is required", "negative")]
+        assert page.asset_rows == []
+        assert page.annual_income.value == 51_000
+        assert state_file.read_text() == content
+
+        page.add_asset_row()
+        assert _saved_income(state_file) == 51_000
+
+        page._refresh_profile_options(select="empty")
+        page.load_profile()
+        assert page.asset_rows == []
+        assert messages[-1] == ("Loaded profile 'empty'.", "positive")
+
+    _on_page(check)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"profile": {"end_age": 100000}}',
+        '{"assets": [{"current_value": 1e308, "annual_gain_rate_pct": 900}]}',
+        '{"assets": [{"current_value": 1, "annual_gain_rate_pct": 1e300}]}',
+        '{"profile": {"average_inflation_rate_pct": 1e300}}',
+        '{"withdrawal": {"monthly_withdrawal": 1e308}}',
+        f'{{"profile": {{"end_age": {10**400}}}}}',
+    ],
+)
+def test_too_large_values_give_a_message(
+    state_file: Path, messages: list[tuple[str, Any]], content: str
+) -> None:
+    profile = state_file.parent / "profiles" / "large.json"
+    _write(profile, content)
+
+    def load(page: _WealthPage) -> None:
+        page._refresh_profile_options(select="large")
+        page.load_profile()
+        assert any(kind == "negative" for _text, kind in messages)
+        messages.clear()
+        page.export_forecast_csv()
+
+    _on_page(load)
+    messages.clear()
+    _write(state_file, content)
+
+    def start(_page: _WealthPage) -> None:
+        assert any(kind == "negative" for _text, kind in messages)
+
+    _on_page(start)
+    kept = [path.read_text() for path in state_file.parent.glob("state*")]
+    assert content in kept
+
+
+def test_notice_waits_for_a_page_that_connects(
+    state_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notices: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "finev.ui.ui.notify",
+        lambda message, **kwargs: notices.append(
+            {"message": message, **kwargs}
+        ),
+    )
+    _write(state_file, "[]")
+    _on_page(lambda _page: None)  # for example a health check
+    assert len(notices) == 1
+
+    def connect(_page: _WealthPage) -> None:
+        assert len(notices) == 2
+        assert notices[1]["message"] == notices[0]["message"]
+        assert notices[1]["timeout"] == 0
+        assert notices[1]["actions"][0]["label"] == "Close"
+        for handler in context.client.connect_handlers:
+            handler()
+
+    _on_page(connect)
+    _on_page(lambda _page: None)
+    assert len(notices) == 2

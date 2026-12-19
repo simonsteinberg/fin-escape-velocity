@@ -288,7 +288,19 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "notify.cache_kept": "The damaged file was kept as {path}.",
         "notify.cache_not_kept": (
-            "The damaged file could not be kept: {error}"
+            "A copy of the damaged file could not be kept: {error}."
+        ),
+        "notify.cache_unreadable": (
+            "The autosaved inputs could not be read: {error}. "
+            "The app uses the default values."
+        ),
+        "notify.autosave_off": (
+            "Autosave is off on this page, so your file is not changed. "
+            "Solve the problem and reload the page."
+        ),
+        "notify.values_too_large": (
+            "The forecast cannot be calculated: an age, amount or rate is "
+            "too large."
         ),
         "notify.save_cache_fail": "Failed to save cached state: {error}",
         "notify.language_persist_fail": (
@@ -620,7 +632,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Die beschädigte Datei wurde als {path} aufbewahrt."
         ),
         "notify.cache_not_kept": (
-            "Die beschädigte Datei konnte nicht aufbewahrt werden: {error}"
+            "Eine Kopie der beschädigten Datei konnte nicht aufbewahrt "
+            "werden: {error}."
+        ),
+        "notify.cache_unreadable": (
+            "Die automatisch gespeicherten Eingaben konnten nicht gelesen "
+            "werden: {error}. Die App verwendet die Standardwerte."
+        ),
+        "notify.autosave_off": (
+            "Das automatische Speichern ist auf dieser Seite aus, damit deine "
+            "Datei nicht verändert wird. Behebe das Problem und lade die "
+            "Seite neu."
+        ),
+        "notify.values_too_large": (
+            "Die Prognose kann nicht berechnet werden: Ein Alter, Betrag oder "
+            "Zinssatz ist zu groß."
         ),
         "notify.save_cache_fail": (
             "Zwischenspeicher konnte nicht gespeichert werden: {error}"

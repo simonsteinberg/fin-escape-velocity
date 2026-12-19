@@ -188,6 +188,10 @@ from finev.uncertainty import total_range as _total_range
 
 _logger = logging.getLogger(__name__)
 
+#: Messages about a moved autosave file that no browser has shown yet. The
+#: request that moves the file can come from a health check or a prefetch.
+_unseen_notices: list[str] = []
+
 #: Delay (ms) before a hover tooltip appears, so a panel's help text only shows
 #: when the user deliberately rests on its ``?`` icon rather than while sweeping
 #: across the form. ~1.5s reads as a deliberate pause without feeling sluggish.
@@ -1084,16 +1088,19 @@ class _WealthPage:
     dark_mode: ui.dark_mode
     menu_button: ui.button
     color_scheme_button: ui.button
+    language_toggle: ui.toggle
     log_scale_toggle: ui.switch
 
     def __init__(self) -> None:
         self.state_error: str | None = None
         cached_state: dict[str, Any] | None = None
+        #: Whether autosave must leave the file alone for the whole session.
+        self.cache_protected = False
         load_error: Exception | None = None
         try:
             cached_state = _load_cached_state()
             inputs = _parse_inputs(cached_state)
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             _logger.exception("Failed to load the autosaved inputs")
             load_error = error
             inputs = _parse_inputs(None)
@@ -1101,7 +1108,7 @@ class _WealthPage:
         self.language = _load_language(cached_state)
         self.t = _make_translator(self.language)
         if load_error is not None:
-            self.state_error = self._keep_damaged_cache(load_error)
+            self.state_error = self._protect_cache(load_error)
         self.default_profile_state = _default_profile_state()
         self.default_withdrawal_state = _default_withdrawal_state()
         self.suppress_cache_save = False
@@ -1113,24 +1120,67 @@ class _WealthPage:
         self.log_scale: bool = _load_log_scale(cached_state)
         self._age_dependent_notes: list[Callable[[], None]] = []
 
-    def _keep_damaged_cache(self, load_error: Exception) -> str:
-        """Set the damaged autosave file aside before autosave replaces it.
+    def _protect_cache(self, load_error: Exception) -> str | None:
+        """Make sure autosave cannot replace a file that did not load.
+
+        Damaged content is moved to a file of its own. A file that cannot be
+        read or moved stays in place, and autosave stays off for this page.
 
         Args:
             load_error: Why the file could not be loaded.
 
         Returns:
-            The message for the user.
+            The message for this page, or ``None`` if the message waits in
+            ``_unseen_notices`` for a connected page.
         """
-        try:
-            kept = self.t("notify.cache_kept").format(
-                path=_set_aside_cached_state()
+        if isinstance(load_error, OSError):
+            self.cache_protected = True
+            message = self.t("notify.cache_unreadable")
+            return (
+                f"{message.format(error=load_error)} "
+                f"{self.t('notify.autosave_off')}"
             )
+        message = self.t("notify.load_cache_fail").format(error=load_error)
+        try:
+            path = _set_aside_cached_state()
         except OSError as error:
             _logger.exception("Failed to keep the damaged autosave file")
+            self.cache_protected = True
             kept = self.t("notify.cache_not_kept").format(error=error)
-        message = self.t("notify.load_cache_fail").format(error=load_error)
-        return f"{message} {kept}"
+            return f"{message} {kept} {self.t('notify.autosave_off')}"
+        kept = self.t("notify.cache_kept").format(path=path)
+        _unseen_notices.append(f"{message} {kept}")
+        return None
+
+    def _show_load_notices(self) -> None:
+        """Show what went wrong while loading, until the user closes it."""
+        notices = list(_unseen_notices)
+        if notices:
+            ui.context.client.on_connect(lambda: _unseen_notices.clear())
+        if self.state_error:
+            notices.append(self.state_error)
+        for notice in notices:
+            ui.notify(
+                notice,
+                type="negative",
+                multi_line=True,
+                timeout=0,
+                # Not ``close_button``, which is unreadable on red.
+                actions=[{"label": self.t("about.close"), "color": "white"}],
+            )
+
+    def _save_state(self, error_key: str = "notify.save_cache_fail") -> None:
+        """Autosave the current inputs, unless autosave is off.
+
+        Args:
+            error_key: Catalog key of the message for a failed save.
+        """
+        if self.suppress_cache_save or self.cache_protected:
+            return
+        try:
+            _save_cached_state(self._state_snapshot())
+        except (OSError, ValueError) as error:
+            ui.notify(self.t(error_key).format(error=error), type="negative")
 
     @contextmanager
     def _autosave_paused(self) -> Iterator[None]:
@@ -1327,6 +1377,8 @@ class _WealthPage:
                 self.default_withdrawal_state,
             )
             self.run_immediate()
+        if self.cache_protected:
+            return
         try:
             _clear_cached_state()
         except OSError as error:
@@ -1383,14 +1435,22 @@ class _WealthPage:
             return
         try:
             inputs = _parse_inputs(self.profile_store.load_profile(name))
-            previous = _parse_inputs(self._state_snapshot())
+            # Not validated: whatever the page shows now must come back.
+            snapshot = self._state_snapshot()
+            previous = (
+                [dict(row) for row in self.asset_rows],
+                snapshot["profile"],
+                snapshot["withdrawal"],
+            )
             with self._autosave_paused():
                 try:
                     self._show_inputs(*inputs)
                 except Exception:
                     self._show_inputs(*previous)
                     raise
-        except Exception as error:
+        except (OSError, ValueError, OverflowError, RuntimeError) as error:
+            # RuntimeError covers RecursionError (deeply nested JSON) and
+            # errors of NiceGUI while it shows the inputs.
             _logger.exception("Failed to load a settings profile")
             ui.notify(
                 self.t("notify.load_profile_fail").format(
@@ -1470,14 +1530,15 @@ class _WealthPage:
                     .props(f'aria-label="{self.t("nav.color_scheme")}"')
                     .tooltip(self.t("nav.color_scheme"))
                 )
-                ui.toggle(
+                self.language_toggle = ui.toggle(
                     {
                         code: _LANGUAGE_TOGGLE_LABELS[code]
                         for code in _available_languages()
                     },
                     value=self.language,
                     on_change=lambda e: self.set_language(e.value),
-                ).classes("fev-segments").props(
+                )
+                self.language_toggle.classes("fev-segments").props(
                     "unelevated toggle-color=fev-on toggle-text-color=fev-on "
                     f'role=group aria-label="{self.t("nav.language")}"'
                 ).tooltip(self.t("nav.language"))
@@ -1530,15 +1591,14 @@ class _WealthPage:
         normalized = _normalize_language(language)
         if normalized == self.language:
             return
+        if self.cache_protected:
+            # The reload would drop the choice and every unsaved input.
+            ui.notify(self.t("notify.autosave_off"), type="warning")
+            self.language_toggle.value = self.language
+            return
         self.language = normalized
         self.t = _make_translator(normalized)
-        try:
-            _save_cached_state(self._state_snapshot())
-        except (OSError, ValueError) as error:
-            ui.notify(
-                self.t("notify.language_persist_fail").format(error=error),
-                type="negative",
-            )
+        self._save_state("notify.language_persist_fail")
         ui.navigate.reload()
 
     def cycle_color_scheme(self) -> None:
@@ -1560,15 +1620,7 @@ class _WealthPage:
         self.dark_mode.update()
         self.color_scheme_button.props(f"icon={_color_scheme_icon(scheme)}")
         self.color_scheme_button.update()
-        if self.suppress_cache_save:
-            return
-        try:
-            _save_cached_state(self._state_snapshot())
-        except (OSError, ValueError) as error:
-            ui.notify(
-                self.t("notify.color_scheme_persist_fail").format(error=error),
-                type="negative",
-            )
+        self._save_state("notify.color_scheme_persist_fail")
 
     def set_log_scale(self, log_scale: bool) -> None:
         """Switch the capital (y) axis between linear and logarithmic scale.
@@ -1584,15 +1636,7 @@ class _WealthPage:
         self.log_scale = log_scale
         self.chart.options["yAxis"] = _chart_y_axis(log_scale)
         self.run_forecast()
-        if self.suppress_cache_save:
-            return
-        try:
-            _save_cached_state(self._state_snapshot())
-        except (OSError, ValueError) as error:
-            ui.notify(
-                self.t("notify.color_scheme_persist_fail").format(error=error),
-                type="negative",
-            )
+        self._save_state("notify.color_scheme_persist_fail")
 
     def _build_file_dialog(self) -> None:
         """Build the File window holding the save/load/delete profile controls.
@@ -1799,6 +1843,9 @@ class _WealthPage:
                 withdrawal=withdrawal,
             )
             total_range = _total_range(df, profile, assets, withdrawal)
+        except OverflowError:
+            ui.notify(self.t("notify.values_too_large"), type="negative")
+            return
         except (ValueError, KeyError) as error:
             ui.notify(str(error), type="negative")
             return
@@ -1849,15 +1896,7 @@ class _WealthPage:
                 lower=_format_currency(lower, ""),
                 upper=_format_currency(upper, profile.currency),
             )
-        if self.suppress_cache_save:
-            return
-        try:
-            _save_cached_state(self._state_snapshot())
-        except (OSError, ValueError) as error:
-            ui.notify(
-                self.t("notify.save_cache_fail").format(error=error),
-                type="negative",
-            )
+        self._save_state()
 
     def export_forecast_csv(self) -> None:
         """Export the detailed monthly forecast as a CSV download.
@@ -1874,6 +1913,9 @@ class _WealthPage:
                 assets=assets,
                 withdrawal=withdrawal,
             )
+        except OverflowError:
+            ui.notify(self.t("notify.values_too_large"), type="negative")
+            return
         except (ValueError, KeyError) as error:
             ui.notify(str(error), type="negative")
             return
@@ -2289,8 +2331,7 @@ class _WealthPage:
         )
 
         self.run_forecast()
-        if self.state_error:
-            ui.notify(self.state_error, type="negative")
+        self._show_load_notices()
 
 
 def build_wealth_page() -> None:
