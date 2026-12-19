@@ -36,7 +36,8 @@ LANGUAGE_TOGGLE_LABELS: dict[str, str] = {
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "en": {
         # Navbar
-        "nav.title": "Financial Escape Velocity - Wealth Forecast",
+        "nav.product": "Wealth Forecast",
+        "nav.sections": "Sections",
         "nav.file": "File",
         "nav.export": "Export",
         "nav.about": "About",
@@ -203,9 +204,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "assets.defaults_note": (
             "Defaults: ETF 6.0% | bAV 2.0% | Cash 0.5% (annual)"
         ),
+        "asset.include": "Include in forecast",
+        "asset.delete": "Delete asset",
         "assets.add": "Add asset",
         "assets.reset": "Reset",
         # Forecast outputs
+        "forecast.chart": "Forecast chart",
+        "forecast.table": "Yearly table",
         "forecast.none": "No forecast yet.",
         "forecast.total": "Total at age {age}: {amount}",
         # Forecast table columns
@@ -272,7 +277,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     "de": {
         # Navbar
-        "nav.title": "Financial Escape Velocity - Vermögensprognose",
+        "nav.product": "Vermögensprognose",
+        "nav.sections": "Abschnitte",
         "nav.file": "Datei",
         "nav.export": "Export",
         "nav.about": "Über",
@@ -446,9 +452,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "assets.defaults_note": (
             "Standardwerte: ETF 6,0 % | bAV 2,0 % | Cash 0,5 % (jährlich)"
         ),
+        "asset.include": "In Prognose einbeziehen",
+        "asset.delete": "Vermögenswert löschen",
         "assets.add": "Vermögenswert hinzufügen",
         "assets.reset": "Zurücksetzen",
         # Forecast outputs
+        "forecast.chart": "Prognosediagramm",
+        "forecast.table": "Jahrestabelle",
         "forecast.none": "Noch keine Prognose.",
         "forecast.total": "Gesamt mit {age}: {amount}",
         # Forecast table columns

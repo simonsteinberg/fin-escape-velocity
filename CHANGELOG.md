@@ -24,6 +24,30 @@ version is retired.
 - Two payout options for it: monthly payout only, or a one-time payment of up to
   30% plus a smaller monthly payout. Both are taxed, cover your monthly withdrawal
   first, and pass any surplus on to your other assets.
+- A section rail on the left jumps to Profile, State pension, Assets, the
+  forecast chart and the yearly table, and marks the section in view. On
+  windows narrower than 1360px it opens from a menu button.
+- Below 800px the inputs and the forecast stack in one column, so the app is
+  usable on a phone.
+- Icon-only buttons have accessible names, keyboard focus is visible, and a
+  rail link moves it to its section.
+
+### Changed
+
+- New page layout: a slim top bar with the logo, the title and the actions,
+  and one panel with the inputs on the left and the chart and table on the
+  right.
+- Petrol is now the accent color of the whole app in light and dark mode,
+  including switches, checkboxes and focused inputs, which were blue.
+- The yearly table keeps its total column in view while the asset columns
+  scroll sideways. A shadow marks columns hidden under it.
+
+### Fixed
+
+- The chart's axis, gridline, legend and tooltip colors follow the color
+  scheme. They were hard to read in dark mode.
+- From the ninth line on, chart colors repeat with a dashed line, so no two
+  series look the same.
 
 ## [0.6.2] - 2026-12-19
 

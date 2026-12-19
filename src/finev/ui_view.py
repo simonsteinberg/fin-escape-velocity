@@ -26,6 +26,22 @@ from finev.greet import get_version
 from finev.models import NON_BALANCE_ASSET_TYPES, Asset
 
 
+def _static_text(name: str) -> str:
+    """Read a text file bundled in the package's ``static`` directory.
+
+    Args:
+        name: File name inside ``static/``.
+
+    Returns:
+        The file's contents.
+    """
+    return (
+        resources.files("finev")
+        .joinpath("static", name)
+        .read_text(encoding="utf-8")
+    )
+
+
 def favicon_svg() -> str:
     """Load the application favicon as an inline SVG string.
 
@@ -35,11 +51,7 @@ def favicon_svg() -> str:
     Returns:
         The contents of ``static/favicon.svg`` shipped with the package.
     """
-    return (
-        resources.files("finev")
-        .joinpath("static/favicon.svg")
-        .read_text(encoding="utf-8")
-    )
+    return _static_text("favicon.svg")
 
 
 # Matches a ``width``/``height`` attribute inside the opening ``<svg>`` tag only
@@ -66,57 +78,26 @@ def inline_logo_svg() -> str:
     return svg
 
 
-# ── Theme palette ──────────────────────────────────────────────────────────
-# Brand teal that matches the logo gradient (light mode navbar).
-NAVBAR_LIGHT_BG = "#0f766e"
-# A neutral dark gray (not black) for the dark-mode navbar.
-NAVBAR_DARK_BG = "#1f2937"
-# Dark-mode surfaces: a gray-ish page and a slightly lighter card/surface (so the
-# profile/asset cards and the data table read as raised, mid-gray panels rather
-# than near-black), overriding Quasar's defaults (#121212 / #1d1d1d).
-DARK_PAGE_BG = "#22272e"
-DARK_SURFACE_BG = "#313945"
-# Dark-mode body text: a soft gray rather than pure white, easier on the eyes.
-DARK_TEXT = "#c4cad3"
-# Dark-mode scrollbar colors (track matches the page; thumb is a mid gray).
-DARK_SCROLLBAR_THUMB = "#4b5563"
-
-#: CSS class applied to the navbar so its background can follow the scheme.
-NAVBAR_CLASS = "fev-navbar"
-
-
 def theme_css() -> str:
-    """Build the global CSS that makes the page theme follow the color scheme.
+    """Return the global stylesheet: design tokens, page frame, widgets.
 
-    The rules key off Quasar's ``body--dark`` class (toggled by ``ui.dark_mode``
-    for both forced-dark and auto-resolved-dark), so the navbar, page surfaces
-    and scrollbars track the active scheme without Python knowing the
-    OS preference. It also overrides Quasar's near-black dark defaults with
-    neutral grays.
+    The role tokens are redefined under Quasar's ``body--dark`` class (set by
+    ``ui.dark_mode`` for both forced-dark and auto-resolved-dark), so the whole
+    page follows the active scheme without Python knowing the OS preference.
 
     Returns:
-        A CSS string (no surrounding ``<style>`` tag).
+        The contents of ``static/theme.css`` (no ``<style>`` tag).
     """
-    return (
-        # Gray-ish dark surfaces instead of Quasar's near-black defaults.
-        f":root {{ --q-dark-page: {DARK_PAGE_BG}; --q-dark: {DARK_SURFACE_BG}; }}\n"
-        f".body--dark {{ background-color: {DARK_PAGE_BG}; color: {DARK_TEXT}; }}\n"
-        # Cards (profile/asset panels) and the data table read as raised, lighter
-        # mid-gray surfaces; set explicitly so the table does not stay near-black.
-        f".body--dark .q-card, .body--dark .q-table, "
-        f".body--dark .q-table__container, .body--dark .q-table thead tr "
-        f"{{ background-color: {DARK_SURFACE_BG}; }}\n"
-        # Navbar background follows the scheme.
-        f".{NAVBAR_CLASS} {{ background-color: {NAVBAR_LIGHT_BG}; }}\n"
-        f".body--dark .{NAVBAR_CLASS} {{ background-color: {NAVBAR_DARK_BG}; }}\n"
-        # Dark scrollbars (WebKit + Firefox) so they are not left white.
-        f".body--dark {{ scrollbar-color: {DARK_SCROLLBAR_THUMB} "
-        f"{DARK_PAGE_BG}; }}\n"
-        ".body--dark ::-webkit-scrollbar { width: 12px; height: 12px; }\n"
-        f".body--dark ::-webkit-scrollbar-track {{ background: {DARK_PAGE_BG}; }}\n"
-        ".body--dark ::-webkit-scrollbar-thumb { "
-        f"background: {DARK_SCROLLBAR_THUMB}; border-radius: 6px; }}\n"
-    )
+    return _static_text("theme.css")
+
+
+def frame_js() -> str:
+    """Return the browser script for the section rail and the chart colors.
+
+    Returns:
+        The contents of ``static/frame.js`` (no ``<script>`` tag).
+    """
+    return _static_text("frame.js")
 
 
 def version_label_text() -> str:
@@ -448,6 +429,10 @@ def export_csv_filename(generated_at: datetime | None = None) -> str:
     return f"wealth-forecast-{moment:%Y%m%d-%H%M%S}.csv"
 
 
+#: Number of ``--series-*`` colors in ``static/theme.css``.
+SERIES_COLOR_COUNT = 8
+
+
 def chart_series(
     frame: pd.DataFrame,
     value_columns: list[str],
@@ -464,7 +449,9 @@ def chart_series(
             it simply slide off the bottom of the chart.
 
     Returns:
-        One smooth line-series definition per value column.
+        One smooth line-series definition per value column. Colors come from
+        the browser-side theme (``static/frame.js``) in column order; once the
+        palette repeats, the lines are dashed so no two series look the same.
     """
 
     def points(column: str) -> list[Any]:
@@ -480,6 +467,10 @@ def chart_series(
             "data": points(column),
             "smooth": True,
             "showSymbol": False,
+            "symbol": "circle",
+            "lineStyle": {
+                "type": "solid" if index < SERIES_COLOR_COUNT else "dashed"
+            },
         }
-        for column in value_columns
+        for index, column in enumerate(value_columns)
     ]

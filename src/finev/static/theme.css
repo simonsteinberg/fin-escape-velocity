@@ -1,0 +1,386 @@
+/* Theme and page frame of the web app.
+ *
+ * Adapted from the claude_artifact_templates design system (tokens,
+ * top bar, section rail, lab panel) with its indigo accent replaced by
+ * petrol. Raw colors appear only in the token blocks below; every
+ * other rule refers to a token. The sheet is unlayered, so it wins
+ * over NiceGUI's layered Quasar and Tailwind rules.
+ *
+ * Petrol: 700 is the app's established brand color (#0f766e). The
+ * other steps keep the lightness of the template's indigo steps at
+ * the OKLCH hue of 700; step 400 is slightly calmed (chroma 0.11) so
+ * it does not glow on dark surfaces.
+ *
+ * Contrast (WCAG): petrol-700 5.5:1 on white and 5.1:1 on the light
+ * page; petrol-800 7.1:1 on white; petrol-400 5.1:1 on dark cards and
+ * 6.4:1 on the dark panel, 7.4:1 under neutral-950 button text.
+ * red-700 6.3:1 on white, red-300 5.5:1 on dark cards. */
+
+/* Primitives and scheme-independent sizes. */
+:root {
+  --neutral-0: #ffffff;
+  --neutral-50: #f6f6f9;
+  --neutral-100: #ebeaf1;
+  --neutral-200: #dad9e1;
+  --neutral-300: #c5c4cd;
+  --neutral-400: #a0a0a9;
+  --neutral-600: #66666f;
+  --neutral-700: #47474f;
+  --neutral-800: #34343c;
+  --neutral-850: #2b2b32;
+  --neutral-900: #232329;
+  --neutral-950: #16161a;
+  --petrol-300: #6fcdc2;
+  --petrol-400: #38b8ac;
+  --petrol-700: #0f766e;
+  --petrol-800: #00635c;
+  --red-300: #ea9891;
+  --red-700: #b32e2f;
+
+  /* Roboto ships with NiceGUI, so label widths are the same on every
+   * machine that has no Figtree installed. */
+  --font-sans: "Figtree", "Roboto", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --weight-bold: 700;
+  --rail-w: 220px;
+  --inputs-w: 460px;
+  --topbar-h: 56px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius-control: 4px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --control-md: 36px;
+  --motion-fast: 0.15s;
+}
+
+/* Role tokens, light. They sit on <body> because Quasar marks the
+ * active scheme there, also when "auto" resolves to dark. */
+body {
+  color-scheme: light;
+  --surface-page: var(--neutral-50);
+  --surface-panel: var(--neutral-0);
+  --surface-chrome: var(--neutral-0);
+  --surface-raised: var(--neutral-0);
+  --surface-well: var(--neutral-100);
+  --ink: var(--neutral-950);
+  --ink-soft: var(--neutral-800);
+  --ink-muted: var(--neutral-600);
+  --border: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+  --gridline: var(--neutral-100);
+  --axis: var(--neutral-300);
+  --brand: var(--petrol-700);
+  --brand-hover: var(--petrol-800);
+  --brand-contrast: var(--neutral-0);
+  --danger: var(--red-700);
+  --series-1: #77a6e3;
+  --series-2: #d48265;
+  --series-3: #70c79e;
+  --series-4: #bf904b;
+  --series-5: #ea98b5;
+  --series-6: #68b062;
+  --series-7: #008779;
+  --series-8: #e8918a;
+  --shadow-edge: rgba(18, 18, 20, 0.18);
+  --shadow-resting: 0 1px 2px rgba(18, 18, 20, 0.06);
+  --shadow-float: 0 1px 2px rgba(18, 18, 20, 0.06),
+    0 8px 24px -8px rgba(18, 18, 20, 0.22);
+}
+
+/* Role tokens, dark. */
+.body--dark {
+  color-scheme: dark;
+  --surface-page: var(--neutral-850);
+  --surface-panel: var(--neutral-900);
+  --surface-chrome: var(--neutral-900);
+  --surface-raised: var(--neutral-800);
+  --surface-well: var(--neutral-900);
+  --ink: var(--neutral-50);
+  --ink-soft: var(--neutral-200);
+  --ink-muted: var(--neutral-400);
+  --border: var(--neutral-700);
+  --border-strong: var(--neutral-700);
+  --gridline: var(--neutral-800);
+  --axis: var(--neutral-700);
+  --brand: var(--petrol-400);
+  --brand-hover: var(--petrol-300);
+  --brand-contrast: var(--neutral-950);
+  --danger: var(--red-300);
+  --series-1: #5785c0;
+  --series-2: #ad6349;
+  --series-3: #4ea780;
+  --series-4: #9e6e28;
+  --series-5: #ca7991;
+  --series-6: #418f3c;
+  --series-7: #00b5b2;
+  --series-8: #c4726f;
+  --shadow-edge: rgba(0, 0, 0, 0.5);
+  --shadow-resting: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.4),
+    0 8px 24px -8px rgba(0, 0, 0, 0.5);
+}
+
+/* Page defaults, and Quasar's own variables mapped to the tokens.
+ * !important, because NiceGUI sets its defaults inline on <body>. */
+body {
+  --q-primary: var(--brand) !important;
+  --q-dark: var(--surface-raised) !important;
+  --q-dark-page: var(--surface-page) !important;
+  background: var(--surface-page);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+}
+* { scrollbar-color: var(--axis) transparent; }
+::selection {
+  background: color-mix(in srgb, var(--brand) 40%, transparent);
+  color: var(--ink);
+}
+
+/* Top bar. */
+.fev-navbar {
+  display: flex; flex-flow: row nowrap; align-items: center;
+  gap: var(--space-4); height: var(--topbar-h);
+  padding: 0 var(--space-4); color: var(--ink);
+  background: var(--surface-chrome);
+  border-bottom: 1px solid var(--border);
+}
+.fev-lockup {
+  display: flex; align-items: center; gap: var(--space-3); min-width: 0;
+}
+.fev-logo { width: 32px; height: 32px; flex: none; }
+.fev-wordmark {
+  font-size: 13px; line-height: 16px; font-weight: var(--weight-bold);
+  letter-spacing: 0.02em; color: var(--ink-muted); white-space: nowrap;
+}
+.fev-product {
+  font-size: 19px; line-height: 22px; font-weight: var(--weight-bold);
+  color: var(--brand); white-space: nowrap;
+}
+.fev-actions {
+  display: flex; align-items: center; gap: var(--space-2);
+  flex: none; margin-left: auto;
+}
+
+/* Buttons: secondary by default, primary and danger as variants. */
+.fev-btn {
+  min-height: var(--control-md); padding: 0 var(--space-3);
+  font-size: 14px; font-weight: var(--weight-bold); color: var(--ink);
+  background: var(--surface-page); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.fev-btn .q-icon { font-size: 18px; }
+.fev-btn .q-icon.on-left { margin-right: var(--space-2); }
+.fev-btn:hover { background: var(--surface-raised); }
+.fev-btn-icon { width: var(--control-md); padding: 0; }
+.fev-btn-primary {
+  color: var(--brand-contrast); background: var(--brand);
+  border-color: var(--brand);
+}
+.fev-btn-primary:hover {
+  background: var(--brand-hover); border-color: var(--brand-hover);
+}
+.fev-btn-danger { color: var(--danger); border-color: var(--danger); }
+.fev-btn-quiet { background: transparent; border-color: transparent; }
+.fev-accent { color: var(--brand); }
+
+/* Segmented language switch. The "fev-on" names come from the
+ * toggle-color props, which Quasar turns into bg-/text- classes. */
+.fev-segments {
+  padding: 2px; gap: 2px; box-shadow: none;
+  background: var(--surface-page); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+}
+.fev-segments .q-btn {
+  min-height: calc(var(--control-md) - 6px); padding: 0 var(--space-3);
+  border-radius: 3px; font-size: 13px; font-weight: var(--weight-bold);
+}
+.fev-segments .bg-fev-on { background: var(--brand); }
+.fev-segments .text-fev-on { color: var(--brand-contrast); }
+
+/* Keyboard focus. Quasar hides outlines with a layered !important
+ * rule; only an !important rule in an earlier layer beats it. */
+@layer theme {
+  .q-btn:focus-visible, .q-toggle:focus-visible, .q-checkbox:focus-visible,
+  .fev-rail a:focus-visible {
+    outline: 2px solid var(--brand) !important; outline-offset: 2px;
+  }
+}
+.fev-segments .q-btn:focus-visible { z-index: 1; }
+
+/* Shell: section rail and content. The page itself never scrolls;
+ * the two frames inside the lab panel do. */
+.fev-shell {
+  display: grid; width: 100%;
+  grid-template: minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
+  height: calc(100vh - var(--topbar-h));
+  height: calc(100dvh - var(--topbar-h));
+}
+.fev-menu { display: none; }
+.fev-rail {
+  overflow-y: auto; background: var(--surface-chrome);
+  border-right: 1px solid var(--border);
+}
+.fev-rail nav {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-5) var(--space-3);
+}
+.fev-rail-title {
+  padding: 0 var(--space-3) var(--space-2); color: var(--ink-muted);
+  font-size: 11.5px; line-height: 16px; font-weight: var(--weight-bold);
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+.fev-rail a {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: 6px var(--space-3); border: 1px solid transparent;
+  border-radius: var(--radius-control); color: var(--ink-soft);
+  font-size: 14px; line-height: 20px; text-decoration: none;
+  transition: background var(--motion-fast), border-color var(--motion-fast),
+    color var(--motion-fast);
+}
+.fev-rail a .q-icon { font-size: 18px; }
+.fev-rail a:hover {
+  background: var(--surface-raised); border-color: var(--border-strong);
+}
+.fev-rail a[aria-current] {
+  background: var(--surface-raised); border-color: var(--border-strong);
+  box-shadow: var(--shadow-resting); color: var(--brand);
+  font-weight: var(--weight-bold);
+}
+
+/* Lab panel: inputs on the left, chart and table on the right. */
+.fev-content {
+  width: 100%; min-width: 0; margin: 0 auto; padding: var(--space-4);
+}
+.fev-lab {
+  display: grid; height: 100%; overflow: hidden;
+  grid-template: minmax(0, 1fr) / var(--inputs-w) minmax(0, 1fr);
+  background: var(--surface-panel); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel); box-shadow: var(--shadow-resting);
+}
+.fev-frame {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  min-width: 0; overflow-y: auto; padding: var(--space-4);
+}
+.fev-frame > * { flex-shrink: 0; }
+.fev-inputs { border-right: 1px solid var(--border); }
+.fev-section { scroll-margin-top: var(--space-4); }
+/* Focused by a rail link only to move the Tab order there. */
+.fev-section:focus { outline: none; }
+.fev-output {
+  display: flex; flex-direction: column; gap: var(--space-3); width: 100%;
+}
+.fev-heading {
+  font-size: 16px; line-height: 24px; font-weight: var(--weight-bold);
+  color: var(--ink);
+}
+/* Groups inside an asset row: smaller than a panel title, set apart by
+ * a hairline. */
+.fev-subheading {
+  font-size: 13px; line-height: 20px; font-weight: var(--weight-bold);
+  color: var(--ink-soft);
+}
+.fev-asset > :has(> .fev-subheading) {
+  margin-top: var(--space-2); padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+.fev-muted { color: var(--ink-muted); }
+
+/* Quasar surfaces. */
+.q-card, .q-menu {
+  background: var(--surface-raised); color: var(--ink-soft);
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-resting);
+}
+.q-menu, .q-dialog .q-card { box-shadow: var(--shadow-float); }
+.fev-asset {
+  padding: var(--space-2); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+}
+.q-tooltip {
+  background: var(--surface-raised); color: var(--ink-soft);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-float);
+}
+.q-field__label, .q-field__marginal { color: var(--ink-muted); }
+.q-field--highlighted .q-field__label { color: var(--brand); }
+.q-field__native, .q-field__input { color: var(--ink); }
+.q-field--standard .q-field__control::before {
+  border-color: var(--border-strong);
+}
+.q-field--standard .q-field__control:hover::before {
+  border-color: var(--ink-muted);
+}
+.q-checkbox__svg { color: var(--brand-contrast); }
+.q-table__container {
+  background: var(--surface-raised); color: var(--ink-soft);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+}
+.q-table { font-variant-numeric: tabular-nums; }
+.q-table thead tr { background: var(--surface-well); }
+.q-table thead th { font-weight: var(--weight-bold); color: var(--ink-muted); }
+.q-table th, .q-table td { border-color: var(--border); }
+/* The last column is the total: keep it in view while the asset
+ * columns scroll sideways. */
+.q-table tr > :last-child {
+  /* -1px hides the sub-pixel gap that fractional widths leave. */
+  position: sticky; right: -1px; background: inherit;
+  border-left: 1px solid var(--border);
+}
+/* Shadow over the columns that slide under the total, so a cut-off
+ * number does not pass for a whole one. */
+.q-table tr > :last-child::after {
+  content: ""; position: absolute; inset: 0 100% 0 auto; width: 16px;
+  background: linear-gradient(to left, var(--shadow-edge), transparent);
+  pointer-events: none;
+}
+/* Where supported, only while something is hidden: without overflow the
+ * scroll timeline is inactive, and at its end the shadow is gone. */
+@supports (animation-timeline: scroll()) {
+  .q-table tr > :last-child::after {
+    opacity: 0; animation: fev-edge linear;
+    animation-timeline: scroll(nearest inline);
+  }
+  @keyframes fev-edge { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+}
+.q-table tbody tr { background: var(--surface-raised); }
+
+/* Rail + inputs + chart get cramped: the rail becomes a drawer. */
+@media (max-width: 1359px) {
+  .fev-menu { display: inline-flex; }
+  .fev-shell { grid-template-columns: minmax(0, 1fr); }
+  .fev-rail { display: none; }
+  [data-rail="open"] .fev-rail {
+    display: block; position: fixed; z-index: 1000;
+    top: var(--topbar-h); bottom: 0; left: 0; width: min(320px, 86vw);
+    box-shadow: var(--shadow-float);
+  }
+}
+@media (max-width: 1100px) {
+  .fev-content { padding: var(--space-2); }
+}
+/* One column: the panel scrolls as a whole. */
+@media (max-width: 799px) {
+  .fev-lab { display: block; overflow-y: auto; }
+  .fev-frame { overflow: visible; }
+  .fev-inputs { border-right: 0; border-bottom: 1px solid var(--border); }
+  .fev-lockup-text { display: none; }
+}
+/* Phones: icon-only actions keep the top bar on one row. */
+@media (max-width: 559px) {
+  .fev-navbar { gap: var(--space-2); padding: 0 var(--space-2); }
+  .fev-actions { gap: var(--space-1); }
+  .fev-actions .fev-btn { width: var(--control-md); padding: 0; }
+  .fev-actions .fev-btn .q-icon.on-left { margin-right: 0; }
+  .fev-segments .q-btn { padding: 0 var(--space-2); }
+  /* Beats Quasar's layered .block, like the focus rule above. */
+  @layer theme {
+    .fev-actions .fev-btn .block { display: none !important; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fev-btn, .fev-rail a { transition: none; }
+}

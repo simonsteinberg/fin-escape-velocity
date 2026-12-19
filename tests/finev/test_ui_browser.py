@@ -1,0 +1,414 @@
+"""Browser tests for what only a real page can show.
+
+The scheme an ``auto`` setting resolves to, the canvas chart's colors and the
+section rail all live in the browser (``static/frame.js``). These tests drive
+the running app in headless Chromium and are skipped where Playwright's
+Chromium is not installed (``mise run install-browsers``).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Literal
+
+import pytest
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+
+from finev.i18n import make_translator
+from finev.ui_state import new_asset_row
+
+pytestmark = pytest.mark.e2e
+
+_BOOT_TIMEOUT_S = 40
+
+#: Reads the colors ECharts actually uses, next to the active tokens.
+_CHART_COLORS_JS = """() => {
+  const element = document.querySelector(".fev-chart");
+  const option = getElement(element).chart.getOption();
+  const style = getComputedStyle(document.body);
+  const token = (name) => style.getPropertyValue(name).trim();
+  return {
+    dark: document.body.classList.contains("body--dark"),
+    actual: [option.color[0], option.color[6],
+      option.yAxis[0].axisLabel.color,
+      option.yAxis[0].splitLine.lineStyle.color,
+      option.legend[0].textStyle.color, option.tooltip[0].backgroundColor],
+    expected: ["--series-1", "--series-7", "--ink-muted", "--gridline",
+      "--ink-soft", "--surface-raised"].map(token),
+  };
+}"""
+
+#: Lists the field labels that are cut off with an ellipsis.
+_CUT_LABELS_JS = """() => [...document.querySelectorAll(".q-field__label")]
+  .filter((label) => label.scrollWidth > label.clientWidth)
+  .map((label) => label.textContent)"""
+
+#: One German label is longer than half the column can hold.
+_CUT_LABELS = {
+    "en": [],
+    "de": ["Durchschnittliche jährliche Gehaltssteigerung (%)"],
+}
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Browser]:
+    """Launch headless Chromium, or skip when it is not installed."""
+    with sync_playwright() as playwright:
+        try:
+            instance = playwright.chromium.launch()
+        except PlaywrightError as error:
+            if "Executable doesn't exist" not in str(error):
+                raise
+            pytest.skip("Playwright Chromium is not installed")
+        yield instance
+        instance.close()
+
+
+@pytest.fixture
+def app_url(tmp_path: Path) -> Iterator[str]:
+    """Run the app on a free port with isolated state."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = os.environ | {
+        "WEALTH_APP_PORT": str(port),
+        "WEALTH_APP_STATE_PATH": str(tmp_path / "state.json"),
+        "WEALTH_APP_PROFILES_DIR": str(tmp_path / "profiles"),
+    }
+    # NiceGUI switches to its screen-test mode when this is set.
+    env.pop("PYTEST_CURRENT_TEST", None)
+    process = subprocess.Popen(
+        [sys.executable, "-m", "finev.app"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        deadline = time.monotonic() + _BOOT_TIMEOUT_S
+        while True:
+            try:
+                urllib.request.urlopen(url, timeout=2).close()
+                break
+            except urllib.error.URLError, OSError:
+                assert process.poll() is None, "app exited early"
+                assert time.monotonic() < deadline, "app never answered"
+                time.sleep(0.3)
+        yield url
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def _open(browser: Browser, url: str, width: int = 1600) -> Page:
+    """Open the page with an OS preference for dark and wait for the chart."""
+    page = browser.new_page(
+        viewport={"width": width, "height": 900}, color_scheme="dark"
+    )
+    page.goto(url)
+    page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
+    return page
+
+
+def _assert_chart_matches_scheme(page: Page, dark: bool) -> None:
+    page.wait_for_function(
+        "dark => document.body.classList.contains('body--dark') === dark",
+        arg=dark,
+    )
+    page.wait_for_timeout(200)
+    colors = page.evaluate(_CHART_COLORS_JS)
+    assert colors["dark"] is dark
+    assert colors["actual"] == colors["expected"]
+
+
+def test_chart_follows_auto_toggle_and_os_changes(
+    browser: Browser, app_url: str
+) -> None:
+    page = _open(browser, app_url)
+    toggle = page.get_by_role("button", name="Color scheme")
+    hidden = """getElement(document.querySelector(".fev-chart")).chart
+      .getOption().legend[0].selected.Notgroschen"""
+    page.evaluate(
+        """getElement(document.querySelector(".fev-chart")).chart
+          .dispatchAction({type: "legendUnSelect", name: "Notgroschen"})"""
+    )
+
+    _assert_chart_matches_scheme(page, dark=True)  # auto, OS dark
+    page.emulate_media(color_scheme="light")
+    _assert_chart_matches_scheme(page, dark=False)  # auto, OS light
+    toggle.click()
+    _assert_chart_matches_scheme(page, dark=False)  # light
+    toggle.click()
+    _assert_chart_matches_scheme(page, dark=True)  # dark
+    # A series hidden through the legend stays hidden throughout.
+    assert page.evaluate(hidden) is False
+    # A new series count replaces the chart options; the theme must survive.
+    page.get_by_role("button", name="Add asset").click()
+    page.wait_for_timeout(500)
+    _assert_chart_matches_scheme(page, dark=True)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_quasar_controls_and_focus_ring_use_the_brand_color(
+    browser: Browser, app_url: str, scheme: Literal["light", "dark"]
+) -> None:
+    page = _open(browser, app_url)
+    page.emulate_media(color_scheme=scheme)
+    page.get_by_role("switch", name="Log scale").click()
+    # Move focus by keyboard, so :focus-visible applies to the button.
+    page.get_by_role("button", name="File").focus()
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(600)
+
+    colors = page.evaluate("""() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--brand)";
+      const ring = getComputedStyle(document.activeElement);
+      return {
+        brand: getComputedStyle(probe).color,
+        switch: getComputedStyle(
+          document.querySelector(".q-toggle__inner--truthy")).color,
+        ring: ring.outlineColor,
+        ringStyle: ring.outlineStyle,
+      };
+    }""")
+
+    assert colors["switch"] == colors["ring"] == colors["brand"]
+    assert colors["ringStyle"] == "solid"
+
+
+def test_rail_scrolls_its_own_frame_and_marks_the_section(
+    browser: Browser, app_url: str
+) -> None:
+    page = _open(browser, app_url)
+    link = page.get_by_role("link", name="Yearly table")
+    active = page.locator(".fev-rail a[aria-current]")
+    assert active.inner_text().endswith("Profile")
+
+    link.click()
+    page.wait_for_timeout(1000)
+
+    assert active.inner_text().endswith("Yearly table")
+    tops = page.evaluate(
+        "[...document.querySelectorAll('.fev-frame')].map(f => f.scrollTop)"
+    )
+    assert tops[0] == 0 < tops[1]
+    assert page.evaluate("document.scrollingElement.scrollTop") == 0
+    assert page.url == app_url
+
+    # Reading on with the wheel hands the marking back to the position.
+    page.locator(".fev-inputs").hover()
+    page.mouse.wheel(0, 380)
+    page.wait_for_timeout(500)
+    assert active.inner_text().endswith("State pension")
+
+
+def test_rail_link_moves_the_tab_order_to_its_section(
+    browser: Browser, app_url: str
+) -> None:
+    page = _open(browser, app_url)
+    page.get_by_role("link", name="Forecast chart").press("Enter")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("switch", name="Log scale")).to_be_focused()
+
+
+def test_drawer_keyboard_focus(browser: Browser, app_url: str) -> None:
+    page = _open(browser, app_url, width=900)
+    menu = page.locator(".fev-menu")
+    rail = page.locator(".fev-rail")
+
+    menu.press("Enter")
+    expect(page.get_by_role("link", name="Profile")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_focused()
+
+    # Tabbing past the last link closes the drawer.
+    menu.press("Enter")
+    page.get_by_role("link", name="Yearly table").focus()
+    expect(rail).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(rail).to_be_hidden()
+    assert page.evaluate("document.activeElement !== document.body")
+
+    # A link hides the drawer but hands focus to its section.
+    menu.press("Enter")
+    page.get_by_role("link", name="Assets").press("Enter")
+    expect(rail).to_be_hidden()
+    assert (
+        page.evaluate(
+            "document.activeElement.querySelector('[role=heading]').textContent"
+        )
+        == "Assets"
+    )
+
+    # The menu button still closes an open drawer.
+    menu.click()
+    expect(rail).to_be_visible()
+    menu.click()
+    expect(rail).to_be_hidden()
+
+
+def test_total_column_casts_a_shadow_only_over_hidden_columns(
+    browser: Browser, app_url: str
+) -> None:
+    opacity = """getComputedStyle(
+      document.querySelector(".q-table tbody tr > :last-child"), "::after"
+    ).opacity"""
+    assert _open(browser, app_url, 1920).evaluate(opacity) == "0"
+
+    page = _open(browser, app_url, 390)
+    assert page.evaluate(opacity) == "1"
+    page.evaluate(
+        "document.querySelector('.q-table__middle').scrollLeft = 9999"
+    )
+    page.wait_for_timeout(200)
+    assert page.evaluate(opacity) == "0"
+
+
+def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
+    page = _open(browser, app_url)
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS["en"]
+
+    page.get_by_role("button", name="DE", exact=True).click()
+    page.get_by_role("link", name="Jahrestabelle").wait_for()
+    page.wait_for_timeout(500)
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS["de"]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
+def test_depot_row_fits_the_layout(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    payout: str,
+    language: Literal["en", "de"],
+) -> None:
+    depot = {
+        "name": "Depot",
+        "type": "Altersvorsorgedepot",
+        "monthly_contribution": 150,
+        "avd_payout_option": payout,
+    }
+    etf = {"name": "World", "type": "ETF", "current_value": 60000}
+    (tmp_path / "state.json").write_text(
+        json.dumps(
+            {
+                "language": language,
+                "assets": [new_asset_row() | etf, new_asset_row() | depot],
+            }
+        )
+    )
+    t = make_translator(language)
+    page = _open(browser, app_url)
+
+    row = page.locator(".fev-asset").nth(1)
+    groups = row.get_by_role("heading", level=3)
+    assert groups.all_inner_texts() == [
+        t("asset.avd_subsidy"),
+        t("asset.avd_payout"),
+    ]
+    size = "e => parseFloat(getComputedStyle(e).fontSize)"
+    title = page.get_by_role("heading", level=2).first
+    assert groups.first.evaluate(size) < title.evaluate(size)
+    # The label ends in a placeholder for the legal maximum.
+    lump_label = t("asset.avd_lump_sum_ratio").split("{")[0]
+    lump_sum = row.get_by_label(lump_label)
+    assert lump_sum.count() == (payout == "lump_sum")
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS[language]
+
+    # The depot is a line in a theme color; its subsidy is table-only.
+    chart = page.evaluate("""() => {
+      const chart = getElement(document.querySelector(".fev-chart")).chart;
+      const style = getComputedStyle(document.body);
+      return {
+        names: chart.getOption().series.map((series) => series.name),
+        depot: chart.getVisual({seriesIndex: 1}, "color"),
+        token: style.getPropertyValue("--series-2").trim(),
+      };
+    }""")
+    assert chart["names"] == ["World", "Depot", "total"]
+    assert chart["depot"] == chart["token"]
+    headers = page.locator(".q-table th").all_text_contents()
+    assert any(t("table.depot_subsidy") in text for text in headers)
+
+    # On a phone the total stays in view beside the extra column.
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.wait_for_timeout(300)
+    assert page.evaluate("""() => {
+      const frame = document.querySelector(".q-table__middle");
+      const total = frame.querySelector("tbody tr > :last-child");
+      const gap = frame.getBoundingClientRect().right
+        - total.getBoundingClientRect().right;
+      return frame.scrollWidth > frame.clientWidth && Math.abs(gap) < 2;
+    }""")
+
+
+@pytest.mark.parametrize("width", [1280, 900, 390])
+def test_narrow_window_keeps_everything_reachable(
+    browser: Browser, app_url: str, width: int
+) -> None:
+    page = _open(browser, app_url, width)
+    menu = page.get_by_role("button", name="Sections")
+    rail = page.locator(".fev-rail")
+    assert not rail.is_visible()
+
+    for name in ("File", "Export", "About", "Color scheme", "DE"):
+        box = page.get_by_role("button", name=name, exact=True).bounding_box()
+        assert box is not None
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 56
+
+    menu.click()
+    assert rail.is_visible()
+    assert menu.get_attribute("aria-expanded") == "true"
+    page.keyboard.press("Escape")
+    assert not rail.is_visible()
+
+    menu.click()
+    page.get_by_role("link", name="Yearly table").click()
+    page.wait_for_timeout(1000)
+    assert not rail.is_visible()
+    heading = page.get_by_role("heading", name="Yearly table").bounding_box()
+    assert heading is not None and 0 < heading["y"] < 900
+    # Nothing is cut off sideways.
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
+def test_page_is_quiet_and_stays_local(browser: Browser, app_url: str) -> None:
+    context = browser.new_context()
+    page = context.new_page()
+    problems: list[str] = []
+    external: list[str] = []
+    page.on("pageerror", lambda error: problems.append(str(error)))
+    page.on(
+        "console",
+        lambda message: (
+            problems.append(message.text) if message.type == "error" else None
+        ),
+    )
+    page.on(
+        "request",
+        lambda request: (
+            None
+            if request.url.startswith((app_url, "data:", "blob:"))
+            else external.append(request.url)
+        ),
+    )
+    page.goto(app_url)
+    page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
+    page.wait_for_timeout(500)
+    context.close()
+
+    assert problems == []
+    assert external == []

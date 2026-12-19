@@ -121,9 +121,6 @@ from finev.ui_state import (
     save_cached_state as _save_cached_state,
 )
 from finev.ui_view import (
-    NAVBAR_CLASS as _NAVBAR_CLASS,
-)
-from finev.ui_view import (
     asset_value_columns as _asset_value_columns,
 )
 from finev.ui_view import (
@@ -152,6 +149,9 @@ from finev.ui_view import (
 )
 from finev.ui_view import (
     format_currency as _format_currency,
+)
+from finev.ui_view import (
+    frame_js as _frame_js,
 )
 from finev.ui_view import (
     inline_logo_svg as _inline_logo_svg,
@@ -208,21 +208,63 @@ def _apply_tooltip_delay() -> None:
 _apply_tooltip_delay()
 
 
-def _panel_header(title: str, help_text: str) -> None:
-    """Render a panel title with a hover ``?`` help icon.
-
-    The icon is the single help affordance for the whole panel: resting on it
-    reveals ``help_text`` after the standard tooltip delay. Using a ``ui.icon``
-    as the anchor keeps one tooltip per panel instead of one per input field.
+def _button(
+    text: str = "",
+    *,
+    on_click: Callable[[], Any] | None = None,
+    icon: str | None = None,
+    variant: str = "",
+) -> ui.button:
+    """Create a button in the app's style (see ``static/theme.css``).
 
     Args:
-        title: The panel's heading text.
+        text: Button label; empty for an icon-only button.
+        on_click: Called when the button is pressed.
+        icon: Optional Material icon name.
+        variant: Style variants (``primary``, ``danger``, ``quiet``,
+            ``icon``), space-separated; empty for the secondary button.
+
+    Returns:
+        The button.
+    """
+    classes = ["fev-btn", *(f"fev-btn-{name}" for name in variant.split())]
+    # ``color=None``: Quasar's color classes would override the stylesheet.
+    return (
+        ui.button(text, icon=icon, on_click=on_click, color=None)
+        .props("no-caps unelevated")
+        .classes(" ".join(classes))
+    )
+
+
+def _heading(text: str, level: int = 2) -> None:
+    """Render a heading: a section title or, at level 3, a smaller one.
+
+    Args:
+        text: The heading text.
+        level: Heading level for assistive technology; 2 or 3.
+    """
+    ui.label(text).classes(
+        "fev-heading" if level == 2 else "fev-subheading"
+    ).props(f"role=heading aria-level={level}")
+
+
+def _panel_header(title: str, help_text: str, level: int = 2) -> None:
+    """Render a title with a hover ``?`` help icon.
+
+    The icon is the single help affordance for the whole panel (or the group
+    below a level 3 title): resting on it reveals ``help_text`` after the
+    standard tooltip delay. Using a ``ui.icon`` as the anchor keeps one tooltip
+    per title instead of one per input field.
+
+    Args:
+        title: The heading text.
         help_text: The localized read-me shown when hovering the ``?`` icon.
+        level: Heading level (see :func:`_heading`).
     """
     with ui.row().classes("w-full items-center gap-1 flex-nowrap"):
-        ui.label(title).classes("text-lg font-semibold")
+        _heading(title, level)
         with ui.icon("help_outline").classes(
-            "text-gray-400 cursor-help text-lg"
+            f"fev-muted cursor-help {'text-lg' if level == 2 else 'text-base'}"
         ):
             ui.tooltip(help_text).classes(_HELP_TIP_CLASS).style(
                 f"font-size: {_HELP_FONT_SIZE_PX}px"
@@ -327,7 +369,9 @@ def _render_depot_fields(
             min=_MIN_ANNUAL_RATE_PCT,
             step=0.1,
         )
-    _panel_header(t("asset.avd_subsidy"), text("asset.avd_subsidy_help"))
+    _panel_header(
+        t("asset.avd_subsidy"), text("asset.avd_subsidy_help"), level=3
+    )
     with ui.grid(columns=2).classes("w-full gap-2"):
         number("avd_children", "asset.avd_children", min=0, step=1)
         number(
@@ -344,9 +388,11 @@ def _render_depot_fields(
             max=_MAX_DEPOT_TAX_RATE_PCT,
             step=1,
         )
-    note = ui.label().classes("text-sm")
+    note = ui.label().classes("text-xs fev-muted")
     refresh_note()
-    _panel_header(t("asset.avd_payout"), text("asset.avd_payout_help"))
+    _panel_header(
+        t("asset.avd_payout"), text("asset.avd_payout_help"), level=3
+    )
     ui.select(
         options={
             DepotPayoutOption.MONTHLY.value: t("asset.avd_payout_monthly"),
@@ -424,23 +470,20 @@ def _render_asset_row(
         A callable that refreshes the row texts depending on those ages, or
         ``None`` when the row has none.
     """
-    with ui.column().classes("w-full gap-1 p-2 border rounded"):
+    with ui.column().classes("w-full gap-1 fev-asset"):
         with ui.row().classes("w-full gap-2 items-center"):
             asset_type = AssetType(str(row.get("type")))
             current_value = float(row.get("current_value") or 0)
             # Active toggle (hide/show) for what-if scenarios
-            ui.button(
-                icon=(
-                    "visibility"
-                    if row.get("active", True)
-                    else "visibility_off"
-                ),
-                on_click=lambda e, i=index: on_field_change(
-                    i,
-                    "active",
-                    not row.get("active", True),
-                ),
-            ).props("dense flat")
+            active = bool(row.get("active", True))
+            _button(
+                icon="visibility" if active else "visibility_off",
+                on_click=lambda: on_field_change(index, "active", not active),
+                variant="icon quiet",
+            ).classes("fev-accent" if active else "fev-muted").props(
+                f'aria-label="{t("asset.include")}" '
+                f"aria-pressed={str(active).lower()}"
+            )
             _commit_on_enter(
                 ui.input(
                     label=t("asset.name"),
@@ -460,10 +503,11 @@ def _render_asset_row(
                 if asset_type == AssetType.ALTERSVORSORGEDEPOT
                 else "w-28"
             )
-            ui.button(
+            _button(
                 icon="delete",
-                on_click=lambda i=index: on_remove(i),
-            ).props("dense flat color=red")
+                on_click=lambda: on_remove(index),
+                variant="icon danger quiet",
+            ).props(f'aria-label="{t("asset.delete")}"')
         if asset_type == AssetType.INHERITANCE:
             _inheritance_relationship_labels = {
                 InheritanceRelationship.EHEGATTE.value: t(
@@ -906,6 +950,7 @@ class _WealthPage:
     file_dialog: ui.dialog
     about_dialog: ui.dialog
     dark_mode: ui.dark_mode
+    menu_button: ui.button
     color_scheme_button: ui.button
     log_scale_toggle: ui.switch
 
@@ -1191,47 +1236,86 @@ class _WealthPage:
         self.file_dialog.open()
 
     def _build_navbar(self) -> None:
-        """Render the always-visible top navbar with the File/About actions.
+        """Render the always-visible top bar.
 
-        The header background follows the active color scheme (teal that matches
-        the logo's gradient in light mode, dark gray in dark mode) via the
-        themed navbar class. The logo, title and actions are left-aligned in a
-        single row; the color-scheme toggle and language toggle are pushed to
-        the far right.
+        The menu button (narrow windows only), the logo and the app title sit
+        on the left; the File/Export/About actions, the color-scheme toggle
+        and the language toggle on the right.
         """
-        with ui.header().classes(
-            f"items-center gap-4 px-4 py-2 {_NAVBAR_CLASS}"
-        ):
-            ui.html(_inline_logo_svg()).classes("w-8 h-8 shrink-0")
-            ui.label(self.t("nav.title")).classes("text-lg font-bold")
-            ui.button(
-                self.t("nav.file"), on_click=self.open_file_dialog
-            ).props("flat color=white")
-            ui.button(
-                self.t("nav.export"), on_click=self.export_forecast_csv
-            ).props("flat color=white")
-            ui.button(
-                self.t("nav.about"), on_click=self.about_dialog.open
-            ).props("flat color=white")
-            ui.space()
-            self.color_scheme_button = (
-                ui.button(
-                    icon=_color_scheme_icon(self.color_scheme),
-                    on_click=self.cycle_color_scheme,
+        with ui.header(wrap=False).classes("fev-navbar"):
+            # static/frame.js opens the rail and keeps aria-expanded current.
+            self.menu_button = _button(icon="menu", variant="icon").props(
+                f'aria-label="{self.t("nav.sections")}" aria-expanded=false'
+            )
+            self.menu_button.classes("fev-menu")
+            with ui.element("div").classes("fev-lockup"):
+                ui.html(_inline_logo_svg()).classes("fev-logo")
+                with ui.element("div").classes("fev-lockup-text"):
+                    ui.label(self.t("about.app_name")).classes("fev-wordmark")
+                    ui.label(self.t("nav.product")).classes("fev-product")
+            with ui.element("div").classes("fev-actions"):
+                for key, icon, handler in (
+                    ("nav.file", "folder_open", self.open_file_dialog),
+                    ("nav.export", "download", self.export_forecast_csv),
+                    ("nav.about", "info", self.about_dialog.open),
+                ):
+                    # The label is hidden on phones, so name it explicitly.
+                    _button(self.t(key), icon=icon, on_click=handler).props(
+                        f'aria-label="{self.t(key)}"'
+                    )
+                self.color_scheme_button = (
+                    _button(
+                        icon=_color_scheme_icon(self.color_scheme),
+                        on_click=self.cycle_color_scheme,
+                        variant="icon",
+                    )
+                    .props(f'aria-label="{self.t("nav.color_scheme")}"')
+                    .tooltip(self.t("nav.color_scheme"))
                 )
-                .props("flat round color=white")
-                .tooltip(self.t("nav.color_scheme"))
-            )
-            ui.toggle(
-                {
-                    code: _LANGUAGE_TOGGLE_LABELS[code]
-                    for code in _available_languages()
-                },
-                value=self.language,
-                on_change=lambda e: self.set_language(e.value),
-            ).props("dense color=white text-color=teal-7").tooltip(
-                self.t("nav.language")
-            )
+                ui.toggle(
+                    {
+                        code: _LANGUAGE_TOGGLE_LABELS[code]
+                        for code in _available_languages()
+                    },
+                    value=self.language,
+                    on_change=lambda e: self.set_language(e.value),
+                ).classes("fev-segments").props(
+                    "unelevated toggle-color=fev-on toggle-text-color=fev-on "
+                    f'role=group aria-label="{self.t("nav.language")}"'
+                ).tooltip(self.t("nav.language"))
+
+    def _build_rail(self) -> ui.element:
+        """Render the empty section rail.
+
+        Returns:
+            The ``nav`` element, filled by :meth:`_fill_rail` once the
+            sections it links to exist.
+        """
+        with ui.element("aside").classes("fev-rail") as rail:
+            self.menu_button.props(f"aria-controls={rail.html_id}")
+            with ui.element("nav").props(
+                f'aria-label="{self.t("nav.sections")}"'
+            ) as nav:
+                ui.label(self.t("nav.sections")).classes("fev-rail-title")
+        return nav
+
+    def _fill_rail(
+        self, nav: ui.element, sections: list[tuple[str, str, ui.element]]
+    ) -> None:
+        """Add one link per page section to the rail.
+
+        The links are plain anchors; ``static/frame.js`` scrolls the target
+        into view inside its own frame and marks the active link.
+
+        Args:
+            nav: The rail's ``nav`` element.
+            sections: ``(title, icon, element)`` per section, in page order.
+        """
+        with nav:
+            for title, icon, section in sections:
+                with ui.element("a").props(f'href="#{section.html_id}"'):
+                    ui.icon(icon).props("aria-hidden=true")
+                    ui.label(title)
 
     def set_language(self, language: str) -> None:
         """Switch the UI language and reload the page in that language.
@@ -1318,35 +1402,38 @@ class _WealthPage:
         Binds :attr:`profile_name_input` and :attr:`profile_select`, which the
         save/load/delete handlers read from.
         """
-        with ui.dialog() as dialog, ui.card().classes("w-[460px] p-4 gap-2"):
+        with (
+            ui.dialog() as dialog,
+            ui.card().classes("w-[460px] max-w-full p-4 gap-2"),
+        ):
             self.file_dialog = dialog
             with ui.row().classes("w-full items-center justify-between"):
-                ui.label(self.t("file.title")).classes("text-lg font-semibold")
-                ui.button(icon="close", on_click=dialog.close).props(
-                    "flat dense round"
-                )
-            ui.label(self.t("file.description")).classes(
-                "text-xs text-gray-500"
-            )
+                _heading(self.t("file.title"))
+                _button(
+                    icon="close", on_click=dialog.close, variant="icon quiet"
+                ).props(f'aria-label="{self.t("about.close")}"')
+            ui.label(self.t("file.description")).classes("text-xs fev-muted")
             with ui.row().classes("w-full gap-2 items-end"):
                 self.profile_name_input = ui.input(
                     label=self.t("file.profile_name"),
                 ).classes("flex-1")
-                ui.button(
-                    self.t("file.save"), on_click=self.save_profile
-                ).props("color=green-4")
+                _button(
+                    self.t("file.save"),
+                    on_click=self.save_profile,
+                    variant="primary",
+                )
             with ui.row().classes("w-full gap-2 items-end"):
                 self.profile_select = ui.select(
                     options=self.profile_store.list_profiles(),
                     label=self.t("file.saved_profiles"),
                     with_input=True,
                 ).classes("flex-1")
-                ui.button(
-                    self.t("file.load"), on_click=self.load_profile
-                ).props("outline")
-                ui.button(
-                    self.t("file.delete"), on_click=self.delete_profile
-                ).props("outline color=red")
+                _button(self.t("file.load"), on_click=self.load_profile)
+                _button(
+                    self.t("file.delete"),
+                    on_click=self.delete_profile,
+                    variant="danger",
+                )
 
     def _build_about_dialog(self) -> None:
         """Build the About window showing the application version."""
@@ -1356,11 +1443,9 @@ class _WealthPage:
         ):
             self.about_dialog = dialog
             ui.html(_inline_logo_svg()).classes("w-12 h-12")
-            ui.label(self.t("about.app_name")).classes("text-lg font-semibold")
-            ui.label(_version_label_text()).classes("text-sm text-gray-500")
-            ui.button(self.t("about.close"), on_click=dialog.close).props(
-                "flat"
-            )
+            _heading(self.t("about.app_name"))
+            ui.label(_version_label_text()).classes("text-sm fev-muted")
+            _button(self.t("about.close"), on_click=dialog.close)
 
     def build_assets(self) -> list[Asset]:
         """Build asset objects from the current UI rows.
@@ -1623,11 +1708,12 @@ class _WealthPage:
         """Construct the page widgets and render the initial forecast."""
         profile_state = self.profile_state
         withdrawal_state = self.withdrawal_state
-        # Theme CSS makes the navbar, surfaces and scrollbars follow the scheme
-        # (keyed on Quasar's ``body--dark`` class) and grays out the dark
-        # palette. Apply the active scheme; ``None`` lets NiceGUI follow the
-        # OS/browser ``prefers-color-scheme`` preference (auto).
+        # The stylesheet follows the active scheme through Quasar's
+        # ``body--dark`` class; the script drives the section rail and recolors
+        # the chart. ``None`` lets NiceGUI follow the OS/browser
+        # ``prefers-color-scheme`` preference (auto).
         ui.add_head_html(f"<style>{_theme_css()}</style>")
+        ui.add_head_html(f"<script>{_frame_js()}</script>")
         # Cap panel help tooltips to a readable column. Quasar's position engine
         # overwrites an inline max-width, so this rule needs ``!important``.
         ui.add_head_html(f"<style>{_help_tip_css()}</style>")
@@ -1637,25 +1723,25 @@ class _WealthPage:
         self._build_file_dialog()
         self._build_about_dialog()
         self._build_navbar()
-        # Drop the default page padding so the layout below owns the full
-        # height under the navbar; each panel then scrolls within its own
-        # frame instead of the whole page scrolling as one.
+        # Drop the default page padding so the shell owns the full height under
+        # the top bar; the inputs and the outputs then scroll within their own
+        # frames instead of the whole page scrolling as one.
         ui.query(".nicegui-content").classes("p-0 gap-0")
-        # Constrain the content to the configured max width and centre it
-        # (``mx-auto``); an empty max-width style means full width.
-        outer_style = "height: calc(100vh - 4rem)"
-        max_width_style = self.ui_config.content_max_width_style
-        if max_width_style:
-            outer_style = f"{outer_style}; {max_width_style}"
-        with ui.column().classes("w-full mx-auto p-4").style(outer_style):
-            with ui.row().classes(
-                "w-full h-full gap-4 items-stretch flex-nowrap"
+        with ui.element("div").classes("fev-shell"):
+            rail_nav = self._build_rail()
+            # Constrain the content to the configured max width (centred by
+            # the stylesheet); an empty style means full width.
+            with (
+                ui.element("main")
+                .classes("fev-content")
+                .style(self.ui_config.content_max_width_style),
+                ui.element("div").classes("fev-lab"),
             ):
-                # ── Left sidebar (independent scroll frame) ─
-                with ui.column().classes(
-                    "w-[420px] shrink-0 gap-4 h-full overflow-y-auto pr-2"
-                ):
-                    with ui.card().classes("w-full p-3"):
+                # ── Inputs (independent scroll frame) ─
+                with ui.element("div").classes("fev-frame fev-inputs"):
+                    with ui.card().classes(
+                        "w-full p-3 fev-section"
+                    ) as profile_card:
                         _panel_header(
                             self.t("profile.section"),
                             self.t("panel.profile.help"),
@@ -1746,7 +1832,9 @@ class _WealthPage:
                                 self._commit_profile_edit,
                             )
 
-                    with ui.card().classes("w-full p-3"):
+                    with ui.card().classes(
+                        "w-full p-3 fev-section"
+                    ) as pension_card:
                         _panel_header(
                             self.t("pension.section"),
                             self.t("panel.pension.help"),
@@ -1836,13 +1924,15 @@ class _WealthPage:
                                 )
                             )
 
-                    with ui.card().classes("w-full p-3"):
+                    with ui.card().classes(
+                        "w-full p-3 fev-section"
+                    ) as assets_card:
                         _panel_header(
                             self.t("assets.section"),
                             self.t("panel.assets.help"),
                         )
                         ui.label(self.t("assets.defaults_note")).classes(
-                            "text-xs text-gray-500"
+                            "text-xs fev-muted"
                         )
 
                         self.assets_container = ui.column().classes(
@@ -1851,46 +1941,68 @@ class _WealthPage:
                         self.render_asset_rows()
 
                         with ui.row().classes("gap-2"):
-                            ui.button(
+                            _button(
                                 self.t("assets.add"),
                                 on_click=self.add_asset_row,
-                            ).props("outline color=green-4")
-                            ui.button(
+                                icon="add",
+                            )
+                            _button(
                                 self.t("assets.reset"),
                                 on_click=self.reset_state,
-                            ).props("outline color=red")
+                                variant="danger",
+                            )
 
-                # ── Right panel (chart + table): own scroll frame ─
-                with ui.column().classes(
-                    "flex-1 min-w-0 gap-4 h-full overflow-y-auto pr-2"
-                ):
-                    with ui.row().classes(
-                        "w-full items-center justify-between"
-                    ):
-                        self.summary_label = ui.label(
-                            self.t("forecast.none")
-                        ).classes("text-sm")
-                        self.log_scale_toggle = ui.switch(
-                            self.t("chart.log_scale"),
-                            value=self.log_scale,
-                            on_change=lambda e: self.set_log_scale(e.value),
-                        ).props("dense")
-                    # shrink-0 keeps the chart at its fixed height: as a flex
-                    # child of the scroll frame its content height is 0 (the
-                    # ECharts canvas is absolutely positioned), so without it
-                    # flex-shrink would collapse the chart and hide the plot.
-                    self.chart = ui.echart(
-                        _build_chart_options(self.log_scale)
-                    ).classes("w-full h-[500px] shrink-0")
-                    self.table = (
-                        ui.table(columns=[], rows=[], row_key="month_index")
-                        .props("dense flat bordered separator=horizontal")
-                        .classes("w-full text-xs")
-                    )
+                # ── Outputs (independent scroll frame) ─
+                with ui.element("div").classes("fev-frame"):
+                    with ui.element("section").classes(
+                        "fev-output fev-section"
+                    ) as chart_section:
+                        _heading(self.t("forecast.chart"))
+                        with ui.row().classes(
+                            "w-full items-center justify-between"
+                        ):
+                            self.summary_label = ui.label(
+                                self.t("forecast.none")
+                            ).classes("text-sm")
+                            self.log_scale_toggle = ui.switch(
+                                self.t("chart.log_scale"),
+                                value=self.log_scale,
+                                on_change=lambda e: self.set_log_scale(
+                                    e.value
+                                ),
+                            ).props("dense")
+                        # shrink-0 keeps the chart at its fixed height: the
+                        # ECharts canvas is absolutely positioned, so as a flex
+                        # child its content height is 0 and flex-shrink would
+                        # collapse the chart and hide the plot.
+                        self.chart = ui.echart(
+                            _build_chart_options(self.log_scale)
+                        ).classes("fev-chart w-full h-[500px] shrink-0")
+                    with ui.element("section").classes(
+                        "fev-output fev-section"
+                    ) as table_section:
+                        _heading(self.t("forecast.table"))
+                        self.table = (
+                            ui.table(
+                                columns=[], rows=[], row_key="month_index"
+                            )
+                            .props("dense flat separator=horizontal")
+                            .classes("w-full text-xs")
+                        )
+        self._fill_rail(
+            rail_nav,
+            [
+                (self.t("profile.section"), "person", profile_card),
+                (self.t("pension.section"), "account_balance", pension_card),
+                (self.t("assets.section"), "savings", assets_card),
+                (self.t("forecast.chart"), "show_chart", chart_section),
+                (self.t("forecast.table"), "table_rows", table_section),
+            ],
+        )
 
-            self.run_forecast()
-            if self.state_error:
-                ui.notify(self.state_error, type="negative")
+        self.run_forecast()
+        if self.state_error:
+            ui.notify(self.state_error, type="negative")
 
 
 def build_wealth_page() -> None:

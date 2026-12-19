@@ -12,13 +12,7 @@ from finev.forecast import forecast_wealth
 from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import Asset, AssetType, UserProfile
 from finev.ui_view import (
-    DARK_PAGE_BG,
-    DARK_SCROLLBAR_THUMB,
-    DARK_SURFACE_BG,
-    DARK_TEXT,
-    NAVBAR_CLASS,
-    NAVBAR_DARK_BG,
-    NAVBAR_LIGHT_BG,
+    SERIES_COLOR_COUNT,
     asset_value_columns,
     chart_series,
     depot_subsidy_note,
@@ -28,32 +22,8 @@ from finev.ui_view import (
     forecast_csv,
     forecast_table_columns,
     inline_logo_svg,
-    theme_css,
     yearly_display_frame,
 )
-
-
-def test_theme_css_drives_scheme_from_quasar_dark_class() -> None:
-    css = theme_css()
-    # Navbar follows the scheme: brand teal in light, gray in dark.
-    assert f".{NAVBAR_CLASS} {{ background-color: {NAVBAR_LIGHT_BG}; }}" in css
-    assert (
-        f".body--dark .{NAVBAR_CLASS} {{ background-color: {NAVBAR_DARK_BG}; }}"
-        in css
-    )
-    # Dark palette overrides Quasar's near-black page default with a gray.
-    assert f"--q-dark-page: {DARK_PAGE_BG}" in css
-    # Cards and the data table sit on the lighter surface gray, not near-black.
-    assert f"--q-dark: {DARK_SURFACE_BG}" in css
-    assert ".q-card" in css
-    assert ".q-table" in css
-    assert f"background-color: {DARK_SURFACE_BG}" in css
-    # Body text is a soft gray, not pure white.
-    assert f"color: {DARK_TEXT}" in css
-    # Dark scrollbars (WebKit thumb + Firefox shorthand) are themed, not white.
-    assert DARK_SCROLLBAR_THUMB in css
-    assert "::-webkit-scrollbar-thumb" in css
-    assert "scrollbar-color:" in css
 
 
 def test_favicon_svg_returns_inline_svg() -> None:
@@ -365,3 +335,12 @@ def test_depot_note_agrees_with_the_forecast(
     assert f"{allowance:,.0f} EUR allowance" in note
     if rate:
         assert f"{cash_after_year:,.0f} EUR tax refund" in note
+
+
+def test_chart_series_dashes_lines_once_the_palette_repeats() -> None:
+    names = [f"asset {n}" for n in range(SERIES_COLOR_COUNT + 1)]
+    frame = pd.DataFrame({name: [1.0] for name in names})
+
+    styles = [s["lineStyle"]["type"] for s in chart_series(frame, names)]
+
+    assert styles == ["solid"] * SERIES_COLOR_COUNT + ["dashed"]

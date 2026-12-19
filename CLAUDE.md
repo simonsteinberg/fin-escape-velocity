@@ -33,7 +33,8 @@ they stay unit-testable without rendering a page.
 | `pension.py` | Pure DRV state-pension estimate helpers (display-only figures); no I/O, no UI |
 | `altersvorsorge.py` | Pure Altersvorsorgedepot rules (allowances, tax refund, payout instalment, taxable part of a payout); sources in `docs/sources/altersvorsorgedepot.md` |
 | `ui_state.py` | Pure UI state: defaults, JSON persistence, coercion, row normalization, and row→`Asset` conversion; no NiceGUI dependency |
-| `ui_view.py` | Pure UI presentation helpers: currency formatting, chart options, yearly display frame; no NiceGUI dependency |
+| `ui_view.py` | Pure UI presentation helpers: currency formatting, chart options, yearly display frame, loaders for the bundled `static/` files; no NiceGUI dependency |
+| `static/` | Browser assets: `favicon.svg`, `theme.css` (design tokens, page frame, widget styles; colors go in its token blocks only) and `frame.js` (section rail, chart colors) |
 | `i18n.py` | Pure translation catalog and lookup helpers (English default, German); `make_translator` resolves the active language to a translator callable. Lookups fall back to English then the raw key; no NiceGUI dependency |
 | `profile_store.py` | Named settings-profile storage behind a pluggable `ProfileStore` ABC (`LocalDiskProfileStore` persists each profile as JSON); layered on top of the single autosaved working state in `ui_state` |
 | `ui_config.py` | Loads and validates `ui_config.json` — presentation-only UI settings (layout max width, color scheme); maps the scheme to NiceGUI's dark-mode value and the width to a CSS declaration, plus the navbar toggle's cycle/icon helpers; no NiceGUI dependency |
