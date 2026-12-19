@@ -21,6 +21,7 @@ from finev.models import (
     Asset,
     AssetType,
     BAVStrategy,
+    DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
 )
@@ -40,6 +41,25 @@ DEFAULT_NOTGROSCHEN_INFLATION_PCT = 2.0
 #: rather than an immediately invalid plan.
 DEFAULT_INVESTMENT_INTEREST_PCT = 3.0
 DEFAULT_INVESTMENT_MONTHLY_PAYMENT = 1_000.0
+
+#: Input fields of an Altersvorsorgedepot row with their defaults. An empty tax
+#: rate means "use the configured default"; a marginal rate of 0 means "do not
+#: count the tax refund". The age at which the Kindergeld ends is a placeholder
+#: that has no effect until a number of children is entered.
+_DEPOT_ROW_DEFAULTS: dict[str, Any] = {
+    "avd_children": 0,
+    "avd_child_benefit_end_age": 50,
+    "avd_marginal_tax_rate_pct": 0.0,
+    "avd_payout_option": DepotPayoutOption.MONTHLY.value,
+    "avd_lump_sum_ratio_pct": 30.0,
+    "avd_payout_start_age": 67,
+    "avd_payout_end_age": 85,
+    "avd_payout_tax_rate_pct": "",
+    "avd_lump_sum_tax_rate_pct": "",
+}
+
+#: Highest tax rate (in percent) a depot row accepts; the engine rejects 100%.
+MAX_DEPOT_TAX_RATE_PCT = 99.0
 
 #: Gross amount of the inheritance in the default scenario. Well inside the
 #: 400 000 € Klasse-I Freibetrag for a child, so the starting example is
@@ -130,6 +150,7 @@ def new_asset_row() -> dict[str, Any]:
         "investment_age": 67,
         "investment_interest_rate_pct": DEFAULT_INVESTMENT_INTEREST_PCT,
         "investment_monthly_payment": DEFAULT_INVESTMENT_MONTHLY_PAYMENT,
+        **_DEPOT_ROW_DEFAULTS,
     }
 
 
@@ -279,6 +300,47 @@ def coerce_int(value: Any, field_name: str) -> int:
         raise ValueError(
             f"Cached state field '{field_name}' must be an integer"
         ) from exc
+
+
+def _coerce_depot_field(field: str, value: Any) -> Any:
+    """Coerce one ``avd_*`` row value and clamp it to the legal limits.
+
+    Args:
+        field: The field name, a key of ``_DEPOT_ROW_DEFAULTS``.
+        value: The raw incoming value; empty means "use the default".
+
+    Returns:
+        The value to store.
+    """
+    rules = get_config().avd
+    if value in (None, ""):
+        return _DEPOT_ROW_DEFAULTS[field]
+    if field == "avd_payout_option":
+        try:
+            return DepotPayoutOption(str(value)).value
+        except ValueError:
+            return _DEPOT_ROW_DEFAULTS[field]
+    if field in ("avd_children", "avd_child_benefit_end_age"):
+        return max(coerce_int(value, f"assets.{field}"), 0)
+    if field == "avd_payout_start_age":
+        return min(
+            max(
+                coerce_int(value, f"assets.{field}"),
+                rules.auszahlungsbeginn_min_alter,
+            ),
+            rules.auszahlungsbeginn_max_alter,
+        )
+    if field == "avd_payout_end_age":
+        return max(
+            coerce_int(value, f"assets.{field}"),
+            rules.auszahlungsplan_ende_min_alter,
+        )
+    upper = (
+        rules.teilkapitalauszahlung_max_anteil * 100
+        if field == "avd_lump_sum_ratio_pct"
+        else MAX_DEPOT_TAX_RATE_PCT
+    )
+    return min(max(coerce_float(value, f"assets.{field}"), 0.0), upper)
 
 
 def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -541,6 +603,10 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "investment_age": investment_age,
         "investment_interest_rate_pct": investment_interest_rate_pct,
         "investment_monthly_payment": investment_monthly_payment,
+        **{
+            field: _coerce_depot_field(field, row.get(field))
+            for field in _DEPOT_ROW_DEFAULTS
+        },
     }
 
 
@@ -668,6 +734,29 @@ def load_withdrawal_state(
     return withdrawal_state
 
 
+def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Return the ``avd_*`` arguments of an Asset for a UI row."""
+    values = {
+        field: _coerce_depot_field(field, row.get(field))
+        for field in _DEPOT_ROW_DEFAULTS
+    }
+
+    def rate(field: str) -> float | None:
+        return None if values[field] == "" else float(values[field]) / 100
+
+    return {
+        "avd_children": values["avd_children"],
+        "avd_child_benefit_end_age": values["avd_child_benefit_end_age"],
+        "avd_marginal_tax_rate": rate("avd_marginal_tax_rate_pct"),
+        "avd_payout_option": DepotPayoutOption(values["avd_payout_option"]),
+        "avd_lump_sum_ratio": rate("avd_lump_sum_ratio_pct"),
+        "avd_payout_start_age": values["avd_payout_start_age"],
+        "avd_payout_end_age": values["avd_payout_end_age"],
+        "avd_payout_tax_rate": rate("avd_payout_tax_rate_pct"),
+        "avd_lump_sum_tax_rate": rate("avd_lump_sum_tax_rate_pct"),
+    }
+
+
 def asset_from_row(row: dict[str, Any]) -> Asset:
     """Build an Asset instance from a UI row definition."""
     asset_type = AssetType(str(row.get("type")))
@@ -773,6 +862,11 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
     ratio_pct = float(row.get("bav_transfer_etf_ratio_pct") or 50.0)
     bav_transfer_etf_ratio = min(max(ratio_pct / 100, 0.0), 1.0)
     is_cash = asset_type == AssetType.CASH
+    is_depot = asset_type == AssetType.ALTERSVORSORGEDEPOT
+    if is_depot:
+        # Gains inside the depot are not taxed separately, so the row has no
+        # such input; drop a value left over from another type.
+        initial_cost_basis = current_value
     contribution_growth_pct = max(
         float(row.get("monthly_contribution_growth_pct") or 0),
         MIN_ANNUAL_RATE_PCT,
@@ -801,6 +895,7 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
         bav_strategy=bav_strategy,
         bav_retirement_age=bav_retirement_age,
         bav_transfer_etf_ratio=bav_transfer_etf_ratio,
+        **(_depot_fields_from_row(row) if is_depot else {}),
     )
 
 
@@ -872,6 +967,8 @@ def apply_type_change_defaults(
         row["investment_interest_rate_pct"] = DEFAULT_INVESTMENT_INTEREST_PCT
     if row.get("investment_monthly_payment") in (None, ""):
         row["investment_monthly_payment"] = DEFAULT_INVESTMENT_MONTHLY_PAYMENT
+    for field, default in _DEPOT_ROW_DEFAULTS.items():
+        row.setdefault(field, default)
 
 
 def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
@@ -887,6 +984,8 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         The coerced/clamped value to store for ``field`` (unchanged for fields
         with no special handling).
     """
+    if field in _DEPOT_ROW_DEFAULTS:
+        return _coerce_depot_field(field, value)
     if field == "bav_strategy":
         try:
             return BAVStrategy(str(value)).value

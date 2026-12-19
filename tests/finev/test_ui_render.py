@@ -76,6 +76,15 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
         (AssetType.INHERITANCE, ["Gross amount", "Age at receipt"]),
         (AssetType.VBL_KLASSIK, ["Input", "Pension start age"]),
         (AssetType.INVESTMENT, ["Purchase price", "Age at purchase"]),
+        (
+            AssetType.ALTERSVORSORGEDEPOT,
+            [
+                "Monthly contribution",
+                "Children with Kindergeld",
+                "Payout start age (65 to 70)",
+                "Payout plan ends at age (min. 85)",
+            ],
+        ),
     ],
 )
 def test_row_renders_its_type_specific_inputs(
@@ -109,6 +118,32 @@ def test_investment_shows_loan_fields_only_when_financed() -> None:
     assert "Monthly repayment" not in one_time
     assert "Loan interest (% p.a.)" in financed
     assert "Monthly repayment" in financed
+
+
+def test_depot_shows_lump_sum_fields_only_for_that_option() -> None:
+    depot = AssetType.ALTERSVORSORGEDEPOT.value
+    monthly = _rendered_labels(type=depot)
+    lump_sum = _rendered_labels(type=depot, avd_payout_option="lump_sum")
+
+    for label in (
+        "One-time payment (%, max. 30)",
+        "One-time payment tax (%)",
+    ):
+        assert label not in monthly
+        assert label in lump_sum
+
+
+def test_depot_row_states_the_subsidy() -> None:
+    labels = _rendered_labels(
+        type=AssetType.ALTERSVORSORGEDEPOT.value,
+        monthly_contribution=150,
+        avd_marginal_tax_rate_pct=44.31,
+    )
+
+    assert (
+        "A full year: 1,800 EUR paid in, 540 EUR allowance into the depot, "
+        "497 EUR tax refund to you."
+    ) in labels
 
 
 def test_notgroschen_box_is_cash_only() -> None:
@@ -188,6 +223,10 @@ def _values_after_blur(build_ui: Callable[[], None]) -> dict[str, Any]:
         {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
         {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "euro"},
         {"type": AssetType.INVESTMENT.value, "investment_kind": "long_term"},
+        {
+            "type": AssetType.ALTERSVORSORGEDEPOT.value,
+            "avd_payout_option": "lump_sum",
+        },
     ],
 )
 def test_row_number_inputs_store_the_value_they_display(

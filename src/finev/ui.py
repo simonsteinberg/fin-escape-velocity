@@ -26,6 +26,7 @@ from finev.models import (
     Asset,
     AssetType,
     BAVStrategy,
+    DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
     StatePension,
@@ -61,6 +62,9 @@ from finev.ui_config import (
 )
 from finev.ui_config import (
     scheme_to_dark_mode as _scheme_to_dark_mode,
+)
+from finev.ui_state import (
+    MAX_DEPOT_TAX_RATE_PCT as _MAX_DEPOT_TAX_RATE_PCT,
 )
 from finev.ui_state import (
     MIN_ANNUAL_RATE_PCT as _MIN_ANNUAL_RATE_PCT,
@@ -130,6 +134,12 @@ from finev.ui_view import (
 )
 from finev.ui_view import (
     chart_y_axis as _chart_y_axis,
+)
+from finev.ui_view import (
+    depot_subsidy_note as _depot_subsidy_note,
+)
+from finev.ui_view import (
+    depot_text_values as _depot_text_values,
 )
 from finev.ui_view import (
     export_csv_filename as _export_csv_filename,
@@ -250,6 +260,139 @@ def _commit_on_enter(
     return widget
 
 
+def _render_depot_fields(
+    index: int,
+    row: dict[str, Any],
+    on_field_change: Callable[[int, str, Any], None],
+    t: Callable[[str], str],
+) -> None:
+    """Render the inputs of an Altersvorsorgedepot row.
+
+    Args:
+        index: Position of the row (passed back to the callback).
+        row: The asset row data to render.
+        on_field_change: Called as ``(index, field, value)`` when an input
+            changes.
+        t: Translator mapping a catalog key to its localized label.
+    """
+    texts = _depot_text_values()
+    rules = get_config().avd
+
+    def text(key: str) -> str:
+        return t(key).format(**texts)
+
+    def number(
+        field: str, label: str, decimals: int = 0, **limits: Any
+    ) -> None:
+        def commit(value: Any) -> None:
+            on_field_change(index, field, value)
+            note.text = _depot_subsidy_note(_asset_from_row(row), t)
+
+        value = row.get(field)
+        _commit_on_enter(
+            ui.number(
+                label=text(label),
+                value=None if value == "" else value,
+                format=f"%.{decimals}f",
+                precision=decimals,
+                **limits,
+            )
+            .classes("w-full")
+            .props("stack-label"),
+            commit,
+        )
+
+    lump_sum = row.get("avd_payout_option") == DepotPayoutOption.LUMP_SUM.value
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number("current_value", "asset.current_value", min=0, step=1000)
+        number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
+        number(
+            "monthly_contribution",
+            "asset.monthly_contribution",
+            min=0,
+            step=10,
+        )
+        number(
+            "monthly_contribution_growth_pct",
+            "asset.contribution_growth",
+            1,
+            min=_MIN_ANNUAL_RATE_PCT,
+            step=0.1,
+        )
+    _panel_header(t("asset.avd_subsidy"), text("asset.avd_subsidy_help"))
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number("avd_children", "asset.avd_children", min=0, step=1)
+        number(
+            "avd_child_benefit_end_age",
+            "asset.avd_child_benefit_end_age",
+            min=0,
+            step=1,
+        )
+        number(
+            "avd_marginal_tax_rate_pct",
+            "asset.avd_marginal_tax_rate",
+            1,
+            min=0,
+            max=_MAX_DEPOT_TAX_RATE_PCT,
+            step=1,
+        )
+    note = ui.label(_depot_subsidy_note(_asset_from_row(row), t)).classes(
+        "text-sm"
+    )
+    _panel_header(t("asset.avd_payout"), text("asset.avd_payout_help"))
+    ui.select(
+        options={
+            DepotPayoutOption.MONTHLY.value: t("asset.avd_payout_monthly"),
+            DepotPayoutOption.LUMP_SUM.value: t("asset.avd_payout_lump_sum"),
+        },
+        value=row.get("avd_payout_option", DepotPayoutOption.MONTHLY.value),
+        label=t("asset.avd_payout_option"),
+        on_change=lambda e: on_field_change(
+            index, "avd_payout_option", e.value
+        ),
+    ).classes("w-full")
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number(
+            "avd_payout_start_age",
+            "asset.avd_payout_start_age",
+            min=rules.auszahlungsbeginn_min_alter,
+            max=rules.auszahlungsbeginn_max_alter,
+            step=1,
+        )
+        number(
+            "avd_payout_end_age",
+            "asset.avd_payout_end_age",
+            min=rules.auszahlungsplan_ende_min_alter,
+            step=1,
+        )
+        if lump_sum:
+            number(
+                "avd_lump_sum_ratio_pct",
+                "asset.avd_lump_sum_ratio",
+                min=0,
+                max=rules.teilkapitalauszahlung_max_anteil * 100,
+                step=5,
+            )
+            number(
+                "avd_lump_sum_tax_rate_pct",
+                "asset.avd_lump_sum_tax_rate",
+                1,
+                placeholder=texts["lump_tax"],
+                min=0,
+                max=_MAX_DEPOT_TAX_RATE_PCT,
+                step=1,
+            )
+        number(
+            "avd_payout_tax_rate_pct",
+            "asset.avd_payout_tax_rate",
+            1,
+            placeholder=texts["payout_tax"],
+            min=0,
+            max=_MAX_DEPOT_TAX_RATE_PCT,
+            step=1,
+        )
+
+
 def _render_asset_row(
     index: int,
     row: dict[str, Any],
@@ -298,7 +441,11 @@ def _render_asset_row(
                 on_change=lambda e, i=index: on_field_change(
                     index, "type", e.value
                 ),
-            ).classes("w-28")
+            ).classes(
+                "w-44"
+                if asset_type == AssetType.ALTERSVORSORGEDEPOT
+                else "w-28"
+            )
             ui.button(
                 icon="delete",
                 on_click=lambda i=index: on_remove(i),
@@ -440,6 +587,8 @@ def _render_asset_row(
                                 index, "investment_monthly_payment", value
                             ),
                         )
+        elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
+            _render_depot_fields(index, row, on_field_change, t)
         elif asset_type == AssetType.VBL_KLASSIK:
             input_mode = str(row.get("vbl_input_mode", "points"))
             with ui.column().classes("w-full gap-2"):
@@ -814,6 +963,7 @@ class _WealthPage:
             "type",
             "bav_strategy",
             "active",
+            "avd_payout_option",
             "inheritance_relationship",
             "investment_kind",
             "notgroschen",

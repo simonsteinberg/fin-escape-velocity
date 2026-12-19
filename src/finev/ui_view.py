@@ -14,6 +14,8 @@ from typing import Any
 
 import pandas as pd
 
+from finev.altersvorsorge import first_capped_year, yearly_subsidy
+from finev.config import get_config
 from finev.greet import get_version
 from finev.models import NON_BALANCE_ASSET_TYPES, Asset
 
@@ -131,6 +133,76 @@ def format_currency(value: float, currency: str) -> str:
         Formatted currency string.
     """
     return f"{value:,.0f} {currency}".strip()
+
+
+def depot_text_values() -> dict[str, str]:
+    """Return the configured figures that the Altersvorsorgedepot texts name.
+
+    The catalog holds placeholders instead of numbers, so a changed rule in
+    ``config.json`` also reaches the labels and help texts.
+
+    Returns:
+        Formatted values by placeholder name.
+    """
+    rules = get_config().avd
+    return {
+        "minimum": f"{rules.mindesteigenbeitrag_euro:,.0f}",
+        "rate_1": f"{rules.grundzulage_stufe_1_satz * 100:.0f}",
+        "tier_1": f"{rules.grundzulage_stufe_1_bis_euro:,.0f}",
+        "rate_2": f"{rules.grundzulage_stufe_2_satz * 100:.0f}",
+        "tier_2": f"{rules.gefoerderter_hoechstbeitrag_euro:,.0f}",
+        "child": f"{rules.kinderzulage_max_euro:,.0f}",
+        "bonus": f"{rules.berufseinsteigerbonus_euro:,.0f}",
+        "bonus_age": f"{rules.berufseinsteigerbonus_unter_alter}",
+        "cap": f"{rules.hoechsteinzahlung_euro:,.0f}",
+        "lump_max": f"{rules.teilkapitalauszahlung_max_anteil * 100:.0f}",
+        "start_min": f"{rules.auszahlungsbeginn_min_alter}",
+        "start_max": f"{rules.auszahlungsbeginn_max_alter}",
+        "end_min": f"{rules.auszahlungsplan_ende_min_alter}",
+        "payout_tax": f"{rules.auszahlung_steuersatz * 100:.0f}",
+        "lump_tax": f"{rules.teilkapitalauszahlung_steuersatz * 100:.0f}",
+    }
+
+
+def depot_subsidy_note(asset: Asset, translate: Callable[[str], str]) -> str:
+    """Describe the state support an Altersvorsorgedepot row would receive.
+
+    Args:
+        asset: The depot asset as built from its row.
+        translate: Translator mapping a catalog key to its localized text.
+
+    Returns:
+        One sentence on a full first year, plus a second one when the annual
+        contribution change reaches the contract maximum.
+    """
+    rules = get_config().avd
+    paid = asset.monthly_contribution * 12
+    if paid > rules.hoechsteinzahlung_euro:
+        return translate("asset.avd_note_too_high").format(
+            cap=f"{rules.hoechsteinzahlung_euro:,.0f}"
+        )
+    subsidy = yearly_subsidy(
+        paid,
+        children=asset.avd_children,
+        bonus_due=False,
+        marginal_tax_rate=asset.avd_marginal_tax_rate,
+        rules=rules,
+    )
+    note = translate("asset.avd_note").format(
+        paid=f"{paid:,.0f}",
+        allowance=f"{subsidy.paid_into_depot:,.0f}",
+        refund=f"{subsidy.tax_refund:,.0f}",
+    )
+    capped_year = first_capped_year(
+        asset.monthly_contribution,
+        asset.monthly_contribution_growth_rate,
+        rules,
+    )
+    if capped_year is not None:
+        note += " " + translate("asset.avd_note_capped").format(
+            cap=f"{rules.hoechsteinzahlung_euro:,.0f}", year=capped_year
+        )
+    return note
 
 
 # Logarithmic capital (y) axis behaviour.

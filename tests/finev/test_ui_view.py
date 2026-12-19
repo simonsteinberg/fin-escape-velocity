@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 
 import pandas as pd
+import pytest
 
+from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import Asset, AssetType
 from finev.ui_view import (
     DARK_PAGE_BG,
@@ -17,6 +19,8 @@ from finev.ui_view import (
     NAVBAR_LIGHT_BG,
     asset_value_columns,
     chart_series,
+    depot_subsidy_note,
+    depot_text_values,
     export_csv_filename,
     favicon_svg,
     forecast_csv,
@@ -192,3 +196,30 @@ def test_chart_series_clamps_non_positive_values_in_log_scale() -> None:
     # the log axis stays well-defined. Positive values (incl. 500, which is below
     # the 1000 EUR axis bottom) pass through and slide off the chart on their own.
     assert logarithmic[0]["data"] == [5000.0, 500.0, 1.0, 1, 1]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_depot_texts_fill_every_placeholder(language: str) -> None:
+    translate = make_translator(language)
+    values = depot_text_values()
+    for key in TRANSLATIONS[language]:
+        if key.startswith("asset.avd_") and "note" not in key:
+            assert "{" not in translate(key).format(**values)
+
+
+def test_depot_note_announces_the_contribution_cap() -> None:
+    def note(monthly: float, growth: float) -> str:
+        return depot_subsidy_note(
+            Asset(
+                name="AVD",
+                asset_type=AssetType.ALTERSVORSORGEDEPOT,
+                current_value=0,
+                monthly_contribution=monthly,
+                monthly_contribution_growth_rate=growth,
+            ),
+            make_translator("en"),
+        )
+
+    assert "maximum" not in note(150, 0)
+    assert "From forecast year 4 on" in note(500, 0.05)
+    assert "at most 6,840 EUR" in note(600, 0)
