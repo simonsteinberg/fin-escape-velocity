@@ -694,7 +694,8 @@ system, with petrol in place of its indigo accent:
   add/reset control and per-row editors) on the left, 460px wide, and the
   outputs on the right: the summary label with a **log-scale toggle**, the
   ECharts line chart and the yearly table, whose last column (the total) stays
-  in view while the others scroll sideways.
+  in view while the others scroll sideways. A shadow on its left edge marks
+  columns hidden under it.
 
 The inputs and the outputs fill the height below the top bar and **scroll
 independently**: each is its own scroll frame (`.fev-frame`), so a tall input

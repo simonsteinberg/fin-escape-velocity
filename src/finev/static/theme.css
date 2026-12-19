@@ -85,6 +85,7 @@ body {
   --series-6: #68b062;
   --series-7: #008779;
   --series-8: #e8918a;
+  --shadow-edge: rgba(18, 18, 20, 0.18);
   --shadow-resting: 0 1px 2px rgba(18, 18, 20, 0.06);
   --shadow-float: 0 1px 2px rgba(18, 18, 20, 0.06),
     0 8px 24px -8px rgba(18, 18, 20, 0.22);
@@ -117,6 +118,7 @@ body {
   --series-6: #418f3c;
   --series-7: #00b5b2;
   --series-8: #c4726f;
+  --shadow-edge: rgba(0, 0, 0, 0.5);
   --shadow-resting: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.4),
     0 8px 24px -8px rgba(0, 0, 0, 0.5);
@@ -317,6 +319,22 @@ body {
   /* -1px hides the sub-pixel gap that fractional widths leave. */
   position: sticky; right: -1px; background: inherit;
   border-left: 1px solid var(--border);
+}
+/* Shadow over the columns that slide under the total, so a cut-off
+ * number does not pass for a whole one. */
+.q-table tr > :last-child::after {
+  content: ""; position: absolute; inset: 0 100% 0 auto; width: 16px;
+  background: linear-gradient(to left, var(--shadow-edge), transparent);
+  pointer-events: none;
+}
+/* Where supported, only while something is hidden: without overflow the
+ * scroll timeline is inactive, and at its end the shadow is gone. */
+@supports (animation-timeline: scroll()) {
+  .q-table tr > :last-child::after {
+    opacity: 0; animation: fev-edge linear;
+    animation-timeline: scroll(nearest inline);
+  }
+  @keyframes fev-edge { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
 }
 .q-table tbody tr { background: var(--surface-raised); }
 

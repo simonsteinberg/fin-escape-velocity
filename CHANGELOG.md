@@ -29,7 +29,8 @@ version is retired.
   windows narrower than 1360px it opens from a menu button.
 - Below 800px the inputs and the forecast stack in one column, so the app is
   usable on a phone.
-- Icon-only buttons have accessible names, and keyboard focus is visible.
+- Icon-only buttons have accessible names, keyboard focus is visible, and a
+  rail link moves it to its section.
 
 ### Changed
 
@@ -39,7 +40,7 @@ version is retired.
 - Petrol is now the accent color of the whole app in light and dark mode,
   including switches, checkboxes and focused inputs, which were blue.
 - The yearly table keeps its total column in view while the asset columns
-  scroll sideways.
+  scroll sideways. A shadow marks columns hidden under it.
 
 ### Fixed
 

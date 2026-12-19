@@ -243,6 +243,23 @@ def test_drawer_keyboard_focus(browser: Browser, app_url: str) -> None:
     expect(rail).to_be_hidden()
 
 
+def test_total_column_casts_a_shadow_only_over_hidden_columns(
+    browser: Browser, app_url: str
+) -> None:
+    opacity = """getComputedStyle(
+      document.querySelector(".q-table tbody tr > :last-child"), "::after"
+    ).opacity"""
+    assert _open(browser, app_url, 1920).evaluate(opacity) == "0"
+
+    page = _open(browser, app_url, 390)
+    assert page.evaluate(opacity) == "1"
+    page.evaluate(
+        "document.querySelector('.q-table__middle').scrollLeft = 9999"
+    )
+    page.wait_for_timeout(200)
+    assert page.evaluate(opacity) == "0"
+
+
 def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
     page = _open(browser, app_url)
     cut_off = """() => [...document.querySelectorAll(".q-field__label")]
