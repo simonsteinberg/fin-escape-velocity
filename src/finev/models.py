@@ -120,6 +120,10 @@ class UserProfile:
         debt_interest_rate: Annual interest rate (as a decimal) charged on
             negative total wealth — the cost of borrowing once assets are
             depleted. Compounds monthly on any outstanding debt.
+        average_inflation_rate_lower: Optional lower bound of the inflation
+            rate. Like every bound it only widens the range of the total (see
+            :mod:`finev.uncertainty`); the forecast itself ignores it.
+        average_inflation_rate_upper: Optional upper bound, see above.
     """
 
     current_age_years: int
@@ -129,6 +133,8 @@ class UserProfile:
     currency: str = "EUR"
     average_inflation_rate: float = 0.02
     debt_interest_rate: float = 0.08
+    average_inflation_rate_lower: float | None = None
+    average_inflation_rate_upper: float | None = None
 
 
 @dataclass(frozen=True)
@@ -210,6 +216,10 @@ class Asset:
             the configured default is used when omitted.
         avd_lump_sum_tax_rate: Optional flat tax rate on the one-time payment;
             the configured default is used when omitted.
+        annual_gain_rate_lower: Optional lower bound of the annual gain rate,
+            for asset types with a running balance. It only widens the range
+            of the total (see :mod:`finev.uncertainty`).
+        annual_gain_rate_upper: Optional upper bound, see above.
     """
 
     name: str
@@ -249,6 +259,8 @@ class Asset:
     avd_payout_end_age: int = 85
     avd_payout_tax_rate: float | None = None
     avd_lump_sum_tax_rate: float | None = None
+    annual_gain_rate_lower: float | None = None
+    annual_gain_rate_upper: float | None = None
 
     def effective_cost_basis(self) -> float:
         """Return the starting cost basis for this asset.
@@ -318,6 +330,9 @@ class StatePension:
             year's salary, so a growing salary earns progressively more; 0
             (the default) keeps every working year worth the same. Must be
             greater than -100%.
+        adjustment_rate_lower: Optional lower bound of the adjustment rate. It
+            only widens the range of the total (see :mod:`finev.uncertainty`).
+        adjustment_rate_upper: Optional upper bound, see above.
     """
 
     current_monthly_amount: float = 0.0
@@ -326,6 +341,8 @@ class StatePension:
     tax_rate: float | None = None
     adjustment_rate: float = 0.01
     salary_growth_rate: float = 0.0
+    adjustment_rate_lower: float | None = None
+    adjustment_rate_upper: float | None = None
 
 
 @dataclass(frozen=True)
