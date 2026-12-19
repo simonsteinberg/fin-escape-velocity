@@ -10,6 +10,7 @@ turns rows into :class:`~finev.models.Asset` instances via
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -174,11 +175,13 @@ def state_path() -> Path:
 
 def load_cached_state() -> dict[str, Any] | None:
     """Load cached UI state from disk if present."""
-    path = state_path()
-    if not path.exists():
+    # Only a missing file means "no state": Path.exists() would also hide a
+    # read error, and the next autosave would replace the file.
+    try:
+        with state_path().open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
         return None
-    with path.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
     if not isinstance(data, dict):
         raise ValueError("Cached state must be a JSON object")
     return data
@@ -190,6 +193,22 @@ def save_cached_state(state: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:
         json.dump(state, handle, indent=2, sort_keys=True)
+
+
+def set_aside_cached_state() -> Path:
+    """Rename a damaged UI state file so that autosave cannot overwrite it.
+
+    Returns:
+        The new path. It is numbered if needed, so that a file set aside
+        before is never replaced.
+    """
+    path = state_path()
+    target = path.with_suffix(f".damaged{path.suffix}")
+    number = 2
+    while target.exists(follow_symlinks=False):
+        target = path.with_suffix(f".damaged-{number}{path.suffix}")
+        number += 1
+    return path.replace(target)
 
 
 def clear_cached_state() -> None:
@@ -296,13 +315,17 @@ def default_withdrawal_state() -> dict[str, Any]:
 
 
 def coerce_float(value: Any, field_name: str) -> float:
-    """Convert a cached value to float or raise a descriptive error."""
+    """Convert a cached value to a finite float or raise a clear error."""
     try:
-        return float(value)
-    except (TypeError, ValueError) as exc:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("not a finite number")
+    except TypeError, ValueError, OverflowError:
+        # "from None" keeps the user's value out of the logged traceback.
         raise ValueError(
             f"Cached state field '{field_name}' must be a number"
-        ) from exc
+        ) from None
+    return number
 
 
 def coerce_optional_rate(value: Any, field_name: str) -> float | None:
@@ -318,11 +341,14 @@ def percent_to_fraction(value: float | None) -> float | None:
 def coerce_int(value: Any, field_name: str) -> int:
     """Convert a cached value to int or raise a descriptive error."""
     try:
-        return int(value)
-    except (TypeError, ValueError) as exc:
+        number = int(value)
+        float(number)  # fails for an integer that no input can show
+    except TypeError, ValueError, OverflowError:
+        # "from None" keeps the user's value out of the logged traceback.
         raise ValueError(
             f"Cached state field '{field_name}' must be an integer"
-        ) from exc
+        ) from None
+    return number
 
 
 def _coerce_depot_field(field: str, value: Any) -> Any:
@@ -655,8 +681,6 @@ def load_asset_rows(
         if not isinstance(row, dict):
             raise ValueError("Cached asset rows must be objects")
         rows.append(normalize_asset_row(row))
-    if not rows:
-        raise ValueError("Cached assets must not be empty")
     return rows
 
 

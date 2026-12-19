@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -1725,6 +1726,7 @@ def forecast_wealth(
 
     Raises:
         ValueError: If inputs are invalid.
+        OverflowError: If an input is so large that a result is not finite.
     """
     metadata = _validate_profile(profile)
     assets_list = _validate_assets(assets)
@@ -1786,4 +1788,7 @@ def forecast_wealth(
             )
         )
 
-    return pd.DataFrame(rows)
+    forecast = pd.DataFrame(rows)
+    if not forecast.map(math.isfinite).all(axis=None):
+        raise OverflowError("The forecast exceeds the largest number")
+    return forecast

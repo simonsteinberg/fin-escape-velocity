@@ -68,6 +68,16 @@ version is retired.
   removed.
 - From the ninth line on, chart colors repeat with a dashed line, so no two
   series look the same.
+- Loading a damaged settings profile shows an error and leaves your inputs as
+  they were. Before, a value such as text in a number field replaced the assets,
+  showed no message and stopped autosave, so later edits were lost.
+- A damaged autosave file no longer keeps the app from opening. The app starts
+  with the default values, says so, and keeps every damaged file, the first as
+  `wealth_state.damaged.json`. If the file cannot be read or renamed, the app
+  leaves it alone and turns autosave off for that page.
+- Deleting all assets and reloading no longer keeps the app from opening, and
+  profiles without assets can be loaded.
+- Ages, amounts or rates too large for the forecast show an error message.
 
 ## [0.6.2] - 2026-12-19
 
