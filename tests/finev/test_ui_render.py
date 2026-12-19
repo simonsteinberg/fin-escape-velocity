@@ -10,14 +10,16 @@ the suite instead of the eye.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
-from nicegui import Client
+from nicegui import Client, ui
 
 from finev.i18n import make_translator
-from finev.models import AssetType
-from finev.ui import _render_asset_row
+from finev.models import AssetType, BAVStrategy
+from finev.ui import _render_asset_row, build_wealth_page
 from finev.ui_state import new_asset_row
 
 
@@ -132,3 +134,92 @@ def test_notgroschen_reveals_its_options_one_step_at_a_time() -> None:
     assert "Keep inflation adaption in retirement" in buffer_
     assert "Retirement adaption (% p.a.)" not in buffer_
     assert "Retirement adaption (% p.a.)" in adapting
+
+
+def _values_after_blur(build_ui: Callable[[], None]) -> dict[str, Any]:
+    """Enter a many-decimals value into every number input and blur it.
+
+    Args:
+        build_ui: Creates the widgets in the current client.
+
+    Returns:
+        Per input label, the stored value and the value its format displays.
+    """
+    results: dict[str, Any] = {}
+
+    async def run() -> None:
+        client = Client(lambda: None, request=None)
+        with client:
+            build_ui()
+        for element in list(client.elements.values()):
+            if isinstance(element, ui.number) and element.format:
+                # Stay inside the limits so only the rounding is observed.
+                low = max(element.min, 0)
+                element.max = max(element.max, low + 1)
+                element.value = low + 0.6789
+                element.sanitize()
+                results[str(element._props["label"])] = (
+                    element.value,
+                    float(element.format % (low + 0.6789)),
+                )
+
+    asyncio.run(run())
+    return results
+
+
+@pytest.mark.parametrize(
+    "row_overrides",
+    [
+        {"type": AssetType.ETF.value},
+        {
+            "type": AssetType.CASH.value,
+            "notgroschen": True,
+            "notgroschen_keep_inflation": True,
+        },
+        {
+            "type": AssetType.BAV.value,
+            "bav_strategy": BAVStrategy.TRANSFER.value,
+        },
+        {
+            "type": AssetType.BAV.value,
+            "bav_strategy": BAVStrategy.INCOME.value,
+        },
+        {"type": AssetType.INHERITANCE.value},
+        {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
+        {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "euro"},
+        {"type": AssetType.INVESTMENT.value, "investment_kind": "long_term"},
+    ],
+)
+def test_row_number_inputs_store_the_value_they_display(
+    row_overrides: dict[str, Any],
+) -> None:
+    row = new_asset_row()
+    row.update(row_overrides)
+
+    values = _values_after_blur(
+        lambda: _render_asset_row(
+            0,
+            row,
+            lambda *_args: None,
+            lambda *_args: None,
+            make_translator("en"),
+        )
+    )
+
+    assert values
+    for label, (stored, displayed) in values.items():
+        assert stored == displayed, label
+
+
+def test_page_number_inputs_store_the_value_they_display(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Otherwise a retirement age typed as 64.6 shows 65 but computes with 64.
+    monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(tmp_path / "state.json"))
+    monkeypatch.setenv("WEALTH_APP_PROFILES_DIR", str(tmp_path / "profiles"))
+
+    values = _values_after_blur(build_wealth_page)
+
+    assert "Retirement age" in values
+    for label, (stored, displayed) in values.items():
+        assert stored == displayed, label
