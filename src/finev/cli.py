@@ -6,7 +6,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from finev.forecast import forecast_wealth
+from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
     Asset,
@@ -117,6 +117,8 @@ def summarize_yearly(df: pd.DataFrame, asset_names: list[str]) -> pd.DataFrame:
         "net_cashflow": "sum",
         "taxes": "sum",
     }
+    if DEPOT_SUBSIDY_COLUMN in df:
+        aggregation[DEPOT_SUBSIDY_COLUMN] = "sum"
     for name in asset_names:
         aggregation[name] = "last"
 
@@ -138,6 +140,8 @@ def print_yearly_summary(
     """
     asset_names = balance_asset_names(assets)
     summary_columns = ["total", "taxes", "net_cashflow"]
+    if DEPOT_SUBSIDY_COLUMN in df:
+        summary_columns.append(DEPOT_SUBSIDY_COLUMN)
     columns = ["Age", *asset_names, *summary_columns]
     widths = {"Age": 6}
     for name in [*asset_names, *summary_columns]:
@@ -155,6 +159,8 @@ def print_yearly_summary(
         values.append(f"{row['total']:,.0f} {currency}")
         values.append(f"{row['taxes']:,.0f} {currency}")
         values.append(f"{row['net_cashflow']:+,.0f} {currency}")
+        if DEPOT_SUBSIDY_COLUMN in df:
+            values.append(f"{row[DEPOT_SUBSIDY_COLUMN]:,.0f} {currency}")
         line_parts = [f"{values[0]:>{widths['Age']}}"]
         for name, value in zip(
             [*asset_names, *summary_columns],

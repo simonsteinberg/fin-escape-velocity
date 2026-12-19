@@ -644,8 +644,9 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 |---|---|
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
-| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Allowances and the tax refund of an Altersvorsorgedepot count as contributed; of its payouts only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. |
+| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. |
 | `taxes` | Total tax deducted that month (ETF + bAV + inheritance + Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
+| `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited (§7.14). Only present while such a depot is active, so other scenarios keep their columns. |
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik and investments hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan (§7.12). The debt part is floored at the Privatinsolvenz threshold (§7.11); a running investment loan can take the reported total below it. |
 
@@ -657,9 +658,14 @@ output:
   by age rather than by month offset keeps each row's value at exactly the age
   it is labelled with when the forecast starts mid-year (e.g. at 25y1m the
   next row is age 26, eleven months later, not 26y1m). `year_index` counts
-  age-years since the first row.
+  age-years since the first row. `depot_subsidy` arrives in one month of the year
+  that depends on the forecast start, so its column holds the sum over the twelve
+  months up to the row ("State subsidy p.a."). When the contributions stop, the
+  short last contribution year can fall into the same twelve months as the full one
+  before it and adds to it. The column is not plotted.
 - `cli.summarize_yearly` groups by `age_years` and takes the **last** month of
-  each age-year, so its rows are end-of-age-year balances.
+  each age-year, so its rows are end-of-age-year balances. Net cashflow, taxes
+  and `depot_subsidy` (if present) are summed over the age-year.
 
 ---
 
@@ -792,7 +798,8 @@ The navbar's **Export** action recomputes the forecast for the current inputs
 and downloads the **detailed** result as a CSV via the browser's download folder.
 Unlike the on-screen table (a rounded, yearly-sampled view), the export is the
 full engine output: one row per month and every computed column (`month_index`,
-`age_years`, `age_months`, `net_cashflow`, `taxes`, the per-asset balances, and
+`age_years`, `age_months`, `net_cashflow`, `taxes`, the monthly `depot_subsidy` of
+an Altersvorsorgedepot, the per-asset balances, and
 `total`). The inputs are assembled once by `_WealthPage._build_forecast_inputs`
 (shared with the live forecast), serialized by `ui_view.forecast_csv`, and named
 by `ui_view.export_csv_filename` (a timestamped `wealth-forecast-…csv`). To keep
@@ -887,7 +894,7 @@ arrives tax-free until the user changes it.
 | AC23 | A positive average annual salary increase raises the accrued state pension over the working years (and a negative one lowers it), progressively rather than in one jump, with the same formula behind the engine and the read-only UI estimate. |
 | AC24 | The allowance is 0 at 119 EUR, 60 EUR at 120 EUR, 180 EUR at 360 EUR and 540 EUR from 1,800 EUR of own contributions a year; the child allowance ends with the Kindergeld; the bonus is paid once; 1,800 EUR at a 42% rate plus Soli refunds 497 EUR. |
 | AC25 | With either payout option the depot is at exactly zero when the user reaches the plan end age, for positive, zero and negative gain rates; before that, nothing but its own payout plan reduces it. |
-| AC26 | Without growth, every monthly change in total wealth equals `net_cashflow − taxes`, so no contribution, allowance or payout of an Altersvorsorgedepot is lost or counted twice. |
+| AC26 | Without growth, every monthly change in total wealth equals `net_cashflow + depot_subsidy − taxes`, so no contribution, allowance or payout of an Altersvorsorgedepot is lost or counted twice. |
 | AC27 | Saved states and profiles from before the Altersvorsorgedepot load with unchanged assets and unchanged results. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)

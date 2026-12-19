@@ -29,6 +29,7 @@ from finev.ui_view import (
     forecast_table_columns,
     inline_logo_svg,
     theme_css,
+    yearly_display_frame,
 )
 
 
@@ -103,6 +104,51 @@ def test_forecast_table_columns_has_fixed_then_value_columns() -> None:
     age_column = next(c for c in columns if c["name"] == "age")
     assert age_column["sortable"] is False
     assert all(c["sortable"] is True for c in columns if c["name"] != "age")
+
+
+@pytest.mark.parametrize(
+    ("language", "label"),
+    [("en", "State subsidy p.a."), ("de", "Förderung p. a.")],
+)
+def test_forecast_table_columns_add_the_yearly_depot_subsidy(
+    language: str, label: str
+) -> None:
+    columns = forecast_table_columns(
+        ["AVD", "total"], make_translator(language), has_depot_subsidy=True
+    )
+    assert [c["name"] for c in columns][3:5] == ["taxes", "depot_subsidy"]
+    assert columns[4]["label"] == label
+
+
+@pytest.mark.parametrize("start_month", [0, 1, 7, 11])
+def test_yearly_subsidy_does_not_depend_on_the_start_month(
+    start_month: int,
+) -> None:
+    df = forecast_wealth(
+        UserProfile(
+            current_age_years=40,
+            current_age_months=start_month,
+            retirement_age=67,
+            end_age=67,
+        ),
+        [
+            Asset(
+                name="AVD",
+                asset_type=AssetType.ALTERSVORSORGEDEPOT,
+                current_value=0,
+                monthly_contribution=150,
+                avd_marginal_tax_rate=0.4431,
+            ),
+            Asset(name="Cash", asset_type=AssetType.CASH, current_value=0),
+        ],
+    )
+
+    yearly = yearly_display_frame(df).set_index("age_years")
+
+    assert yearly.loc[42:66, "depot_subsidy"].tolist() == pytest.approx(
+        [540 + 496.854] * 25
+    )
+    assert set(yearly.loc[42:66, "net_cashflow"]) == {150.0}
 
 
 def test_forecast_table_columns_translates_fixed_labels() -> None:

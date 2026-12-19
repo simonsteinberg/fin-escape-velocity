@@ -173,7 +173,17 @@ def test_tax_refund_goes_to_the_person_not_the_depot() -> None:
 
     assert df[NAME].iloc[12] == pytest.approx(2_340)
     assert df["Cash"].iloc[12] == pytest.approx(496.854)
-    assert df["net_cashflow"].iloc[12] == pytest.approx(150 + 540 + 496.854)
+    # The yearly support has its own column; the cashflow stays monthly.
+    assert df["net_cashflow"].iloc[12] == pytest.approx(150)
+    assert df["depot_subsidy"].iloc[12] == pytest.approx(540 + 496.854)
+    assert df["depot_subsidy"].iloc[1:12].sum() == 0
+
+
+def test_subsidy_column_exists_only_with_an_active_depot() -> None:
+    inactive = _depot(current_value=1_000, active=False)
+
+    for assets in ([_cash()], [_cash(), inactive]):
+        assert "depot_subsidy" not in forecast_wealth(_profile(40), assets)
 
 
 def test_monthly_option_pays_equal_instalments_and_ends_at_zero() -> None:
@@ -351,7 +361,7 @@ def test_surplus_repays_debt_first() -> None:
 def test_money_is_conserved(
     option: DepotPayoutOption, retirement_age: int, need: float
 ) -> None:
-    """Without growth, every change in wealth is a cashflow or a tax."""
+    """Without growth, every change in wealth is a cashflow, a subsidy or a tax."""
     df = forecast_wealth(
         _profile(23, retirement_age=retirement_age),
         [
@@ -371,7 +381,9 @@ def test_money_is_conserved(
     )
 
     change = df["total"].diff().iloc[1:]
-    expected = (df["net_cashflow"] - df["taxes"]).iloc[1:]
+    expected = (df["net_cashflow"] + df["depot_subsidy"] - df["taxes"]).iloc[
+        1:
+    ]
     # The insolvency floor forgives debt, so compare only above it.
     solvent = df["total"].iloc[1:] > -99_999
     assert solvent.any()

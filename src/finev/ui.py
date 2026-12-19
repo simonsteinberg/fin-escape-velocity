@@ -9,7 +9,7 @@ from typing import Any
 from nicegui import ui
 
 from finev.config import get_config
-from finev.forecast import forecast_wealth
+from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -1518,7 +1518,11 @@ class _WealthPage:
         )
 
         asset_columns = _asset_value_columns(assets)
-        self.table.columns = _forecast_table_columns(asset_columns, self.t)
+        self.table.columns = _forecast_table_columns(
+            asset_columns,
+            self.t,
+            has_depot_subsidy=DEPOT_SUBSIDY_COLUMN in display_df,
+        )
         self.table.rows = rounded.to_dict(orient="records")
         self.table.update()
 

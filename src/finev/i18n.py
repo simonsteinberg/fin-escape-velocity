@@ -210,6 +210,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "table.age": "Age",
         "table.net_cashflow": "Net Cashflow p.m.",
         "table.taxes": "Taxes p.m.",
+        "table.depot_subsidy": "State subsidy p.a.",
         # Notifications
         "notify.clear_cache_fail": "Failed to clear cached state: {error}",
         "notify.save_profile_fail": "Failed to save profile: {error}",
@@ -449,6 +450,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "table.age": "Alter",
         "table.net_cashflow": "Netto-Cashflow mtl.",
         "table.taxes": "Steuern mtl.",
+        "table.depot_subsidy": "Förderung p. a.",
         # Notifications
         "notify.clear_cache_fail": (
             "Zwischenspeicher konnte nicht geleert werden: {error}"

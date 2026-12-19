@@ -33,6 +33,10 @@ from finev.pension import accrued_pension_growth
 if TYPE_CHECKING:
     from finev.config import FinevConfig
 
+#: Column with the allowances and the tax refund of an Altersvorsorgedepot in
+#: the month they are credited; present only while such a depot is active.
+DEPOT_SUBSIDY_COLUMN = "depot_subsidy"
+
 
 @dataclass(frozen=True)
 class ForecastMetadata:
@@ -608,8 +612,9 @@ class _MonthlyState:
     """Mutable state evolving across the monthly timeline.
 
     ``balances``, ``cost_bases``, ``remaining_etf_allowance`` and ``debt`` carry
-    over from month to month. ``taxes`` and ``net_cashflow`` accumulate within a
-    single month and are reset by the caller at the start of each month.
+    over from month to month. ``taxes``, ``net_cashflow`` and ``depot_subsidy``
+    accumulate within a single month and are reset by the caller at the start of
+    each month.
 
     ``debt`` is the outstanding borrowed amount (a non-negative number) that
     accrues once withdrawals exhaust the assets; total wealth is the asset sum
@@ -628,6 +633,7 @@ class _MonthlyState:
     debt: float = 0.0
     taxes: float = 0.0
     net_cashflow: float = 0.0
+    depot_subsidy: float = 0.0
 
 
 def _build_depot_plan(
@@ -1033,7 +1039,7 @@ def _settle_depot_year(
     state.balances[depot.index] += subsidy.paid_into_depot
     state.cost_bases[depot.index] += subsidy.paid_into_depot
     _credit_to_portfolio(params, state, subsidy.tax_refund)
-    state.net_cashflow += subsidy.paid_into_depot + subsidy.tax_refund
+    state.depot_subsidy += subsidy.paid_into_depot + subsidy.tax_refund
 
 
 def _pay_out_of_depot(
@@ -1558,6 +1564,8 @@ def _build_row(
         "net_cashflow": float(state.net_cashflow),
         "taxes": float(state.taxes),
     }
+    if params.depot is not None:
+        row[DEPOT_SUBSIDY_COLUMN] = float(state.depot_subsidy)
     # INHERITANCE assets always hold a zero balance — exclude from columns.
     for asset, balance in zip(params.assets_list, state.balances, strict=True):
         if asset.asset_type not in NON_BALANCE_ASSET_TYPES:
@@ -1596,7 +1604,8 @@ def forecast_wealth(
         withdrawal: Withdrawal configuration after retirement.
 
     Returns:
-        DataFrame with monthly balances, net cashflow, taxes, and totals.
+        DataFrame with monthly balances, net cashflow, taxes, and totals, plus
+        :data:`DEPOT_SUBSIDY_COLUMN` when an Altersvorsorgedepot is active.
 
     Raises:
         ValueError: If inputs are invalid.
@@ -1623,6 +1632,7 @@ def forecast_wealth(
 
         state.taxes = 0.0
         state.net_cashflow = 0.0
+        state.depot_subsidy = 0.0
         if month_index > 0:
             _apply_inheritance(params, state, age_months)
             if age_months < metadata.retirement_age_months:

@@ -152,47 +152,93 @@ def test_depot_row_states_the_subsidy() -> None:
     ) in labels
 
 
-def test_depot_note_follows_an_edited_profile_age(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def _run_on_page(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    check: Callable[[_WealthPage, Client], None],
+    **depot_fields: Any,
 ) -> None:
+    """Run ``check`` on a built default page with an added depot row."""
     monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(tmp_path / "state.json"))
     monkeypatch.setenv("WEALTH_APP_PROFILES_DIR", str(tmp_path / "profiles"))
-    notes: list[list[str]] = []
-
-    def texts(client: Client) -> list[str]:
-        return [
-            text
-            for element in client.elements.values()
-            if (text := str(getattr(element, "text", ""))).startswith("First")
-        ]
 
     async def build() -> None:
         client = Client(lambda: None, request=None)
         with client:
             page = _WealthPage()
-            page.asset_rows.append(
-                normalize_asset_row(
-                    new_asset_row()
-                    | {
-                        "name": "AVD",
-                        "type": AssetType.ALTERSVORSORGEDEPOT.value,
-                        "monthly_contribution": 150,
-                        "avd_children": 2,
-                        "avd_child_benefit_end_age": 50,
-                    }
-                )
-            )
+            if depot_fields:
+                row = new_asset_row() | {
+                    "name": "AVD",
+                    "type": AssetType.ALTERSVORSORGEDEPOT.value,
+                }
+                page.asset_rows.append(normalize_asset_row(row | depot_fields))
             page.build()
-            notes.append(texts(client))
-            page.current_age_years.value = 52
-            page._commit_profile_edit(52)
-            notes.append(texts(client))
+            check(page, client)
 
     asyncio.run(build())
-    (before,), (after,) = notes
-    assert "1,140 EUR allowance" in before
-    assert "540 EUR allowance" in after
-    assert "No child allowance is counted" in after
+
+
+def test_depot_note_follows_an_edited_profile_age(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def check(page: _WealthPage, client: Client) -> None:
+        def note() -> str:
+            (text,) = (
+                str(element.text)
+                for element in client.elements.values()
+                if isinstance(element, ui.label)
+                and element.text.startswith("First year")
+            )
+            return text
+
+        page.current_age_years.value = 40
+        page._commit_profile_edit(40)
+        assert "1,140 EUR allowance" in note()
+        page.current_age_years.value = 52
+        page._commit_profile_edit(52)
+        assert "540 EUR allowance" in note()
+        assert "No child allowance is counted" in note()
+
+    _run_on_page(
+        monkeypatch,
+        tmp_path,
+        check,
+        monthly_contribution=150,
+        avd_children=2,
+        avd_child_benefit_end_age=50,
+    )
+
+
+def test_yearly_table_shows_the_subsidy_apart_from_the_monthly_cashflow(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cashflow: dict[str, int] = {}
+
+    def without_depot(page: _WealthPage, _client: Client) -> None:
+        assert "depot_subsidy" not in {c["name"] for c in page.table.columns}
+        assert "depot_subsidy" not in page.table.rows[1]
+        cashflow["without"] = page.table.rows[1]["net_cashflow"]
+
+    def with_depot(page: _WealthPage, _client: Client) -> None:
+        labels = {c["name"]: c["label"] for c in page.table.columns}
+        assert labels["depot_subsidy"] == "State subsidy p.a."
+        row = page.table.rows[2]
+        assert row["depot_subsidy"] == 540 + 497
+        # Only the monthly contribution, not the yearly settlement.
+        first = page.table.rows[1]
+        assert first["net_cashflow"] == cashflow["without"] + 150
+        series = {s["name"] for s in page.chart.options["series"]}
+        assert "AVD" in series
+        assert "depot_subsidy" not in series
+
+    _run_on_page(monkeypatch, tmp_path / "a", without_depot)
+    _run_on_page(
+        monkeypatch,
+        tmp_path / "b",
+        with_depot,
+        monthly_contribution=150,
+        avd_marginal_tax_rate_pct=44.31,
+    )
 
 
 def test_notgroschen_box_is_cash_only() -> None:

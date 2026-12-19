@@ -21,6 +21,7 @@ from finev.altersvorsorge import (
     first_year_support,
 )
 from finev.config import get_config
+from finev.forecast import DEPOT_SUBSIDY_COLUMN
 from finev.greet import get_version
 from finev.models import NON_BALANCE_ASSET_TYPES, Asset
 
@@ -290,6 +291,10 @@ def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     The forecast's first month is always kept so the view shows today's balance
     even when the forecast does not start on a birthday.
 
+    The state subsidy of an Altersvorsorgedepot arrives once a year, in a month
+    that depends on the forecast start. Its column therefore holds the sum over
+    the twelve months up to each row instead of the sampled month.
+
     Args:
         df: Monthly forecast frame.
 
@@ -303,6 +308,10 @@ def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     on_birthday = df["age_months"] == 0
     is_start = df["month_index"] == df["month_index"].min()
     yearly = df[on_birthday | is_start].copy()
+    if DEPOT_SUBSIDY_COLUMN in df:
+        yearly[DEPOT_SUBSIDY_COLUMN] = (
+            df[DEPOT_SUBSIDY_COLUMN].rolling(12, min_periods=1).sum()
+        )
     start_age_years = int(yearly["age_years"].iloc[0])
     yearly["year_index"] = yearly["age_years"].astype(int) - start_age_years
     return yearly.reset_index(drop=True)
@@ -328,6 +337,8 @@ def asset_value_columns(assets: Iterable[Asset]) -> list[str]:
 def forecast_table_columns(
     value_columns: list[str],
     translate: Callable[[str], str] | None = None,
+    *,
+    has_depot_subsidy: bool = False,
 ) -> list[dict[str, Any]]:
     """Build NiceGUI table column definitions for the yearly forecast.
 
@@ -337,6 +348,8 @@ def forecast_table_columns(
             label (see :func:`finev.i18n.make_translator`). When ``None``, the
             fixed columns keep their English labels. Value columns are per-asset
             names and are never translated.
+        has_depot_subsidy: Whether the forecast has the yearly subsidy column
+            of an Altersvorsorgedepot.
 
     Returns:
         Column definition dictionaries (fixed columns followed by value columns).
@@ -346,6 +359,7 @@ def forecast_table_columns(
         "table.age": "Age",
         "table.net_cashflow": "Net Cashflow p.m.",
         "table.taxes": "Taxes p.m.",
+        "table.depot_subsidy": "State subsidy p.a.",
     }
     if translate is not None:
         labels = {key: translate(key) for key in labels}
@@ -375,6 +389,15 @@ def forecast_table_columns(
             "sortable": True,
         },
     ]
+    if has_depot_subsidy:
+        columns.append(
+            {
+                "name": DEPOT_SUBSIDY_COLUMN,
+                "label": labels["table.depot_subsidy"],
+                "field": DEPOT_SUBSIDY_COLUMN,
+                "sortable": True,
+            }
+        )
     columns.extend(
         {"name": column, "label": column, "field": column, "sortable": True}
         for column in value_columns
@@ -387,7 +410,8 @@ def forecast_csv(df: pd.DataFrame) -> str:
 
     Exports the detailed engine output (every month, all computed columns:
     ``month_index``, ``age_years``, ``age_months``, ``net_cashflow``,
-    ``taxes``, the per-asset balances, and ``total``) rather than the
+    ``taxes``, the monthly ``depot_subsidy`` of an Altersvorsorgedepot, the
+    per-asset balances, and ``total``) rather than the
     yearly-sampled display frame, so the download holds the full backend detail.
 
     To keep the file frugal, the EURO-valued columns (the floating-point
