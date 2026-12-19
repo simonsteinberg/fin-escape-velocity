@@ -465,3 +465,68 @@ def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
         ValueError, match="Salary growth rate must be greater than -100%"
     ):
         _validate_withdrawal(withdrawal)
+
+
+@pytest.mark.parametrize(
+    ("bounds", "message"),
+    [
+        (
+            {"annual_gain_rate_lower": 0.051},
+            r"Asset 'ETF' annual gain rate \(5%\) is below its lower bound "
+            r"\(5\.1%\)",
+        ),
+        (
+            {"annual_gain_rate_upper": 0.04},
+            r"Asset 'ETF' annual gain rate \(5%\) is above its upper bound "
+            r"\(4%\)",
+        ),
+        (
+            {"annual_gain_rate_lower": -1.0},
+            "Asset 'ETF' annual gain rate lower bound must be greater than "
+            "-100%",
+        ),
+        (
+            {"annual_gain_rate_upper": float("nan")},
+            "annual gain rate upper bound must be greater than -100%",
+        ),
+        # Without an own rate the type default of 6% applies.
+        (
+            {"annual_gain_rate": None, "annual_gain_rate_upper": 0.055},
+            r"annual gain rate \(6%\) is above its upper bound \(5\.5%\)",
+        ),
+    ],
+)
+def test_validate_assets_rejects_bounds_around_another_rate(
+    bounds: dict[str, float | None], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        _validate_assets([_valid_asset(**bounds)])
+
+
+def test_validate_assets_accepts_bounds_at_the_rate_itself() -> None:
+    _validate_assets(
+        [
+            _valid_asset(
+                annual_gain_rate_lower=0.05, annual_gain_rate_upper=0.05
+            ),
+            _valid_asset(name="Off", active=False, annual_gain_rate_lower=0.9),
+        ]
+    )
+
+
+def test_validate_profile_rejects_inflation_outside_its_bounds() -> None:
+    profile = UserProfile(
+        current_age_years=30,
+        average_inflation_rate=0.04,
+        average_inflation_rate_upper=0.03,
+    )
+    with pytest.raises(ValueError, match=r"Average inflation rate \(4%\) is"):
+        _validate_profile(profile)
+
+
+def test_validate_withdrawal_rejects_adjustment_outside_its_bounds() -> None:
+    pension = StatePension(adjustment_rate=0.0, adjustment_rate_lower=0.01)
+    with pytest.raises(
+        ValueError, match=r"State pension adjustment rate \(0%\) is below"
+    ):
+        _validate_withdrawal(WithdrawalPlan(state_pension=pension))

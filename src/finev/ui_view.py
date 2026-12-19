@@ -6,6 +6,7 @@ unit-tested without rendering a page.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterable
 from datetime import datetime
@@ -242,6 +243,22 @@ def chart_y_axis(log_scale: bool) -> dict[str, Any]:
     return {"type": "value"}
 
 
+def chart_tooltip(has_range: bool = False) -> dict[str, Any]:
+    """Build the tooltip config for the forecast plot.
+
+    Args:
+        has_range: Whether the total's entry also lists its range. The wider
+            tooltip is then kept inside the chart, because a narrow frame
+            would cut it off.
+
+    Returns:
+        The ECharts ``tooltip`` configuration dictionary.
+    """
+    if has_range:
+        return {"trigger": "axis", "confine": True}
+    return {"trigger": "axis"}
+
+
 def build_chart_options(log_scale: bool = False) -> dict[str, Any]:
     """Build default chart options for the forecast plot.
 
@@ -253,7 +270,7 @@ def build_chart_options(log_scale: bool = False) -> dict[str, Any]:
         Base chart configuration dictionary.
     """
     return {
-        "tooltip": {"trigger": "axis"},
+        "tooltip": chart_tooltip(),
         "legend": {"top": 0},
         "xAxis": {"type": "category", "data": []},
         "yAxis": chart_y_axis(log_scale),
@@ -473,4 +490,79 @@ def chart_series(
             },
         }
         for index, column in enumerate(value_columns)
+    ]
+
+
+def yearly_total_range(
+    total_range: pd.DataFrame, yearly: pd.DataFrame
+) -> pd.DataFrame:
+    """Sample the monthly range of the total at the rows of the yearly view.
+
+    Args:
+        total_range: Monthly ``lower`` and ``upper`` totals.
+        yearly: Yearly view as returned by :func:`yearly_display_frame`.
+
+    Returns:
+        The range in whole euros, one row per row of ``yearly``.
+    """
+    sampled = total_range.loc[yearly["month_index"]]
+    return sampled.round(0).astype(int).reset_index(drop=True)
+
+
+def add_total_range(
+    series: list[dict[str, Any]],
+    total_range: pd.DataFrame,
+    translate: Callable[[str], str],
+    log_scale: bool = False,
+) -> list[dict[str, Any]]:
+    """Add the shaded worst to best case area behind the total line.
+
+    The area is a custom series that ``static/frame.js`` draws as one shape.
+    A stacked area would not do: it breaks on a log axis and where the lower
+    edge is negative. The area shares the name of the total line, so ECharts
+    gives both the same color and the same legend entry. It comes last, which
+    keeps the colors of all lines; its ``z`` puts it behind them.
+
+    Args:
+        series: The line series, with the total last.
+        total_range: Yearly ``lower`` and ``upper`` totals.
+        translate: Translator mapping a catalog key to its localized text.
+        log_scale: Whether to clamp the values like :func:`chart_series`.
+
+    Returns:
+        The series with the range in the total's tooltip, plus the area.
+    """
+    edges = total_range[["lower", "upper"]]
+    if log_scale:
+        edges = edges.clip(lower=LOG_SCALE_VALUE_FLOOR_EUR)
+    rows = edges.to_numpy().tolist()
+    *others, total = series
+    labels = [
+        translate("chart.range").format(
+            value=f"{value:,.0f}", lower=f"{lower:,.0f}", upper=f"{upper:,.0f}"
+        )
+        for value, (lower, upper) in zip(total["data"], rows, strict=True)
+    ]
+    return [
+        *others,
+        total
+        | {
+            "tooltip": {
+                ":valueFormatter": (
+                    f"(value, index) => {json.dumps(labels)}[index]"
+                )
+            }
+        },
+        {
+            "id": "total-range",
+            "name": total["name"],
+            "type": "custom",
+            ":renderItem": "fevRenderRange",
+            "encode": {"x": 0, "y": [1, 2]},
+            "data": [[index, *row] for index, row in enumerate(rows)],
+            "clip": True,
+            "silent": True,
+            "tooltip": {"show": False},
+            "z": 1,
+        },
     ]

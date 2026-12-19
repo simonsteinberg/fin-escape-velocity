@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from finev.models import (
@@ -19,10 +21,14 @@ from finev.ui_state import (
     coerce_asset_field,
     default_asset_rows,
     default_gain_pct,
+    default_profile_state,
+    default_withdrawal_state,
     load_asset_rows,
     load_color_scheme,
     load_language,
     load_log_scale,
+    load_profile_state,
+    load_withdrawal_state,
     new_asset_row,
     normalize_asset_row,
 )
@@ -310,3 +316,90 @@ def test_depot_fields_are_clamped_to_the_legal_limits(
     field: str, value: object, expected: object
 ) -> None:
     assert coerce_asset_field(new_asset_row(), field, value) == expected
+
+
+def test_states_without_bounds_load_without_bounds() -> None:
+    row = new_asset_row()
+    del row["annual_gain_rate_lower_pct"], row["annual_gain_rate_upper_pct"]
+    state = {
+        "assets": [row],
+        "profile": {"average_inflation_rate_pct": 2.5},
+        "withdrawal": {"state_pension_adjustment_rate_pct": 1.5},
+    }
+
+    assert load_asset_rows(state) == [new_asset_row()]
+    assert load_profile_state(state) == default_profile_state() | {
+        "average_inflation_rate_pct": 2.5
+    }
+    assert load_withdrawal_state(state) == default_withdrawal_state() | {
+        "state_pension_adjustment_rate_pct": 1.5
+    }
+    bounds = [
+        value for key, value in new_asset_row().items() if "er_pct" in key
+    ]
+    assert bounds == [None, None]
+
+
+def test_bounds_round_trip_through_json() -> None:
+    state = {
+        "assets": [
+            new_asset_row()
+            | {
+                "annual_gain_rate_lower_pct": 0.0,
+                "annual_gain_rate_upper_pct": 8.5,
+            }
+        ],
+        "profile": default_profile_state()
+        | {"average_inflation_rate_lower_pct": 0.0},
+        "withdrawal": default_withdrawal_state()
+        | {"state_pension_adjustment_rate_upper_pct": 2.0},
+    }
+
+    loaded = json.loads(json.dumps(state))
+
+    assert load_asset_rows(loaded) == state["assets"]
+    assert load_profile_state(loaded) == state["profile"]
+    assert load_withdrawal_state(loaded) == state["withdrawal"]
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_an_emptied_bound_is_no_bound(value: str | None) -> None:
+    row = new_asset_row()
+    assert coerce_asset_field(row, "annual_gain_rate_lower_pct", value) is None
+    assert coerce_asset_field(row, "annual_gain_rate_lower_pct", 0) == 0.0
+
+
+@pytest.mark.parametrize(
+    "asset_type", [AssetType.INHERITANCE, AssetType.VBL_KLASSIK]
+)
+def test_types_without_a_gain_input_drop_the_bounds(
+    asset_type: AssetType,
+) -> None:
+    row = new_asset_row() | {
+        "type": asset_type.value,
+        "annual_gain_rate_lower_pct": 1.0,
+    }
+    assert asset_from_row(row).annual_gain_rate_lower is None
+
+
+def test_type_change_drops_bounds_around_a_replaced_default() -> None:
+    row = new_asset_row() | {"annual_gain_rate_lower_pct": 4.0}
+    apply_type_change_defaults(row, AssetType.BAV)
+    assert row["annual_gain_rate_pct"] == 2.0
+    assert row["annual_gain_rate_lower_pct"] is None
+
+
+@pytest.mark.parametrize(
+    ("rate", "new_type"),
+    [(5.0, AssetType.BAV), (6.0, AssetType.ALTERSVORSORGEDEPOT)],
+)
+def test_type_change_keeps_bounds_around_an_unchanged_rate(
+    rate: float, new_type: AssetType
+) -> None:
+    row = new_asset_row() | {
+        "annual_gain_rate_pct": rate,
+        "annual_gain_rate_lower_pct": 4.0,
+    }
+    apply_type_change_defaults(row, new_type)
+    assert row["annual_gain_rate_pct"] == rate
+    assert row["annual_gain_rate_lower_pct"] == 4.0

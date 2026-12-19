@@ -13,6 +13,7 @@ from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import Asset, AssetType, UserProfile
 from finev.ui_view import (
     SERIES_COLOR_COUNT,
+    add_total_range,
     asset_value_columns,
     chart_series,
     depot_subsidy_note,
@@ -23,6 +24,7 @@ from finev.ui_view import (
     forecast_table_columns,
     inline_logo_svg,
     yearly_display_frame,
+    yearly_total_range,
 )
 
 
@@ -344,3 +346,69 @@ def test_chart_series_dashes_lines_once_the_palette_repeats() -> None:
     styles = [s["lineStyle"]["type"] for s in chart_series(frame, names)]
 
     assert styles == ["solid"] * SERIES_COLOR_COUNT + ["dashed"]
+
+
+def _lines(log_scale: bool = False) -> list[dict[str, Any]]:
+    frame = pd.DataFrame({"World": [5, 6], "total": [1500, -20_000]})
+    return chart_series(frame, ["World", "total"], log_scale)
+
+
+_EDGES = pd.DataFrame({"lower": [1000, -30_000], "upper": [2000, 500]})
+
+
+def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
+    lines = _lines()
+
+    *shown, area = add_total_range(lines, _EDGES, make_translator("en"))
+
+    # Only the total's tooltip changes; order, names and data stay.
+    assert shown[0] == lines[0]
+    assert {k: v for k, v in shown[1].items() if k != "tooltip"} == lines[1]
+    # The shared name gives the area the color and legend entry of the total.
+    assert area["name"] == "total"
+    assert area["type"] == "custom"
+    assert area["data"] == [[0, 1000, 2000], [1, -30_000, 500]]
+    assert area["tooltip"] == {"show": False}
+    assert area["silent"] is True
+    assert area["z"] < 2  # the default of the lines
+
+
+@pytest.mark.parametrize(
+    ("language", "entry"),
+    [
+        ("en", "1,500 (1,000 to 2,000)"),
+        ("de", "1,500 (1,000 bis 2,000)"),
+    ],
+)
+def test_total_tooltip_lists_the_range(language: str, entry: str) -> None:
+    series = add_total_range(_lines(), _EDGES, make_translator(language))
+    formatter = series[1]["tooltip"][":valueFormatter"]
+    assert f'"{entry}"' in formatter
+    assert "-30,000" in formatter
+
+
+def test_total_range_uses_the_value_floor_on_a_log_axis() -> None:
+    series = add_total_range(
+        _lines(log_scale=True), _EDGES, make_translator("en"), log_scale=True
+    )
+    assert series[-1]["data"] == [[0, 1000, 2000], [1, 1, 500]]
+    assert "1 (1 to 500)" in series[1]["tooltip"][":valueFormatter"]
+
+
+def test_yearly_range_uses_the_rows_of_the_yearly_view() -> None:
+    monthly = pd.DataFrame(
+        {
+            "month_index": range(30),
+            "age_years": [(40 * 12 + 1 + month) // 12 for month in range(30)],
+            "age_months": [(1 + month) % 12 for month in range(30)],
+            "total": 0.0,
+        }
+    )
+    edges = pd.DataFrame(
+        {"lower": [month - 0.6 for month in range(30)], "upper": range(30)}
+    )
+
+    sampled = yearly_total_range(edges, yearly_display_frame(monthly))
+
+    assert sampled["upper"].tolist() == [0, 11, 23]
+    assert sampled["lower"].tolist() == [-1, 10, 22]

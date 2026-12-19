@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -286,6 +287,21 @@ def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
+def test_bound_labels_fit_on_a_phone(
+    browser: Browser, app_url: str, tmp_path: Path, language: str
+) -> None:
+    (tmp_path / "state.json").write_text(json.dumps({"language": language}))
+    t = make_translator(language)
+    page = _open(browser, app_url, width=390)
+
+    cut = page.evaluate(_CUT_LABELS_JS)
+
+    for key in ("rate.lower", "rate.upper"):
+        assert page.get_by_label(t(key)).count() == 4
+        assert t(key) not in cut
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
 def test_depot_row_fits_the_layout(
     browser: Browser,
@@ -412,3 +428,329 @@ def test_page_is_quiet_and_stays_local(browser: Browser, app_url: str) -> None:
 
     assert problems == []
     assert external == []
+
+
+#: A scenario that ends in debt, with a range of the total.
+_BOUNDED_STATE = {
+    "color_scheme": "light",
+    "assets": [
+        new_asset_row()
+        | {
+            "name": "World",
+            "current_value": 60_000.0,
+            "annual_gain_rate_lower_pct": 4.0,
+            "annual_gain_rate_upper_pct": 7.0,
+        }
+    ],
+}
+
+#: Reads the painted range and the chart parts it must not disturb.
+_RANGE_JS = """() => {
+  const chart = getElement(document.querySelector(".fev-chart")).chart;
+  const option = chart.getOption();
+  const token = (n) => getComputedStyle(document.body)
+    .getPropertyValue(`--series-${n}`).trim();
+  const shapes = chart.getZr().storage.getDisplayList();
+  const areas = shapes.filter((shape) => shape.style.opacity === 0.22);
+  const bounds = (shape) => {
+    const { x, y, width, height } = shape.getBoundingRect();
+    return { x, y, right: x + width, bottom: y + height };
+  };
+  const named = option.series.map((series) => series.name);
+  const total = named.indexOf("total");
+  const at = (index, value) =>
+    chart.convertToPixel({ seriesIndex: total }, [index, value]);
+  return {
+    series: option.series.map((series) => `${series.type} ${series.name}`),
+    colors: option.series.map((_, i) =>
+      chart.getVisual({ seriesIndex: i }, "color")),
+    tokens: [1, 2, 3, 4].map(token),
+    legend: chart.getModel().getComponent("legend").getData()
+      .map((item) => item.get("name")),
+    areas: areas.map((shape) => ({
+      fill: shape.style.fill,
+      stroke: shape.style.stroke ?? null,
+      z: shape.z,
+      ...bounds(shape),
+    })),
+    lineZ: Math.min(...shapes.filter((shape) => shape.type === "ec-polyline")
+      .map((shape) => shape.z)),
+    edges: option.series.filter((s) => s.type === "custom")
+      .flatMap((s) => s.data.map(([x, low, high]) =>
+        [at(x, low)[1], at(x, high)[1]])),
+    plot: chart.getModel().getComponent("grid").coordinateSystem.getRect(),
+  };
+}"""
+
+
+def _open_state(
+    browser: Browser, url: str, path: Path, state: dict[str, Any]
+) -> Page:
+    """Open the page from a saved state."""
+    path.write_text(json.dumps(state))
+    page = _open(browser, url)
+    page.wait_for_timeout(300)
+    return page
+
+
+def _select(page: Page, action: str, name: str) -> None:
+    page.evaluate(
+        """([type, name]) => getElement(document.querySelector(".fev-chart"))
+          .chart.dispatchAction({type, name})""",
+        [action, name],
+    )
+    page.wait_for_timeout(100)
+
+
+@pytest.mark.parametrize("log_scale", [False, True])
+def test_range_is_a_borderless_area_behind_the_lines(
+    browser: Browser, app_url: str, tmp_path: Path, log_scale: bool
+) -> None:
+    page = _open_state(
+        browser,
+        app_url,
+        tmp_path / "state.json",
+        _BOUNDED_STATE | {"log_scale": log_scale},
+    )
+    chart = page.evaluate(_RANGE_JS)
+
+    assert chart["series"] == ["line World", "line total", "custom total"]
+    assert chart["legend"] == ["World", "total"]
+    # Lines keep the colors they have without a range; the area shares one.
+    assert chart["colors"] == [
+        chart["tokens"][0],
+        chart["tokens"][1],
+        chart["tokens"][1],
+    ]
+    (area,) = chart["areas"]
+    assert area["fill"] == chart["tokens"][1]
+    assert area["stroke"] is None
+    assert area["z"] < chart["lineZ"]
+    # It covers the whole range, down to the debt on the linear axis and past
+    # the bottom of the log axis, where the plot area clips it.
+    highest = min(upper for _, upper in chart["edges"])
+    lowest = max(lower for lower, _ in chart["edges"])
+    assert area["y"] == pytest.approx(highest, abs=1)
+    assert area["bottom"] == pytest.approx(lowest, abs=1)
+    plot_bottom = chart["plot"]["y"] + chart["plot"]["height"]
+    assert (area["bottom"] > plot_bottom + 1) == log_scale
+    assert area["right"] - area["x"] > 0.9 * chart["plot"]["width"]
+
+
+def test_range_edge_follows_the_total_line_exactly(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    # With only an upper bound, the lower edge is the total line itself, also
+    # between the yearly points and around the kink of a purchase.
+    row = _BOUNDED_STATE["assets"][0] | {"annual_gain_rate_lower_pct": None}
+    car = new_asset_row() | {
+        "name": "Car",
+        "type": "Investment",
+        "investment_amount": 30_000.0,
+        "investment_age": 63,
+    }
+    page = _open_state(
+        browser,
+        app_url,
+        tmp_path / "state.json",
+        {
+            "assets": [row, car],
+            "profile": {"current_age_years": 60, "end_age": 72},
+        },
+    )
+    page.wait_for_timeout(1200)  # the line's entry animation
+    gap = page.evaluate("""() => {
+      const shapes = getElement(document.querySelector(".fev-chart")).chart
+        .getZr().storage.getDisplayList();
+      const lines = shapes.filter((shape) => shape.type === "ec-polyline");
+      const area = shapes.find((shape) => shape.style.opacity === 0.22);
+      const numbers = (shape) => {
+        shape.getBoundingRect();
+        const { data, _len: length } = shape.path;
+        return [...data].slice(0, length);
+      };
+      // Path data mixes command codes and coordinates; compare the curve
+      // points of the line with all curve points of the area.
+      const curves = (shape) => {
+        const data = numbers(shape);
+        const found = [];
+        for (let i = 0; i < data.length;) {
+          const command = data[i];
+          if (command === 3) found.push(data.slice(i + 1, i + 7));
+          i += { 1: 3, 2: 3, 3: 7, 4: 5, 5: 9, 6: 1, 7: 5 }[command];
+        }
+        return found;
+      };
+      // The area runs back along its lower edge, so turn its curves around.
+      const edge = curves(area);
+      const ends = edge.map((c, i) => [
+        ...c.slice(2, 4), ...c.slice(0, 2), ...(edge[i - 1] ?? c).slice(4)]);
+      const total = curves(lines.at(-1)).slice(1);
+      return Math.max(...total.map((curve) => Math.min(...ends.map((end) =>
+        Math.max(...curve.map((value, k) => Math.abs(value - end[k])))))));
+    }""")
+    assert gap < 0.5
+
+
+def test_hiding_the_total_hides_its_range_until_it_returns(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+    )
+
+    def areas() -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = page.evaluate(_RANGE_JS)["areas"]
+        return found
+
+    _select(page, "legendUnSelect", "total")
+    assert areas() == []
+    # Neither a scheme change nor a forecast update brings it back.
+    page.get_by_role("button", name="Color scheme").click()
+    _assert_chart_matches_scheme(page, dark=True)
+    assert areas() == []
+    bound = page.get_by_label("Annual gain (%): Upper bound (%)")
+    bound.fill("8")
+    bound.press("Enter")
+    page.wait_for_timeout(500)
+    assert areas() == []
+
+    _select(page, "legendSelect", "total")
+    chart = page.evaluate(_RANGE_JS)
+    assert [area["fill"] for area in chart["areas"]] == [chart["tokens"][1]]
+
+    # The area also follows a live scheme change while it is shown.
+    page.get_by_role("button", name="Color scheme").click()
+    _assert_chart_matches_scheme(page, dark=True)  # auto, OS dark
+    page.emulate_media(color_scheme="light")
+    _assert_chart_matches_scheme(page, dark=False)
+    light = page.evaluate(_RANGE_JS)
+    assert light["tokens"] != chart["tokens"]
+    assert [area["fill"] for area in light["areas"]] == [light["tokens"][1]]
+
+
+def test_range_comes_and_goes_without_disturbing_the_lines(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    rows = [
+        new_asset_row() | {"name": name, "current_value": 50_000.0}
+        for name in ("A", "B")
+    ]
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", {"assets": rows}
+    )
+    before = page.evaluate(_RANGE_JS)
+    assert before["areas"] == []
+    _select(page, "legendUnSelect", "B")
+    bound = page.get_by_label("Average inflation rate (%): Upper bound (%)")
+
+    def enter(value: str) -> dict[str, Any]:
+        bound.fill(value)
+        bound.press("Enter")
+        page.wait_for_timeout(500)
+        chart: dict[str, Any] = page.evaluate(_RANGE_JS)
+        return chart
+
+    shown = enter("3")
+    assert len(shown["areas"]) == 1
+    assert shown["colors"][:3] == before["colors"]
+    hidden = """getElement(document.querySelector(".fev-chart")).chart
+      .getOption().legend[0].selected.B"""
+    assert page.evaluate(hidden) is False
+    gone = enter("")
+    assert gone["areas"] == []
+    assert gone["series"] == before["series"]
+    assert page.evaluate(hidden) is False
+
+
+def test_profile_with_as_many_series_keeps_the_series_order(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    # Two lines plus a range and three lines are both three series. NiceGUI
+    # merges them by position then, which would shuffle lines and colors.
+    three_lines = {
+        "assets": [
+            new_asset_row() | {"name": name, "current_value": 50_000.0}
+            for name in ("World", "Second")
+        ]
+    }
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "lines.json").write_text(json.dumps(three_lines))
+    (profiles / "range.json").write_text(json.dumps(_BOUNDED_STATE))
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+    )
+
+    def load(name: str) -> dict[str, Any]:
+        page.get_by_role("button", name="File").click()
+        page.get_by_label("Saved profiles").click()
+        page.get_by_role("option", name=name).click()
+        page.get_by_role("button", name="Load").click()
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
+        chart: dict[str, Any] = page.evaluate(_RANGE_JS)
+        return chart
+
+    lines = load("lines")
+    assert lines["series"] == ["line World", "line Second", "line total"]
+    assert lines["colors"] == lines["tokens"][:3]
+    assert lines["areas"] == []
+    ranged = load("range")
+    assert ranged["series"] == ["line World", "line total", "custom total"]
+    assert ranged["colors"][1] == ranged["tokens"][1]
+    assert len(ranged["areas"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("language", "joint"), [("en", " to "), ("de", " bis ")]
+)
+@pytest.mark.parametrize("width", [1600, 900])
+def test_tooltip_lists_the_range_with_the_total(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    language: str,
+    joint: str,
+    width: int,
+) -> None:
+    page = _open_state(
+        browser,
+        app_url,
+        tmp_path / "state.json",
+        _BOUNDED_STATE | {"language": language},
+    )
+    page.set_viewport_size({"width": width, "height": 900})
+    page.wait_for_timeout(300)
+    box = page.locator(".fev-chart").bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + 250)
+    tooltip = page.locator(".fev-chart > div").last
+    expect(tooltip).to_contain_text(joint)
+
+    text = tooltip.inner_text()
+    number = r"-?[\d,]+"
+    assert re.search(
+        rf"total\s*{number} \({number}{joint}{number}\)$", text.strip()
+    )
+    assert text.count("total") == text.count("World") == 1
+    # Nothing of it is cut off by the frame around the chart.
+    page.wait_for_timeout(500)
+    tip = tooltip.bounding_box()
+    assert tip is not None
+    assert tip["x"] >= box["x"] - 1
+    assert tip["x"] + tip["width"] <= box["x"] + box["width"] + 1
+
+
+def test_rate_moved_outside_its_bounds_shows_an_error(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+    )
+    rate = page.get_by_label("Annual gain (%)", exact=True)
+    rate.fill("9")
+    rate.press("Enter")
+    expect(page.locator(".q-notification").first).to_contain_text(
+        "Asset 'World' annual gain rate (9%) is above its upper bound (7%)"
+    )

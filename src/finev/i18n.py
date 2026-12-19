@@ -70,6 +70,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.current_value": "Current value",
         "asset.unrealized_gains": "Unrealized gains",
         "asset.annual_gain": "Annual gain (%)",
+        "rate.lower": "Lower bound (%)",
+        "rate.upper": "Upper bound (%)",
+        "rate.optional": "optional",
         "asset.monthly_contribution": "Monthly contribution",
         "asset.contribution_growth": "Annual contribution change (%)",
         "asset.notgroschen": "Emergency fund (Notgroschen)",
@@ -213,6 +216,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.table": "Yearly table",
         "forecast.none": "No forecast yet.",
         "forecast.total": "Total at age {age}: {amount}",
+        "forecast.total_range": " (range: {lower} to {upper})",
+        "chart.range": "{value} ({lower} to {upper})",
         # Forecast table columns
         "table.year": "Year",
         "table.age": "Age",
@@ -244,7 +249,20 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "retire and the age the projection ends, the display currency, "
             "expected average inflation, the interest charged if wealth goes "
             "negative, and the net monthly amount you plan to withdraw in "
-            "retirement."
+            "retirement. The optional inflation bounds widen the shaded range "
+            "in the chart. Higher inflation is the unfavourable side, because "
+            "your withdrawals grow with it."
+        ),
+        "panel.chart.help": (
+            "The lines use your normal rates. The shaded area shows the range "
+            "of the total between the worst and the best case. It appears "
+            "when you enter a lower or upper bound for inflation, the pension "
+            "adjustment or an asset's annual gain. The worst case assumes the "
+            "lowest gain of every asset, the lowest pension adjustment and "
+            "the highest inflation, all at once and for the whole time; the "
+            "best case assumes the opposite. A missing bound counts as your "
+            "normal rate. The range says nothing about how likely a result "
+            "is."
         ),
         "panel.pension.help": (
             "German state pension (DRV) inputs: your current gross annual "
@@ -254,7 +272,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "earlier ones. The annual pension "
             "adjustment grows the pension over time independently of price "
             "inflation; when it is below your inflation rate, the pension loses "
-            "real value. The read-only lines show the projected growth per "
+            "real value. The optional bounds of the adjustment widen the "
+            "shaded range in the chart. The read-only lines show the projected growth per "
             "working year, any early-start penalty, and the resulting achieved "
             "monthly pension."
         ),
@@ -269,7 +288,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "asset for what-if scenarios. The annual contribution change "
             "adapts the monthly contribution once per forecast year (e.g. to "
             "keep pace with inflation); it may be negative, but a contribution "
-            "never drops below zero. A Cash asset marked as a "
+            "never drops below zero. The optional bounds of the annual "
+            "gain widen the shaded range in the chart. A Cash asset marked as a "
             "Notgroschen is a protected buffer: it is never withdrawn from, "
             "and you choose whether it keeps its inflation adaption in "
             "retirement, at a rate funded from your other assets."
@@ -311,6 +331,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.current_value": "Aktueller Wert",
         "asset.unrealized_gains": "Nicht realisierte Gewinne",
         "asset.annual_gain": "Jährliche Rendite (%)",
+        "rate.lower": "Untergrenze (%)",
+        "rate.upper": "Obergrenze (%)",
+        "rate.optional": "optional",
         "asset.monthly_contribution": "Monatlicher Beitrag",
         "asset.contribution_growth": "Jährliche Beitragsanpassung (%)",
         "asset.notgroschen": "Notgroschen (Sicherheitspuffer)",
@@ -461,6 +484,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.table": "Jahrestabelle",
         "forecast.none": "Noch keine Prognose.",
         "forecast.total": "Gesamt mit {age}: {amount}",
+        "forecast.total_range": " (Spanne: {lower} bis {upper})",
+        "chart.range": "{value} ({lower} bis {upper})",
         # Forecast table columns
         "table.year": "Jahr",
         "table.age": "Alter",
@@ -500,7 +525,23 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Alter bei Renteneintritt und Alter, bis zu dem die Prognose läuft, "
             "die Anzeigewährung, die erwartete durchschnittliche Inflation, der "
             "Sollzins bei negativem Vermögen sowie die geplante monatliche "
-            "Netto-Entnahme im Ruhestand."
+            "Netto-Entnahme im Ruhestand. Die optionalen Grenzen der Inflation "
+            "verbreitern den schattierten Bereich im Diagramm. Höhere "
+            "Inflation ist die ungünstige Seite, weil deine Entnahmen mit ihr "
+            "wachsen."
+        ),
+        "panel.chart.help": (
+            "Die Linien rechnen mit deinen normalen Werten. Der schattierte "
+            "Bereich zeigt die Spanne des Gesamtvermögens zwischen dem "
+            "schlechtesten und dem besten Fall. Er erscheint, sobald du eine "
+            "Unter- oder Obergrenze für Inflation, Rentenanpassung oder die "
+            "jährliche Rendite eines Vermögenswerts einträgst. Der "
+            "schlechteste Fall nimmt die niedrigste Rendite jedes "
+            "Vermögenswerts, die niedrigste Rentenanpassung und die höchste "
+            "Inflation an, alles zugleich und über die ganze Zeit; der beste "
+            "Fall das Gegenteil. Für eine fehlende Grenze gilt dein normaler "
+            "Wert. Die Spanne sagt nichts darüber, wie wahrscheinlich ein "
+            "Ergebnis ist."
         ),
         "panel.pension.help": (
             "Eingaben zur gesetzlichen Rente (DRV): aktuelles Bruttojahresgehalt "
@@ -510,6 +551,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "frühere. Die Rentenanpassung p.a. lässt die Rente "
             "über die Zeit unabhängig von der Preisinflation wachsen; liegt sie "
             "unter deiner Inflationsrate, verliert die Rente real an Wert. Die "
+            "optionalen Grenzen der Anpassung verbreitern den schattierten "
+            "Bereich im Diagramm. Die "
             "schreibgeschützten Zeilen zeigen den jährlichen Rentenzuwachs, "
             "einen etwaigen Abschlag bei frühem Beginn und die sich daraus "
             "ergebende erreichte Monatsrente."
@@ -525,7 +568,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Szenarien ein- oder ausblenden. Die jährliche Beitragsanpassung "
             "verändert den monatlichen Beitrag einmal pro Prognosejahr (z. B. "
             "als Inflationsausgleich); sie darf negativ sein, der Beitrag "
-            "wird jedoch nie kleiner als null. Ein als Notgroschen "
+            "wird jedoch nie kleiner als null. Die optionalen Grenzen der "
+            "jährlichen Rendite verbreitern den schattierten Bereich im "
+            "Diagramm. Ein als Notgroschen "
             "markiertes Cash-Konto ist ein geschützter Puffer: Es wird nie "
             "entnommen, und du entscheidest, ob es im Ruhestand seinen "
             "Inflationsausgleich behält, finanziert aus dem übrigen "

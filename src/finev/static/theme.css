@@ -376,6 +376,9 @@ body {
   .fev-actions .fev-btn { width: var(--control-md); padding: 0; }
   .fev-actions .fev-btn .q-icon.on-left { margin-right: 0; }
   .fev-segments .q-btn { padding: 0 var(--space-2); }
+  /* A rate and its two bounds take one row each, or the labels of the
+   * bounds are cut off. */
+  .fev-bounds, :has(+ .fev-bounds) { grid-column: 1 / -1; }
   /* Beats Quasar's layered .block, like the focus rule above. */
   @layer theme {
     .fev-actions .fev-btn .block { display: none !important; }

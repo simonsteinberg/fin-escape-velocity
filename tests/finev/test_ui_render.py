@@ -10,6 +10,7 @@ the suite instead of the eye.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -358,3 +359,91 @@ def test_page_number_inputs_store_the_value_they_display(
     assert "Retirement age" in values
     for label, (stored, displayed) in values.items():
         assert stored == displayed, label
+
+
+@pytest.mark.parametrize("asset_type", list(AssetType))
+def test_only_types_with_a_gain_input_have_bounds(
+    asset_type: AssetType,
+) -> None:
+    labels = _rendered_labels(type=asset_type.value)
+    has_gain = "Annual gain (%)" in labels
+    assert has_gain == (
+        asset_type
+        in (
+            AssetType.ETF,
+            AssetType.BAV,
+            AssetType.CASH,
+            AssetType.ALTERSVORSORGEDEPOT,
+        )
+    )
+    assert labels.count("Lower bound (%)") == has_gain
+    assert labels.count("Upper bound (%)") == has_gain
+
+
+def _forecast_outputs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **row: Any
+) -> tuple[dict[str, Any], str, list[dict[str, Any]], list[str]]:
+    """Build the page for one ETF row.
+
+    Returns:
+        The chart options, the summary, the table rows and the notifications.
+    """
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps({"assets": [new_asset_row() | row]}))
+    monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(path))
+    monkeypatch.setenv("WEALTH_APP_PROFILES_DIR", str(tmp_path / "profiles"))
+    messages: list[str] = []
+    monkeypatch.setattr(
+        "finev.ui.ui.notify",
+        lambda message, **_kwargs: messages.append(message),
+    )
+    page = _WealthPage()
+
+    async def build() -> None:
+        with Client(lambda: None, request=None):
+            page.build()
+
+    asyncio.run(build())
+    return (
+        page.chart.options,
+        page.summary_label.text,
+        page.table.rows,
+        messages,
+    )
+
+
+def test_bounds_add_a_range_and_leave_the_rest_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = {"name": "World", "current_value": 100_000.0}
+    plain, summary, rows, _ = _forecast_outputs(monkeypatch, tmp_path, **row)
+    assert [series["type"] for series in plain["series"]] == ["line", "line"]
+    assert all("tooltip" not in series for series in plain["series"])
+    assert plain["tooltip"] == {"trigger": "axis"}
+    assert "range" not in summary
+
+    bounded, range_summary, range_rows, _ = _forecast_outputs(
+        monkeypatch, tmp_path, **row, annual_gain_rate_lower_pct=4.0
+    )
+
+    assert [series["type"] for series in bounded["series"]] == [
+        "line",
+        "line",
+        "custom",
+    ]
+    assert bounded["series"][1]["data"] == plain["series"][1]["data"]
+    assert range_rows == rows
+    assert range_summary.startswith(f"{summary} (range: ")
+
+
+def test_a_rate_outside_its_bounds_is_reported_by_asset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    options, _, _, messages = _forecast_outputs(
+        monkeypatch, tmp_path, name="World", annual_gain_rate_upper_pct=5.0
+    )
+    assert options["series"] == []
+    assert messages == [
+        "Asset 'World' annual gain rate (6%) is above its upper bound (5%); "
+        "change the bound or the rate"
+    ]

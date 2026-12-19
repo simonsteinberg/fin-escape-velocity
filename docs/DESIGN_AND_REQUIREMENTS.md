@@ -24,7 +24,9 @@ end age (default 100), accounting for:
   annuity that offsets withdrawals,
 - the state-subsidised **Altersvorsorgedepot** (from 2027) with allowances, tax
   refund and two payout options,
-- inheritance events with **Erbschaftsteuer** by heir class.
+- inheritance events with **Erbschaftsteuer** by heir class,
+- an optional worst to best case range of the total, from user-defined bounds on
+  the rates.
 
 It ships as both a NiceGUI web app and a CLI, backed by a single pure forecasting
 engine.
@@ -37,6 +39,8 @@ engine.
 
 - Produce a **deterministic, monthly** forecast per asset and for the total
   portfolio, from current age through end age inclusive.
+- Show how far the total moves when the gain rates, the pension adjustment and
+  inflation stay within bounds the user chooses (§7.15).
 - Keep all domain math in a pure engine that is unit-testable without a UI.
 - Drive every German tax constant from configuration, not code, so rule changes
   are data edits.
@@ -45,7 +49,9 @@ engine.
 
 ### Non-goals (current iteration)
 
-- No Monte-Carlo / stochastic modelling — growth rates are deterministic.
+- No Monte-Carlo / stochastic modelling: growth rates are deterministic. The range
+  of the total (§7.15) is a worst and a best case from three deterministic runs, so
+  it makes no statement about probability.
 - No FX conversion — the currency field is a display label only.
 - No multi-user *accounts* (authentication / per-user server sessions). Multiple
   people are supported instead through named **settings profiles** persisted via
@@ -79,6 +85,8 @@ engine.
 | **Zulagen** | Allowances the state pays into the depot: *Grundzulage*, *Kinderzulage* and a one-time bonus for savers under 25. |
 | **Günstigerprüfung** | Tax-office check that refunds the part of the § 10a tax saving that exceeds the allowances. |
 | **Erbschaftsteuer** | German inheritance tax, by heir class and Freibetrag. |
+| **Bound** | Optional lower or upper limit the user sets around a rate. |
+| **Range of the total** | Worst to best case of the total when every bounded rate sits at its unfavourable or favourable end (§7.15). |
 | **Teilfreistellung** | Partial tax exemption on equity-fund gains (30%). |
 | **Sparerpauschbetrag** | Annual capital-gains tax-free allowance (€1,000). |
 
@@ -89,7 +97,7 @@ engine.
 The domain flows in one direction:
 
 ```
-models → config / altersvorsorge / forecast / pension → ui_state / ui_view → ui / cli / app
+models → config / altersvorsorge / forecast / uncertainty / pension → ui_state / ui_view → ui / cli / app
 ```
 
 Business logic stays in the pure engine modules. The presentation modules
@@ -101,6 +109,7 @@ contain no domain math.
 | [`models.py`](../src/finev/models.py) | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums (`AssetType`, `BAVStrategy`, `AllocationStrategy`, `InheritanceRelationship`); default gain rates. | ✅ |
 | [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer parameters and derived rates. | ✅ |
 | [`forecast.py`](../src/finev/forecast.py) | The calculation engine: validates inputs, builds an immutable per-run context, runs the monthly pipeline, returns a pandas `DataFrame`. | ✅ |
+| [`uncertainty.py`](../src/finev/uncertainty.py) | Worst and best case of the total: builds the two scenarios from the rate bounds, runs the engine and returns the lower and upper total per month. | ✅ |
 | [`pension.py`](../src/finev/pension.py) | DRV state-pension **display** estimates (growth-per-working-year, early-retirement penalty, pension at start). No I/O. | ✅ |
 | [`altersvorsorge.py`](../src/finev/altersvorsorge.py) | Altersvorsorgedepot rules: allowances, tax refund, contribution maximum, payout instalment and the taxable part of a payout. No I/O, no timeline. | ✅ |
 | [`i18n.py`](../src/finev/i18n.py) | UI internationalization: the English/German translation catalog and lookup helpers (`translate`, `normalize_language`, `make_translator`), with English→key fallback. No NiceGUI dependency. | ✅ |
@@ -155,6 +164,7 @@ types slot in as additional steps/handlers rather than edits to a monolithic loo
 | End age | 100 | Must be ≥ retirement age and > current age. |
 | Currency | `EUR` | Display label only; no FX. |
 | Average inflation rate | 2% (UI) / 0.02 (model) | Annual; inflates withdrawal targets. Must be > −100%. |
+| Lower / upper bound of the inflation rate | none | Optional, each on its own. Must enclose the rate and be > −100% (§7.15). |
 | Debt interest rate | 8% (UI) / 0.08 (model) | Annual rate charged on negative total wealth (debt); compounds monthly. Must be ≥ 0. |
 
 ### 5.2 State pension (`StatePension` + UI-derived display)
@@ -167,6 +177,7 @@ types slot in as additional steps/handlers rather than edits to a monolithic loo
 | Average annual salary increase | 0.5% (UI) / 0.005 (model) | Compounds the pension earned per working year, so later working years are worth more than earlier ones (§7.6). May be negative; must be > −100%. |
 | Start age | Yes | Must be **63–67** inclusive. |
 | Annual pension adjustment (*Rentenanpassung p.a.*) | 1% (UI) / 0.01 (model) | Annual growth applied to the accrued pension over time, **independent of price inflation**. When below the inflation rate, the pension loses real value. Must be > −100%. |
+| Lower / upper bound of the adjustment | Optional | Each on its own. Must enclose the rate and be > −100% (§7.15). |
 | Tax rate | Optional | Defaults to `DRV_BRUTTO_RENTE_STEUERSATZ` when omitted; must be in `[0, 1)`. |
 
 DRV parameters (from `config.json`): `DRV_RENTENABSCHLAG_PRO_JAHR` (early-retirement
@@ -186,6 +197,10 @@ contribution, an annual **contribution adaption**
 (`monthly_contribution_growth_rate`, §7.3), and an `active` toggle. ETF/Cash/bAV
 also carry *unrealized gains* in the UI, which is converted to an
 `initial_cost_basis = current_value − unrealized_gains`.
+
+ETF, bAV, Cash and Altersvorsorgedepot rows also take an optional lower and upper
+bound on the annual gain rate (`annual_gain_rate_lower`, `annual_gain_rate_upper`,
+§7.15). The other types have no gain input and therefore no bounds.
 
 **Cash-specific fields:** `notgroschen` (marks the account as a protected
 emergency buffer), `notgroschen_keep_inflation` (whether that buffer keeps its
@@ -634,6 +649,47 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | The payout cannot start before 65, although the law allows it with an earlier statutory pension. | None for other users. |
 | Two contracts are legal but only one depot can be active. | Contributions above 6,840 EUR a year cannot be modelled. |
 
+### 7.15 Range of the total (worst and best case)
+
+The user can put an optional lower and upper bound around three kinds of rates:
+the annual gain of each ETF, bAV, Cash and Altersvorsorgedepot asset, the annual
+pension adjustment, and the average inflation rate. `uncertainty.total_range` then
+reruns the deterministic forecast for two cases, each for the whole horizon and
+with every bounded rate at its end at once:
+
+| Case | Gain of every asset | Pension adjustment | Inflation |
+|---|---|---|---|
+| Unfavourable | lower bound | lower bound | **upper** bound, because withdrawals grow with it |
+| Favourable | upper bound | upper bound | **lower** bound |
+
+A missing bound keeps the normal rate, so bounds can be one-sided. The result is a
+worst and a best case within the user's own bounds. It is not a confidence interval
+and says nothing about how likely a result is.
+
+- **The forecast is unchanged.** `forecast_wealth` validates the bounds but never
+  uses them; its frame has the same columns and values with and without them. A run
+  is skipped when its rates equal the normal ones, so a forecast without bounds
+  costs nothing extra.
+- **The range always contains the forecast.** The edges are, month by month, the
+  lowest and the highest total of three runs: the forecast and the two cases. This
+  matters because a better rate does not raise the total in every plan. Example: an
+  inheritance is split across the ETFs by balance, so a better rate for a weak ETF
+  draws money away from a stronger one, and the favourable run can end below the
+  forecast. Only these three runs are compared. Where the total does not move in one
+  direction with a rate, a mix of rates inside the bounds can lie slightly outside
+  the range.
+- **Validation.** Lower bound ≤ rate ≤ upper bound, and both bounds > −100%. Without
+  an own gain rate, the type default is compared. If the user later moves the rate
+  past a bound, the forecast is refused with a message that names the asset or field,
+  the rate and the bound. Bounds of inactive assets have no effect and are not
+  checked.
+- **Type changes.** When a row gets another type and its gain rate moves to the new
+  type's default, its bounds are dropped, because they belonged to the old rate.
+- **What stays fixed.** The retirement adaption of a Notgroschen (§7.13) is a rate of
+  its own, not the average inflation rate. It has no bounds and is the same in all
+  three runs. Contributions, their adaption, loan and debt interest, tax rates and
+  the salary increase also keep their values.
+
 ---
 
 ## 8. Outputs
@@ -649,6 +705,10 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited (§7.14). Only present while such a depot is active, so other scenarios keep their columns. |
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik and investments hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan (§7.12). The debt part is floored at the Privatinsolvenz threshold (§7.11); a running investment loan can take the reported total below it. |
+
+The range of the total (§7.15) is a separate frame with the columns `lower` and
+`upper`, one row per month. It feeds the chart and the summary line only. The table,
+the CSV export and the CLI show the forecast alone.
 
 Presentation layers derive a **yearly** view for the chart, table, and console
 output:
@@ -762,6 +822,32 @@ petrol. Every ink and the accent keep a WCAG contrast of at least 4.5:1 on every
 surface of both schemes (checked in `test_ui_theme.py`). The font stack names
 Figtree first (used only where it is installed), then Roboto, which NiceGUI serves
 locally; the app loads nothing from an external host.
+
+**Range of the total.** While a bound is set (§7.15), a transparent area in the
+color of the total line lies behind all lines, without border, symbols or a legend
+entry of its own. `ui_view.yearly_total_range` samples it at the rows of the yearly
+view, and `ui_view.add_total_range` appends it as an ECharts **custom series** that
+`fevRenderRange` in `static/frame.js` draws as one closed shape. A stacked area (lower
+edge plus difference) was ruled out: stacking adds up values, which is wrong on a log
+axis, and ECharts stacks negative and positive values separately, so it breaks with
+debt. The shape maps both edges through the axis itself, so it works on both scales
+and is clipped to the plot area. On the log axis its values get the same 1 € minimum
+as the lines. It uses the same curve as the smoothed lines, so an edge without a
+bound runs exactly along the total line.
+
+The area shares the name of the total line, so ECharts gives both one color (in both
+schemes) and one legend entry that hides and shows them together. It comes last, so
+no line changes its color. The total's tooltip entry reads
+`1,670,724 (940,799 to 2,241,062)`, the area itself has no entry, and the tooltip
+stays inside the chart. The summary line adds the range at the end age. Without
+bounds, the chart options are the same as before. NiceGUI merges chart updates by
+position unless the number of series changes, so `frame.js` replaces the options
+whenever the kind or name of any series changes, and carries over which series the
+user has hidden.
+
+The bound inputs sit in one half-width cell next to their rate, are empty by default
+and show "optional". Below 560px the rate and its pair of bounds take a full row
+each, so the labels stay readable. The chart title has a help icon that explains the area.
 
 **Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and
 Python does not know the scheme `auto` resolves to. `static/frame.js` therefore
@@ -896,6 +982,7 @@ arrives tax-free until the user changes it.
 | FR19 | A Cash asset can be marked as a Notgroschen: never withdrawn from, never an allocation target, and contributed to normally before retirement. A second toggle chooses what happens in retirement: leave the buffer alone, or keep its inflation adaption at a user-defined annual rate funded from the other assets (skipped in months they cannot cover it). |
 | FR20 | Altersvorsorgedepot: a locked, subsidised pension depot with yearly Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal contribution maximum, and a payout plan either in monthly instalments only or with a one-time payment of up to 30% plus smaller instalments. Net payouts offset the withdrawal need and any surplus is credited to the other assets. |
 | FR21 | The web UI offers a section rail that brings each input panel, the chart and the table into view, and keeps every action and section reachable at any window width. The chart follows the active color scheme, including live toggles and OS changes under `auto`. |
+| FR22 | Optional lower and upper bounds on the annual gain of ETF, bAV, Cash and Altersvorsorgedepot assets, on the pension adjustment and on the average inflation rate. The chart then shows the worst to best case of the total as a shaded area behind the lines, with the values in the tooltip and, for the end age, in the summary. Bounds are saved, loaded and reset with the other inputs. |
 
 ---
 
@@ -932,6 +1019,9 @@ arrives tax-free until the user changes it.
 | AC26 | Without growth, every monthly change in total wealth equals `net_cashflow + depot_subsidy − taxes`, so no contribution, allowance or payout of an Altersvorsorgedepot is lost or counted twice. |
 | AC27 | Saved states and profiles from before the Altersvorsorgedepot load with unchanged assets and unchanged results. |
 | AC28 | Clicking a rail link scrolls only the frame holding its section and marks the link; at 1280px, 900px and 390px every top-bar action is visible and every section reachable through the menu button. The chart's colors equal the active scheme's tokens after a toggle, an OS change under `auto` and a change of the series count. The page requests nothing from an external host. |
+| AC29 | For one ETF without taxes or withdrawals, gain bounds of 4% and 8% give edges that match compound interest at 4% and 8%. The unfavourable case combines the lowest gains, the lowest pension adjustment and the highest inflation; the forecast lies inside the range in every month of 150 random plans; a one-sided bound leaves the other edge on the forecast. |
+| AC30 | With bounds set, the forecast frame, the table and every line keep their values and colors. The area has the color of the total line in both schemes, lies behind the lines, disappears and returns with the legend entry "total" (also across a scheme change and a forecast update), and works on the log axis and with a negative total. |
+| AC31 | States and profiles saved before the bounds existed load with no bounds and unchanged results. A rate outside its bounds is refused with a message that names it. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)
 (notably `test_forecast.py`, `test_forecast_golden.py`, `test_validation.py`,
@@ -940,7 +1030,7 @@ end-to-end coverage of the two runnable entry points — it launches
 `python -m finev.cli` (as `mise run run`) and `python -m finev.app` (as
 `mise run app`) as real subprocesses and asserts the CLI prints the forecast and
 the app server boots and serves the page (run on demand via `mise run test-e2e`).
-`test_ui_browser.py` drives the running page in headless Chromium for AC28; it is
+`test_ui_browser.py` drives the running page in headless Chromium for AC28 and AC30; it is
 skipped where the browser is not installed (`mise run install-browsers`), which
 includes CI.
 

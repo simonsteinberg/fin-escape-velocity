@@ -24,6 +24,11 @@ version is retired.
 - Two payout options for it: monthly payout only, or a one-time payment of up to
   30% plus a smaller monthly payout. Both are taxed, cover your monthly withdrawal
   first, and pass any surplus on to your other assets.
+- Optional lower and upper bounds on the annual gain of ETF, bAV, Cash and
+  Altersvorsorgedepot assets, on the pension adjustment and on the average
+  inflation rate. The chart then shades the range of the total between the worst
+  and the best case within these bounds. The range is not a probability. Its
+  values appear in the tooltip and, for the end age, above the chart.
 - A section rail on the left jumps to Profile, State pension, Assets, the
   forecast chart and the yearly table, and marks the section in view. On
   windows narrower than 1360px it opens from a menu button.
@@ -42,11 +47,16 @@ version is retired.
   including switches, checkboxes and focused inputs, which were blue.
 - The yearly table keeps its total column in view while the asset columns
   scroll sideways. A shadow marks columns hidden under it.
+- Some inputs moved so that each rate has its bounds next to it: the monthly
+  withdrawal now comes before the inflation rate, and the achieved state pension
+  closes its panel.
 
 ### Fixed
 
 - The chart's axis, gridline, legend and tooltip colors follow the color
   scheme. They were hard to read in dark mode.
+- A line hidden through the chart legend stays hidden when an asset is added or
+  removed.
 - From the ninth line on, chart colors repeat with a dashed line, so no two
   series look the same.
 

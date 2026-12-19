@@ -280,6 +280,8 @@ def test_reset_state_restores_defaults_and_clears_cache(
         "end_age",
         "currency",
         "average_inflation_rate",
+        "average_inflation_rate_lower",
+        "average_inflation_rate_upper",
         "debt_interest_rate",
         "withdrawal_input",
         "annual_income",
@@ -290,6 +292,8 @@ def test_reset_state_restores_defaults_and_clears_cache(
         "state_pension_achieved_display",
         "state_pension_start_age",
         "state_pension_adjustment_rate",
+        "state_pension_adjustment_rate_lower",
+        "state_pension_adjustment_rate_upper",
     ):
         setattr(page, name, _FakeWidget())
     cleared: list[bool] = []
@@ -319,6 +323,8 @@ _WIDGET_NAMES = (
     "end_age",
     "currency",
     "average_inflation_rate",
+    "average_inflation_rate_lower",
+    "average_inflation_rate_upper",
     "debt_interest_rate",
     "withdrawal_input",
     "annual_income",
@@ -329,6 +335,8 @@ _WIDGET_NAMES = (
     "state_pension_achieved_display",
     "state_pension_start_age",
     "state_pension_adjustment_rate",
+    "state_pension_adjustment_rate_lower",
+    "state_pension_adjustment_rate_upper",
 )
 
 
@@ -407,6 +415,51 @@ def test_load_profile_applies_saved_state(
     assert "render" in _calls(page)
     assert ("immediate", False) in _calls(page)
     assert notifications[-1] == ("Loaded profile 'wife'.", "positive")
+
+
+def test_rate_bounds_survive_a_named_profile_and_a_reset(
+    page: _WealthPage,
+    notifications: list[tuple[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _wire_valid_profile(page)
+    page.average_inflation_rate_lower.value = 0.0
+    page.state_pension_adjustment_rate_upper.value = 1.5
+    page.update_asset_row(0, "annual_gain_rate_lower_pct", 4)
+    page.profile_name_input.value = "bounded"
+    page.save_profile()
+    monkeypatch.setattr("finev.ui._clear_cached_state", lambda: None)
+
+    page.reset_state()
+    assert page.average_inflation_rate_lower.value is None
+    assert page.state_pension_adjustment_rate_upper.value is None
+    assert page.asset_rows[0]["annual_gain_rate_lower_pct"] is None
+
+    page.profile_select.value = "bounded"
+    page.load_profile()
+    # Zero is a bound, not an empty field.
+    assert page.average_inflation_rate_lower.value == 0.0
+    assert page.average_inflation_rate_upper.value is None
+    assert page.state_pension_adjustment_rate_upper.value == 1.5
+    assert page.asset_rows[0]["annual_gain_rate_lower_pct"] == 4.0
+
+
+def test_rate_bounds_reach_the_engine_as_fractions(page: _WealthPage) -> None:
+    _wire_valid_profile(page)
+    page.average_inflation_rate_lower.value = 0.0
+    page.average_inflation_rate_upper.value = 3
+    page.state_pension_adjustment_rate_lower.value = -1
+    page.update_asset_row(0, "annual_gain_rate_upper_pct", 8)
+
+    profile, assets, withdrawal = page._build_forecast_inputs()
+
+    assert profile.average_inflation_rate_lower == 0.0
+    assert profile.average_inflation_rate_upper == 0.03
+    assert withdrawal.state_pension is not None
+    assert withdrawal.state_pension.adjustment_rate_lower == -0.01
+    assert withdrawal.state_pension.adjustment_rate_upper is None
+    assert assets[0].annual_gain_rate_lower is None
+    assert assets[0].annual_gain_rate_upper == 0.08
 
 
 def test_load_profile_without_selection_warns(
