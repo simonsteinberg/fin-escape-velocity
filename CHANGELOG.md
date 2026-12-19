@@ -29,6 +29,12 @@ version is retired.
   inflation rate. The chart then shades the range of the total between the worst
   and the best case within these bounds. The range is not a probability. Its
   values appear in the tooltip and, for the end age, above the chart.
+- New switch "Keep paying in after early retirement" for the
+  Altersvorsorgedepot (off by default). Contributions then continue until the
+  payout starts and come out of your ETF and Cash, after living costs and never by
+  borrowing. The forecast assumes that the state subsidy continues.
+- The one-time payment option now says where the money goes: after tax it repays
+  debt first, and the rest is invested in your ETF in the same month.
 - A section rail on the left jumps to Profile, State pension, Assets, the
   forecast chart and the yearly table, and marks the section in view. On
   windows narrower than 1360px it opens from a menu button.
