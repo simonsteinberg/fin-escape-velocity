@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -10,18 +11,16 @@ from nicegui import Client
 from nicegui.element import Element
 
 from finev.ui import build_wealth_page
+from finev.ui_state import new_asset_row
 
 
-@pytest.fixture(params=["en", "de"])
-def elements(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+def _build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: dict[str, object]
 ) -> list[Element]:
-    """Build the page in one language and return its elements."""
-    state = tmp_path / "state.json"
-    state.write_text(f'{{"language": "{request.param}"}}')
-    monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(state))
+    """Build the page from a saved state and return its elements."""
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state))
+    monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(path))
     monkeypatch.setenv("WEALTH_APP_PROFILES_DIR", str(tmp_path / "profiles"))
 
     async def build() -> list[Element]:
@@ -31,6 +30,16 @@ def elements(
         return list(client.elements.values())
 
     return asyncio.run(build())
+
+
+@pytest.fixture(params=["en", "de"])
+def elements(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> list[Element]:
+    """Build the page in one language and return its elements."""
+    return _build(monkeypatch, tmp_path, {"language": request.param})
 
 
 def _with_class(elements: list[Element], name: str) -> list[Element]:
@@ -83,3 +92,20 @@ def test_content_keeps_the_configured_max_width(
 ) -> None:
     (content,) = _with_class(elements, "fev-content")
     assert content.style["max-width"] == "1600px"
+
+
+@pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
+def test_depot_groups_rank_below_the_panel_titles(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, payout: str
+) -> None:
+    depot = {"type": "Altersvorsorgedepot", "avd_payout_option": payout}
+    page = _build(monkeypatch, tmp_path, {"assets": [new_asset_row() | depot]})
+
+    groups = _with_class(page, "fev-subheading")
+    assert [getattr(group, "text", None) for group in groups] == [
+        "State subsidy",
+        "Payout phase",
+    ]
+    assert {group.props["aria-level"] for group in groups} == {"3"}
+    titles = _with_class(page, "fev-heading")
+    assert {title.props["aria-level"] for title in titles} == {"2"}

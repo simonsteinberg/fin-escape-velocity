@@ -8,6 +8,7 @@ Chromium is not installed (``mise run install-browsers``).
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -22,6 +23,9 @@ from typing import Literal
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
+
+from finev.i18n import make_translator
+from finev.ui_state import new_asset_row
 
 pytestmark = pytest.mark.e2e
 
@@ -43,6 +47,17 @@ _CHART_COLORS_JS = """() => {
       "--ink-soft", "--surface-raised"].map(token),
   };
 }"""
+
+#: Lists the field labels that are cut off with an ellipsis.
+_CUT_LABELS_JS = """() => [...document.querySelectorAll(".q-field__label")]
+  .filter((label) => label.scrollWidth > label.clientWidth)
+  .map((label) => label.textContent)"""
+
+#: One German label is longer than half the column can hold.
+_CUT_LABELS = {
+    "en": [],
+    "de": ["Durchschnittliche jährliche Gehaltssteigerung (%)"],
+}
 
 
 @pytest.fixture(scope="module")
@@ -262,18 +277,81 @@ def test_total_column_casts_a_shadow_only_over_hidden_columns(
 
 def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
     page = _open(browser, app_url)
-    cut_off = """() => [...document.querySelectorAll(".q-field__label")]
-      .filter((label) => label.scrollWidth > label.clientWidth)
-      .map((label) => label.textContent)"""
-    assert page.evaluate(cut_off) == []
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS["en"]
 
     page.get_by_role("button", name="DE", exact=True).click()
     page.get_by_role("link", name="Jahrestabelle").wait_for()
     page.wait_for_timeout(500)
-    # One German label is longer than half the column can hold.
-    assert page.evaluate(cut_off) == [
-        "Durchschnittliche jährliche Gehaltssteigerung (%)"
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS["de"]
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
+def test_depot_row_fits_the_layout(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    payout: str,
+    language: Literal["en", "de"],
+) -> None:
+    depot = {
+        "name": "Depot",
+        "type": "Altersvorsorgedepot",
+        "monthly_contribution": 150,
+        "avd_payout_option": payout,
+    }
+    etf = {"name": "World", "type": "ETF", "current_value": 60000}
+    (tmp_path / "state.json").write_text(
+        json.dumps(
+            {
+                "language": language,
+                "assets": [new_asset_row() | etf, new_asset_row() | depot],
+            }
+        )
+    )
+    t = make_translator(language)
+    page = _open(browser, app_url)
+
+    row = page.locator(".fev-asset").nth(1)
+    groups = row.get_by_role("heading", level=3)
+    assert groups.all_inner_texts() == [
+        t("asset.avd_subsidy"),
+        t("asset.avd_payout"),
     ]
+    size = "e => parseFloat(getComputedStyle(e).fontSize)"
+    title = page.get_by_role("heading", level=2).first
+    assert groups.first.evaluate(size) < title.evaluate(size)
+    # The label ends in a placeholder for the legal maximum.
+    lump_label = t("asset.avd_lump_sum_ratio").split("{")[0]
+    lump_sum = row.get_by_label(lump_label)
+    assert lump_sum.count() == (payout == "lump_sum")
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS[language]
+
+    # The depot is a line in a theme color; its subsidy is table-only.
+    chart = page.evaluate("""() => {
+      const chart = getElement(document.querySelector(".fev-chart")).chart;
+      const style = getComputedStyle(document.body);
+      return {
+        names: chart.getOption().series.map((series) => series.name),
+        depot: chart.getVisual({seriesIndex: 1}, "color"),
+        token: style.getPropertyValue("--series-2").trim(),
+      };
+    }""")
+    assert chart["names"] == ["World", "Depot", "total"]
+    assert chart["depot"] == chart["token"]
+    headers = page.locator(".q-table th").all_text_contents()
+    assert any(t("table.depot_subsidy") in text for text in headers)
+
+    # On a phone the total stays in view beside the extra column.
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.wait_for_timeout(300)
+    assert page.evaluate("""() => {
+      const frame = document.querySelector(".q-table__middle");
+      const total = frame.querySelector("tbody tr > :last-child");
+      const gap = frame.getBoundingClientRect().right
+        - total.getBoundingClientRect().right;
+      return frame.scrollWidth > frame.clientWidth && Math.abs(gap) < 2;
+    }""")
 
 
 @pytest.mark.parametrize("width", [1280, 900, 390])

@@ -236,29 +236,36 @@ def _button(
     )
 
 
-def _heading(text: str) -> None:
-    """Render a section heading.
+def _heading(text: str, level: int = 2) -> None:
+    """Render a heading: a section title or, at level 3, a smaller one.
 
     Args:
         text: The heading text.
+        level: Heading level for assistive technology; 2 or 3.
     """
-    ui.label(text).classes("fev-heading").props("role=heading aria-level=2")
+    ui.label(text).classes(
+        "fev-heading" if level == 2 else "fev-subheading"
+    ).props(f"role=heading aria-level={level}")
 
 
-def _panel_header(title: str, help_text: str) -> None:
-    """Render a panel title with a hover ``?`` help icon.
+def _panel_header(title: str, help_text: str, level: int = 2) -> None:
+    """Render a title with a hover ``?`` help icon.
 
-    The icon is the single help affordance for the whole panel: resting on it
-    reveals ``help_text`` after the standard tooltip delay. Using a ``ui.icon``
-    as the anchor keeps one tooltip per panel instead of one per input field.
+    The icon is the single help affordance for the whole panel (or the group
+    below a level 3 title): resting on it reveals ``help_text`` after the
+    standard tooltip delay. Using a ``ui.icon`` as the anchor keeps one tooltip
+    per title instead of one per input field.
 
     Args:
-        title: The panel's heading text.
+        title: The heading text.
         help_text: The localized read-me shown when hovering the ``?`` icon.
+        level: Heading level (see :func:`_heading`).
     """
     with ui.row().classes("w-full items-center gap-1 flex-nowrap"):
-        _heading(title)
-        with ui.icon("help_outline").classes("fev-muted cursor-help text-lg"):
+        _heading(title, level)
+        with ui.icon("help_outline").classes(
+            f"fev-muted cursor-help {'text-lg' if level == 2 else 'text-base'}"
+        ):
             ui.tooltip(help_text).classes(_HELP_TIP_CLASS).style(
                 f"font-size: {_HELP_FONT_SIZE_PX}px"
             )
@@ -362,7 +369,9 @@ def _render_depot_fields(
             min=_MIN_ANNUAL_RATE_PCT,
             step=0.1,
         )
-    _panel_header(t("asset.avd_subsidy"), text("asset.avd_subsidy_help"))
+    _panel_header(
+        t("asset.avd_subsidy"), text("asset.avd_subsidy_help"), level=3
+    )
     with ui.grid(columns=2).classes("w-full gap-2"):
         number("avd_children", "asset.avd_children", min=0, step=1)
         number(
@@ -379,9 +388,11 @@ def _render_depot_fields(
             max=_MAX_DEPOT_TAX_RATE_PCT,
             step=1,
         )
-    note = ui.label().classes("text-sm")
+    note = ui.label().classes("text-xs fev-muted")
     refresh_note()
-    _panel_header(t("asset.avd_payout"), text("asset.avd_payout_help"))
+    _panel_header(
+        t("asset.avd_payout"), text("asset.avd_payout_help"), level=3
+    )
     ui.select(
         options={
             DepotPayoutOption.MONTHLY.value: t("asset.avd_payout_monthly"),
