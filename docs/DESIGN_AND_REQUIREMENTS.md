@@ -686,8 +686,10 @@ system, with petrol in place of its indigo accent:
 - **Section rail** (220px, left): one link each for Profile, State pension,
   Assets, the forecast chart and the yearly table. A link scrolls its section
   into view inside that section's own scroll frame and is marked with
-  `aria-current`; scrolling a frame updates the mark. Below 1360px the rail is a
-  drawer behind a menu button (Escape, a link or a click outside closes it).
+  `aria-current`; scrolling a frame updates the mark. The link also moves keyboard
+  focus to its section, so Tab continues there. Below 1360px the rail is a drawer
+  behind a menu button: opening it focuses the current link; Escape (back to the
+  button), a link, a click outside or tabbing out of it closes it.
 - **Lab panel**: the input cards (Profile, State pension, Assets with an
   add/reset control and per-row editors) on the left, 460px wide, and the
   outputs on the right: the summary label with a **log-scale toggle**, the

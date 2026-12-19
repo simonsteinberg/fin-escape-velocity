@@ -50,6 +50,10 @@
     else delete body().dataset.rail;
     document.querySelector(".fev-menu")
       ?.setAttribute("aria-expanded", String(open));
+    if (open) {
+      (links().find((link) => link.hasAttribute("aria-current")) ?? links()[0])
+        .focus();
+    }
   };
   const isOpen = () => body().dataset.rail === "open";
 
@@ -62,11 +66,21 @@
     if (link) {
       event.preventDefault(); // keep the URL free of section hashes
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      sectionOf(link).scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+      const section = sectionOf(link);
+      section.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+      // Like a native anchor jump: Tab continues inside the section.
+      section.tabIndex = -1;
+      section.focus({ preventScroll: true });
       mark(link);
       pinned = true;
     }
     if (link || !event.target.closest(".fev-rail")) setOpen(false);
+  });
+  // Tabbing out of the drawer closes it, so focus is never hidden behind it.
+  document.addEventListener("focusin", (event) => {
+    if (isOpen() && !event.target.closest(".fev-rail, .fev-menu")) {
+      setOpen(false);
+    }
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !isOpen()) return;

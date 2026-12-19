@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Page, expect, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 
 pytestmark = pytest.mark.e2e
@@ -196,6 +196,51 @@ def test_rail_scrolls_its_own_frame_and_marks_the_section(
     page.mouse.wheel(0, 380)
     page.wait_for_timeout(500)
     assert active.inner_text().endswith("State pension")
+
+
+def test_rail_link_moves_the_tab_order_to_its_section(
+    browser: Browser, app_url: str
+) -> None:
+    page = _open(browser, app_url)
+    page.get_by_role("link", name="Forecast chart").press("Enter")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("switch", name="Log scale")).to_be_focused()
+
+
+def test_drawer_keyboard_focus(browser: Browser, app_url: str) -> None:
+    page = _open(browser, app_url, width=900)
+    menu = page.locator(".fev-menu")
+    rail = page.locator(".fev-rail")
+
+    menu.press("Enter")
+    expect(page.get_by_role("link", name="Profile")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_focused()
+
+    # Tabbing past the last link closes the drawer.
+    menu.press("Enter")
+    page.get_by_role("link", name="Yearly table").focus()
+    expect(rail).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(rail).to_be_hidden()
+    assert page.evaluate("document.activeElement !== document.body")
+
+    # A link hides the drawer but hands focus to its section.
+    menu.press("Enter")
+    page.get_by_role("link", name="Assets").press("Enter")
+    expect(rail).to_be_hidden()
+    assert (
+        page.evaluate(
+            "document.activeElement.querySelector('[role=heading]').textContent"
+        )
+        == "Assets"
+    )
+
+    # The menu button still closes an open drawer.
+    menu.click()
+    expect(rail).to_be_visible()
+    menu.click()
+    expect(rail).to_be_hidden()
 
 
 def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:

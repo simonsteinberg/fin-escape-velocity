@@ -267,6 +267,8 @@ body {
 .fev-frame > * { flex-shrink: 0; }
 .fev-inputs { border-right: 1px solid var(--border); }
 .fev-section { scroll-margin-top: var(--space-4); }
+/* Focused by a rail link only to move the Tab order there. */
+.fev-section:focus { outline: none; }
 .fev-output {
   display: flex; flex-direction: column; gap: var(--space-3); width: 100%;
 }
