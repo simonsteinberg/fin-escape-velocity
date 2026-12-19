@@ -929,7 +929,11 @@ by an `!important` stylesheet rule (`_help_tip_css`, keyed on the
 inline `max-width` (95vw) that would otherwise override a plain inline style.
 
 The current working state is autosaved to a local JSON cache
-(`.cache/finev/wealth_state.json`, or `WEALTH_APP_STATE_PATH`).
+(`.cache/finev/wealth_state.json`, or `WEALTH_APP_STATE_PATH`). If this file is
+damaged (not a JSON object, or a value of the wrong type), the app starts with
+the default values and says so. It first renames the file to
+`wealth_state.damaged.json` in the same folder, because the next autosave would
+replace it. Only the latest damaged file is kept.
 
 ### 9.1.0 Language toggle (i18n)
 
@@ -962,8 +966,10 @@ under `.cache/finev/profiles/` (override the directory with
 autosave cache (`assets`/`profile`/`withdrawal`, plus the `language`
 preference). Loading a profile repopulates the inputs and re-runs the forecast
 (the active language is taken from the autosave cache, not changed on profile
-load). A future S3/database backend only needs to
-implement `list_profiles` / `save_profile` / `load_profile` / `delete_profile`.
+load). A damaged profile is rejected as a whole: an error names the problem, the
+current inputs stay as they are and autosave goes on. A future S3/database
+backend only needs to implement `list_profiles` / `save_profile` /
+`load_profile` / `delete_profile`.
 
 ### 9.1.2 CSV export
 
@@ -1027,7 +1033,7 @@ arrives tax-free until the user changes it.
 | FR11 | Inputs validated at the boundary (`forecast.py` validators, `config.py` on load, `ui_state` coercion); invalid inputs fail loudly. |
 | FR12 | When withdrawals exhaust the assets, the unmet need is borrowed so total wealth can go negative; the debt compounds monthly at the configured annual debt interest rate and is repaid by net inheritance proceeds. |
 | FR13 | Total wealth (excluding any outstanding investment loan, which is secured borrowing rather than an overdraft) is floored at the configured Privatinsolvenz threshold (`-PRIVATINSOLVENZ_SCHWELLE_EURO`); the capped debt stops compounding, so a later inheritance can repay it and lift the forecast back out of insolvency, and the total stays at the floor for any span without such a rescue. |
-| FR14 | The user can save the current settings as a named profile, list saved profiles, load one back into the UI, and delete one. Profiles are persisted through the swappable `ProfileStore` abstraction (local disk by default); names are normalized to a safe slug. |
+| FR14 | The user can save the current settings as a named profile, list saved profiles, load one back into the UI, and delete one. A damaged profile is rejected with an error and changes no input. Profiles are persisted through the swappable `ProfileStore` abstraction (local disk by default); names are normalized to a safe slug. |
 | FR15 | VBLklassik occupational pension as a lifelong, income-taxed annuity from a configurable start age that offsets withdrawals; entered as Versorgungspunkte (× `VBL_RENTE_PRO_PUNKT_EURO`) or a direct euro amount, with an optional "still in public service" accrual of one point per working year. The VBL pension is not inflation-compensated and holds no balance column. |
 | FR16 | The web UI can be displayed in English (default) or German via a navbar language toggle. All user-facing text is resolved through the `finev.i18n` catalog with English→key fallback; the chosen language is persisted in the autosave cache and restored on reload. |
 | FR17 | Per-asset annual contribution adaption (default 0%, may be negative, entered in 0.1% steps in the UI): the monthly contribution steps once per forecast year and is floored at zero, so a pre-retirement contribution is never negative. |

@@ -10,6 +10,7 @@ turns rows into :class:`~finev.models.Asset` instances via
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -192,6 +193,16 @@ def save_cached_state(state: dict[str, Any]) -> None:
         json.dump(state, handle, indent=2, sort_keys=True)
 
 
+def set_aside_cached_state() -> Path:
+    """Rename a damaged UI state file so that autosave cannot overwrite it.
+
+    Returns:
+        The new path. An older file set aside before is replaced.
+    """
+    path = state_path()
+    return path.replace(path.with_suffix(f".damaged{path.suffix}"))
+
+
 def clear_cached_state() -> None:
     """Remove the cached UI state file if it exists."""
     path = state_path()
@@ -296,13 +307,16 @@ def default_withdrawal_state() -> dict[str, Any]:
 
 
 def coerce_float(value: Any, field_name: str) -> float:
-    """Convert a cached value to float or raise a descriptive error."""
+    """Convert a cached value to a finite float or raise a clear error."""
     try:
-        return float(value)
-    except (TypeError, ValueError) as exc:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("not a finite number")
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(
             f"Cached state field '{field_name}' must be a number"
         ) from exc
+    return number
 
 
 def coerce_optional_rate(value: Any, field_name: str) -> float | None:
@@ -319,7 +333,7 @@ def coerce_int(value: Any, field_name: str) -> int:
     """Convert a cached value to int or raise a descriptive error."""
     try:
         return int(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(
             f"Cached state field '{field_name}' must be an integer"
         ) from exc

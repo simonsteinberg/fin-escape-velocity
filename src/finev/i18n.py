@@ -282,6 +282,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Failed to delete profile '{name}': {error}"
         ),
         "notify.delete_profile_ok": "Deleted profile '{name}'.",
+        "notify.load_cache_fail": (
+            "Failed to load the autosaved inputs: {error}. "
+            "The app uses the default values."
+        ),
+        "notify.cache_kept": "The damaged file was kept as {path}.",
+        "notify.cache_not_kept": (
+            "The damaged file could not be kept: {error}"
+        ),
         "notify.save_cache_fail": "Failed to save cached state: {error}",
         "notify.language_persist_fail": (
             "Failed to save language preference: {error}"
@@ -604,6 +612,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Profil „{name}“ konnte nicht gelöscht werden: {error}"
         ),
         "notify.delete_profile_ok": "Profil „{name}“ gelöscht.",
+        "notify.load_cache_fail": (
+            "Die automatisch gespeicherten Eingaben konnten nicht geladen "
+            "werden: {error}. Die App verwendet die Standardwerte."
+        ),
+        "notify.cache_kept": (
+            "Die beschädigte Datei wurde als {path} aufbewahrt."
+        ),
+        "notify.cache_not_kept": (
+            "Die beschädigte Datei konnte nicht aufbewahrt werden: {error}"
+        ),
         "notify.save_cache_fail": (
             "Zwischenspeicher konnte nicht gespeichert werden: {error}"
         ),

@@ -68,6 +68,12 @@ version is retired.
   removed.
 - From the ninth line on, chart colors repeat with a dashed line, so no two
   series look the same.
+- Loading a damaged settings profile shows an error and leaves your inputs as
+  they were. Before, a value such as text in a number field replaced the assets,
+  showed no message and stopped autosave, so later edits were lost.
+- A damaged autosave file no longer keeps the app from opening. The app starts
+  with the default values, says so, and keeps the damaged file as
+  `wealth_state.damaged.json`.
 
 ## [0.6.2] - 2026-12-19
 

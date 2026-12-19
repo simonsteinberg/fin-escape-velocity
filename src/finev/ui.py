@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from nicegui import ui
@@ -123,6 +124,9 @@ from finev.ui_state import (
 from finev.ui_state import (
     save_cached_state as _save_cached_state,
 )
+from finev.ui_state import (
+    set_aside_cached_state as _set_aside_cached_state,
+)
 from finev.ui_view import (
     add_total_range as _add_total_range,
 )
@@ -181,6 +185,8 @@ from finev.ui_view import (
     yearly_total_range as _yearly_total_range,
 )
 from finev.uncertainty import total_range as _total_range
+
+_logger = logging.getLogger(__name__)
 
 #: Delay (ms) before a hover tooltip appears, so a panel's help text only shows
 #: when the user deliberately rests on its ``?`` icon rather than while sweeping
@@ -1016,6 +1022,27 @@ def _render_asset_row(
     return None
 
 
+def _parse_inputs(
+    state: dict[str, Any] | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    """Parse a stored state completely, before anything on the page changes.
+
+    Args:
+        state: The stored state, or ``None`` for the default inputs.
+
+    Returns:
+        The asset rows, the profile values and the withdrawal values.
+
+    Raises:
+        ValueError: If any stored value has the wrong type.
+    """
+    return (
+        _load_asset_rows(state),
+        _load_profile_state(state),
+        _load_withdrawal_state(state),
+    )
+
+
 class _WealthPage:
     """Stateful controller for the wealth forecast page.
 
@@ -1062,16 +1089,19 @@ class _WealthPage:
     def __init__(self) -> None:
         self.state_error: str | None = None
         cached_state: dict[str, Any] | None = None
+        load_error: Exception | None = None
         try:
             cached_state = _load_cached_state()
-        except (OSError, json.JSONDecodeError, ValueError) as exc:
-            self.state_error = f"Failed to load cached state: {exc}"
-            cached_state = None
+            inputs = _parse_inputs(cached_state)
+        except (OSError, ValueError) as error:
+            _logger.exception("Failed to load the autosaved inputs")
+            load_error = error
+            inputs = _parse_inputs(None)
+        self.asset_rows, self.profile_state, self.withdrawal_state = inputs
         self.language = _load_language(cached_state)
         self.t = _make_translator(self.language)
-        self.asset_rows = _load_asset_rows(cached_state)
-        self.profile_state = _load_profile_state(cached_state)
-        self.withdrawal_state = _load_withdrawal_state(cached_state)
+        if load_error is not None:
+            self.state_error = self._keep_damaged_cache(load_error)
         self.default_profile_state = _default_profile_state()
         self.default_withdrawal_state = _default_withdrawal_state()
         self.suppress_cache_save = False
@@ -1082,6 +1112,34 @@ class _WealthPage:
         )
         self.log_scale: bool = _load_log_scale(cached_state)
         self._age_dependent_notes: list[Callable[[], None]] = []
+
+    def _keep_damaged_cache(self, load_error: Exception) -> str:
+        """Set the damaged autosave file aside before autosave replaces it.
+
+        Args:
+            load_error: Why the file could not be loaded.
+
+        Returns:
+            The message for the user.
+        """
+        try:
+            kept = self.t("notify.cache_kept").format(
+                path=_set_aside_cached_state()
+            )
+        except OSError as error:
+            _logger.exception("Failed to keep the damaged autosave file")
+            kept = self.t("notify.cache_not_kept").format(error=error)
+        message = self.t("notify.load_cache_fail").format(error=load_error)
+        return f"{message} {kept}"
+
+    @contextmanager
+    def _autosave_paused(self) -> Iterator[None]:
+        """Pause autosave for a block, and resume it even if the block fails."""
+        self.suppress_cache_save = True
+        try:
+            yield
+        finally:
+            self.suppress_cache_save = False
 
     # ── Forecast runs ───────────────────────
     def run_immediate(self, rebuild_assets: bool = False) -> None:
@@ -1249,16 +1307,26 @@ class _WealthPage:
             widget.value = bound
             widget.update()
 
+    def _show_inputs(
+        self,
+        rows: list[dict[str, Any]],
+        profile: dict[str, Any],
+        withdrawal: dict[str, Any],
+    ) -> None:
+        """Replace all inputs on the page by the given values."""
+        self.asset_rows[:] = rows
+        self._apply_state_to_widgets(profile, withdrawal)
+        self.render_asset_rows()
+
     def reset_state(self) -> None:
         """Reset UI values to defaults and clear cached state."""
-        self.suppress_cache_save = True
-        self.asset_rows[:] = _default_asset_rows()
-        self._apply_state_to_widgets(
-            self.default_profile_state, self.default_withdrawal_state
-        )
-        self.render_asset_rows()
-        self.run_immediate()
-        self.suppress_cache_save = False
+        with self._autosave_paused():
+            self._show_inputs(
+                _default_asset_rows(),
+                self.default_profile_state,
+                self.default_withdrawal_state,
+            )
+            self.run_immediate()
         try:
             _clear_cached_state()
         except OSError as error:
@@ -1304,14 +1372,26 @@ class _WealthPage:
         )
 
     def load_profile(self) -> None:
-        """Load the selected profile's settings into the UI."""
+        """Load the selected profile's settings into the UI.
+
+        The whole file is parsed before any input changes, and the previous
+        inputs come back if showing the new ones fails.
+        """
         name = self.profile_select.value
         if not name:
             ui.notify(self.t("notify.select_to_load"), type="warning")
             return
         try:
-            state = self.profile_store.load_profile(name)
-        except (OSError, ValueError, json.JSONDecodeError) as error:
+            inputs = _parse_inputs(self.profile_store.load_profile(name))
+            previous = _parse_inputs(self._state_snapshot())
+            with self._autosave_paused():
+                try:
+                    self._show_inputs(*inputs)
+                except Exception:
+                    self._show_inputs(*previous)
+                    raise
+        except Exception as error:
+            _logger.exception("Failed to load a settings profile")
             ui.notify(
                 self.t("notify.load_profile_fail").format(
                     name=name, error=error
@@ -1319,13 +1399,6 @@ class _WealthPage:
                 type="negative",
             )
             return
-        self.suppress_cache_save = True
-        self.asset_rows[:] = _load_asset_rows(state)
-        self._apply_state_to_widgets(
-            _load_profile_state(state), _load_withdrawal_state(state)
-        )
-        self.render_asset_rows()
-        self.suppress_cache_save = False
         self.run_immediate()
         ui.notify(
             self.t("notify.load_profile_ok").format(name=name),
