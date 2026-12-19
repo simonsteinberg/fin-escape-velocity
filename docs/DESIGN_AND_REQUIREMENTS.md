@@ -689,7 +689,7 @@ system, with petrol in place of its indigo accent:
   `aria-current`; scrolling a frame updates the mark. Below 1360px the rail is a
   drawer behind a menu button (Escape, a link or a click outside closes it).
 - **Lab panel**: the input cards (Profile, State pension, Assets with an
-  add/reset control and per-row editors) on the left, 440px wide, and the
+  add/reset control and per-row editors) on the left, 460px wide, and the
   outputs on the right: the summary label with a **log-scale toggle**, the
   ECharts line chart and the yearly table, whose last column (the total) stays
   in view while the others scroll sideways.
@@ -754,8 +754,8 @@ everything follows the active scheme, including auto-resolved dark. Quasar's own
 `--q-primary` points at `--brand`, which moves inputs, switches and checkboxes to
 petrol. Every ink and the accent keep a WCAG contrast of at least 4.5:1 on every
 surface of both schemes (checked in `test_ui_theme.py`). The font stack names
-Figtree first and falls back to the system font; the app loads nothing from an
-external host.
+Figtree first (used only where it is installed), then Roboto, which NiceGUI serves
+locally; the app loads nothing from an external host.
 
 **Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and
 Python does not know the scheme `auto` resolves to. `static/frame.js` therefore

@@ -37,11 +37,13 @@
   --red-300: #ea9891;
   --red-700: #b32e2f;
 
-  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  /* Roboto ships with NiceGUI, so label widths are the same on every
+   * machine that has no Figtree installed. */
+  --font-sans: "Figtree", "Roboto", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
   --weight-bold: 700;
   --rail-w: 220px;
-  --inputs-w: 440px;
+  --inputs-w: 460px;
   --topbar-h: 56px;
   --space-1: 4px;
   --space-2: 8px;

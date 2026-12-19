@@ -190,6 +190,22 @@ def test_rail_scrolls_its_own_frame_and_marks_the_section(
     assert active.inner_text().endswith("State pension")
 
 
+def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
+    page = _open(browser, app_url)
+    cut_off = """() => [...document.querySelectorAll(".q-field__label")]
+      .filter((label) => label.scrollWidth > label.clientWidth)
+      .map((label) => label.textContent)"""
+    assert page.evaluate(cut_off) == []
+
+    page.get_by_role("button", name="DE", exact=True).click()
+    page.get_by_role("link", name="Jahrestabelle").wait_for()
+    page.wait_for_timeout(500)
+    # One German label is longer than half the column can hold.
+    assert page.evaluate(cut_off) == [
+        "Durchschnittliche jährliche Gehaltssteigerung (%)"
+    ]
+
+
 @pytest.mark.parametrize("width", [1280, 900, 390])
 def test_narrow_window_keeps_everything_reachable(
     browser: Browser, app_url: str, width: int
