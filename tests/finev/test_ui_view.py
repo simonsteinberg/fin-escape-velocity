@@ -255,6 +255,19 @@ def test_depot_texts_fill_every_placeholder(language: str) -> None:
             assert "{" not in translate(key).format(**values)
 
 
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en", "choose a later start age"),
+        ("de", "wähle ein späteres Alter"),
+    ],
+)
+def test_depot_payout_help_explains_a_skipped_one_time_payment(
+    language: str, expected: str
+) -> None:
+    assert expected in make_translator(language)("asset.avd_payout_help")
+
+
 def _note(age: int = 40, retirement_age: int = 67, **fields: Any) -> str:
     depot = Asset(
         **(

@@ -153,7 +153,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_payout_help": (
             "The monthly payout is recalculated every year and uses up the "
             "depot by the end age. With the second option, up to {lump_max}% "
-            "is paid out at once at the start. Payouts are taxed as income. "
+            "is paid out at once at the start. If you are already past the "
+            "payout start age, the payout counts as running and the one-time "
+            "payment is skipped; choose a later start age if yours has not "
+            "begun. Payouts are taxed as income. "
             "The one-time payment has its own tax rate, because that much "
             "income in a single year usually falls under a higher one. Empty "
             "tax fields use {payout_tax}% and {lump_tax}%, which are planning "
@@ -387,7 +390,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_payout_help": (
             "Die Monatsrate wird jährlich neu berechnet und verbraucht das "
             "Depot bis zum Endalter. Bei der zweiten Option werden bis zu "
-            "{lump_max} % zu Beginn auf einmal ausgezahlt. Auszahlungen "
+            "{lump_max} % zu Beginn auf einmal ausgezahlt. Hast du das "
+            "Alter für den Auszahlungsbeginn schon überschritten, gilt die "
+            "Auszahlung als laufend und die Einmalzahlung entfällt; wähle "
+            "ein späteres Alter, wenn sie noch nicht begonnen hat. Auszahlungen "
             "werden als Einkommen versteuert. Die Einmalzahlung hat einen "
             "eigenen Steuersatz, weil so viel Einkommen in einem Jahr meist "
             "unter einen höheren Satz fällt. Leere Steuerfelder rechnen mit "
