@@ -47,6 +47,14 @@ range of the total between the worst and the best case within these bounds.
 
 To customize the console defaults, edit `src/finev/cli.py`.
 
+## Disclaimer
+
+This tool is a private planning aid. The forecasts rest on your inputs and on
+simplified assumptions about returns, inflation, taxes and pensions, and actual
+results will differ. There is no guarantee that the calculations are correct,
+complete, up to date or suitable for your purpose. They are not financial, tax
+or legal advice. You use the tool and its results at your own risk.
+
 ## Project Setup and Customization
 
 ### Rename the project

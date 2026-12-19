@@ -1544,15 +1544,16 @@ class _WealthPage:
                 )
 
     def _build_about_dialog(self) -> None:
-        """Build the About window showing the application version."""
+        """Build the About window with the version and the disclaimer."""
         with (
             ui.dialog() as dialog,
-            ui.card().classes("p-4 gap-2 items-center"),
+            ui.card().classes("w-[460px] max-w-full p-4 gap-2 items-center"),
         ):
             self.about_dialog = dialog
             ui.html(_inline_logo_svg()).classes("w-12 h-12")
             _heading(self.t("about.app_name"))
             ui.label(_version_label_text()).classes("text-sm fev-muted")
+            ui.label(self.t("disclaimer.about")).classes("text-sm")
             _button(self.t("about.close"), on_click=dialog.close)
 
     def build_assets(self) -> list[Asset]:
@@ -2164,6 +2165,10 @@ class _WealthPage:
                                     e.value
                                 ),
                             ).props("dense")
+                        # Tight margins keep the age axis in view on laptops.
+                        ui.label(self.t("disclaimer.notice")).classes(
+                            "text-xs fev-muted -my-2"
+                        )
                         # shrink-0 keeps the chart at its fixed height: the
                         # ECharts canvas is absolutely positioned, so as a flex
                         # child its content height is 0 and flex-shrink would

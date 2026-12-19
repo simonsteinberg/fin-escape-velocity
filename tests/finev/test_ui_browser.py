@@ -276,6 +276,22 @@ def test_total_column_casts_a_shadow_only_over_hidden_columns(
     assert page.evaluate(opacity) == "0"
 
 
+@pytest.mark.parametrize("width", [1600, 390])
+def test_disclaimer_is_visible_and_follows_the_language(
+    browser: Browser, app_url: str, width: int
+) -> None:
+    page = _open(browser, app_url, width)
+    english, german = (
+        page.get_by_text(make_translator(language)("disclaimer.notice"))
+        for language in ("en", "de")
+    )
+    expect(english).to_be_visible()
+
+    page.get_by_role("button", name="DE", exact=True).click()
+    expect(german).to_be_visible()
+    expect(english).to_have_count(0)
+
+
 def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
     page = _open(browser, app_url)
     assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS["en"]

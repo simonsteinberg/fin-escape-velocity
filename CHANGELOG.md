@@ -34,6 +34,9 @@ version is retired.
   windows narrower than 1360px it opens from a menu button.
 - Below 800px the inputs and the forecast stack in one column, so the app is
   usable on a phone.
+- A short notice above the forecast chart says that the results are for
+  information only, without guarantee and used at your own risk. The About
+  window and the README hold a longer version.
 - Icon-only buttons have accessible names, keyboard focus is visible, and a
   rail link moves it to its section.
 - The package metadata declares the MIT license.

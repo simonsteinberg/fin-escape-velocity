@@ -794,7 +794,12 @@ dimensions to its container.
 
 The navbar's **About** action opens a window showing the application version
 (e.g. `v0.1.0`), sourced from `ui_view.version_label_text()` →
-`greet.get_version()`.
+`greet.get_version()`, and the long disclaimer.
+
+**Disclaimer**: a muted line between the summary row and the chart states that
+the results are for information only, without guarantee and used at the user's
+own risk. It is always shown and cannot be dismissed. Both texts live in
+`finev.i18n` (`disclaimer.*`); the CSV export and the CLI do not carry them.
 
 **Layout width and color scheme** default from `ui_config.json` via
 `ui_config.get_ui_config()`. `MAX_WIDTH_PX` caps the centred content width (in
@@ -983,6 +988,7 @@ arrives tax-free until the user changes it.
 | FR20 | Altersvorsorgedepot: a locked, subsidised pension depot with yearly Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal contribution maximum, and a payout plan either in monthly instalments only or with a one-time payment of up to 30% plus smaller instalments. Net payouts offset the withdrawal need and any surplus is credited to the other assets. |
 | FR21 | The web UI offers a section rail that brings each input panel, the chart and the table into view, and keeps every action and section reachable at any window width. The chart follows the active color scheme, including live toggles and OS changes under `auto`. |
 | FR22 | Optional lower and upper bounds on the annual gain of ETF, bAV, Cash and Altersvorsorgedepot assets, on the pension adjustment and on the average inflation rate. The chart then shows the worst to best case of the total as a shaded area behind the lines, with the values in the tooltip and, for the end age, in the summary. Bounds are saved, loaded and reset with the other inputs. |
+| FR24 | The web UI shows a short disclaimer (information only, no financial, tax or legal advice, no guarantee, use at own risk) next to the forecast without a click or a confirmation, and a longer version in the About window, in the active language. |
 
 ---
 
@@ -1022,6 +1028,7 @@ arrives tax-free until the user changes it.
 | AC29 | For one ETF without taxes or withdrawals, gain bounds of 4% and 8% give edges that match compound interest at 4% and 8%. The unfavourable case combines the lowest gains, the lowest pension adjustment and the highest inflation; the forecast lies inside the range in every month of 150 random plans; a one-sided bound leaves the other edge on the forecast. |
 | AC30 | With bounds set, the forecast frame, the table and every line keep their values and colors. The area has the color of the total line in both schemes, lies behind the lines, disappears and returns with the legend entry "total" (also across a scheme change and a forecast update), and works on the log axis and with a negative total. |
 | AC31 | States and profiles saved before the bounds existed load with no bounds and unchanged results. A rate outside its bounds is refused with a message that names it. |
+| AC35 | At 1600px and 390px the notice is visible in the results column, and it changes with the language toggle. The About window holds the long text in both languages. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)
 (notably `test_forecast.py`, `test_forecast_golden.py`, `test_validation.py`,
