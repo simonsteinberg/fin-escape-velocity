@@ -31,6 +31,7 @@ version is retired.
   usable on a phone.
 - Icon-only buttons have accessible names, keyboard focus is visible, and a
   rail link moves it to its section.
+- The package metadata declares the MIT license.
 
 ### Changed
 
