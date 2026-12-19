@@ -236,7 +236,12 @@ def test_add_asset_row_appends_and_refreshes(page: _WealthPage) -> None:
     assert _calls(page) == ["render", ("immediate", False)]
 
 
-def test_remove_asset_row_drops_and_refreshes(page: _WealthPage) -> None:
+def test_remove_asset_row_drops_saves_and_refreshes(
+    page: _WealthPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        page, "_save_state", lambda: _calls(page).append("save")
+    )
     before = len(page.asset_rows)
     page.remove_asset_row(1)
     assert len(page.asset_rows) == before - 1
@@ -245,7 +250,7 @@ def test_remove_asset_row_drops_and_refreshes(page: _WealthPage) -> None:
         "Inheritance",
         "Car",
     ]
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["save", "render", ("immediate", False)]
 
 
 def test_build_assets_converts_every_row(page: _WealthPage) -> None:

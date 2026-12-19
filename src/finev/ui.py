@@ -1205,7 +1205,10 @@ class _WealthPage:
         """
         if rebuild_assets:
             self.render_asset_rows()
-        self.run_forecast()
+        # An event handler runs in the slot of its widget. Rebuilding the rows
+        # deletes that slot, so report errors from one that still exists.
+        with self.assets_container:
+            self.run_forecast()
 
     def _commit_profile_edit(self, _value: Any) -> None:
         """Re-run the forecast when a profile/withdrawal text field commits.
@@ -1268,8 +1271,13 @@ class _WealthPage:
         self.run_immediate()
 
     def remove_asset_row(self, index: int) -> None:
-        """Remove an asset row from the list."""
+        """Remove an asset row from the list and save the removal.
+
+        The forecast saves only valid inputs, so without the explicit save a
+        deleted row would return on reload while another input is invalid.
+        """
         self.asset_rows.pop(index)
+        self._save_state()
         self.render_asset_rows()
         self.run_immediate()
 
