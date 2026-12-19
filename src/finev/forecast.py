@@ -597,8 +597,8 @@ class _DepotPlan:
     Attributes:
         index: Position of the depot in the run's asset list.
         asset: The depot asset itself.
-        contribution_stop: Age in months from which nothing is paid in: the
-            earlier of retirement and payout start.
+        contribution_stop: Age in months from which nothing is paid in (see
+            :func:`~finev.altersvorsorge.contribution_stop`).
         payout_start: Age in months of the first payout in this forecast. A
             payout already running (or due) at the forecast start begins in
             the first simulated month.
@@ -983,7 +983,7 @@ def _apply_contributions(
     Each contribution is adapted for the completed forecast years so far (see
     :meth:`~finev.models.Asset.monthly_contribution_at`), so a user-defined
     annual adaption steps the payment up or down at every anniversary of the
-    forecast start. Contributions only ever run pre-retirement, and the adapted
+    forecast start. This step only runs pre-retirement, and the adapted
     amount is floored at zero, so a paying-in asset can never pay out here.
     An Altersvorsorgedepot takes no more than its legal yearly maximum and
     nothing once its payout has begun. Its adaption steps with the
@@ -1059,6 +1059,50 @@ def _apply_pre_retirement_pension(
     state.balances[target] += net_pension
     state.cost_bases[target] += net_pension
     state.net_cashflow += net_pension
+
+
+def _pays_into_depot_in_retirement(
+    params: _EngineParams, age_months: int
+) -> bool:
+    """Return whether a depot contribution is due in a retirement month."""
+    return (
+        params.depot is not None
+        and params.metadata.retirement_age_months
+        <= age_months
+        < params.depot.contribution_stop
+    )
+
+
+def _apply_retirement_depot_contribution(
+    params: _EngineParams,
+    state: _MonthlyState,
+    age_months: int,
+) -> None:
+    """Move this month's depot contribution out of the ETF and Cash assets.
+
+    Runs after the month's living costs, purchases and loan payments, so it
+    only ever uses what they leave over. The contribution is voluntary: it is
+    skipped while there is debt and shrinks to what a taxed sale of all ETF
+    and Cash assets brings, so it never causes borrowing.
+    """
+    depot = params.depot
+    if depot is None or state.debt > 0:
+        return
+    months_run = age_months - params.metadata.start_age_months
+    planned = state.depot_ledger.acceptable(
+        depot.asset.monthly_contribution_at(contribution_year(months_run)),
+        params.config.avd,
+    )
+    raised = _sell_assets(
+        params, state, planned, params.etf_indices + params.cash_indices
+    )
+    balance = state.balances[depot.index]
+    state.depot_ledger.accept(raised, balance, params.config.avd)
+    state.balances[depot.index] = balance + raised
+    state.cost_bases[depot.index] += raised
+    # The sale books its proceeds as money leaving the portfolio, but they only
+    # move between the user's own assets, as in a Notgroschen top-up.
+    state.net_cashflow += raised
 
 
 def _settle_depot_year(
@@ -1333,12 +1377,10 @@ def _draw_from_assets(
 ) -> None:
     """Fund a net cash need from the withdrawable assets, after tax.
 
-    The single place where money leaves the portfolio: it grosses the net target
-    up for ETF capital-gains tax, allocates it by balance weight across the
-    withdrawable assets, reduces their cost bases proportionally, and borrows any
-    remainder the assets could not cover. Used both for the post-retirement
-    withdrawal (§7.4) and for investment purchases and loan payments (§7.12),
-    which can also fall in pre-retirement months.
+    Sells assets (see :func:`_sell_assets`) and borrows any remainder they
+    could not cover. Used both for the post-retirement withdrawal (§7.4) and
+    for investment purchases and loan payments (§7.12), which can also fall in
+    pre-retirement months.
 
     Args:
         params: Immutable per-run context.
@@ -1346,19 +1388,44 @@ def _draw_from_assets(
         net_target: The net amount that must actually be paid out, > 0.
         age_months: Age in months for the current forecast month.
     """
-    withdrawable_indices = _withdrawable_indices(params, age_months)
-    total_balance = (
-        float(sum(state.balances[i] for i in withdrawable_indices))
-        if withdrawable_indices
-        else 0.0
+    net_from_assets = _sell_assets(
+        params, state, net_target, _withdrawable_indices(params, age_months)
     )
+    # The shortfall becomes debt: total wealth is allowed to go negative.
+    shortfall = net_target - net_from_assets
+    if shortfall > 0:
+        state.debt += shortfall
+        state.net_cashflow -= shortfall
 
+
+def _sell_assets(
+    params: _EngineParams,
+    state: _MonthlyState,
+    net_target: float,
+    source_indices: list[int],
+) -> float:
+    """Raise a net amount from the given assets, after tax.
+
+    The single place where money leaves the portfolio: it grosses the net
+    target up for ETF capital-gains tax, allocates it by balance weight across
+    the source assets and reduces their cost bases proportionally.
+
+    Args:
+        params: Immutable per-run context.
+        state: Mutable monthly state (balances, cost bases, tax counters).
+        net_target: The net amount wanted.
+        source_indices: The assets that may be sold.
+
+    Returns:
+        The net amount raised: the target, or less if the assets run out.
+    """
+    total_balance = float(sum(state.balances[i] for i in source_indices))
     net_from_assets = 0.0
     if total_balance > 0:
         gross_target = _gross_up_withdrawal(
             params,
             state,
-            withdrawable_indices,
+            source_indices,
             net_target,
             total_balance,
         )
@@ -1366,7 +1433,7 @@ def _draw_from_assets(
         new_balances: list[float] = []
         new_cost_bases: list[float] = []
         etf_taxable_gains = 0.0
-        # Allocate the draw proportionally across withdrawable assets only.
+        # Allocate the draw proportionally across the source assets only.
         for i, (asset, balance, cost_basis) in enumerate(
             zip(
                 params.assets_list,
@@ -1375,8 +1442,8 @@ def _draw_from_assets(
                 strict=True,
             )
         ):
-            if i not in withdrawable_indices or balance <= 0:
-                # Asset is not withdrawable now; keep as is.
+            if i not in source_indices or balance <= 0:
+                # Asset is not a source now; keep as is.
                 new_balances.append(balance)
                 new_cost_bases.append(max(cost_basis, 0.0))
                 continue
@@ -1408,13 +1475,11 @@ def _draw_from_assets(
         net_from_assets = drawn - draw_taxes
         state.net_cashflow += -drawn + draw_taxes
 
-    # Fund any net target the assets could not cover by borrowing. The shortfall
-    # becomes debt (total wealth is allowed to go negative); a tiny epsilon
-    # avoids booking floating-point noise as debt when assets fully cover it.
-    shortfall = net_target - net_from_assets
-    if shortfall > 1e-9:
-        state.debt += shortfall
-        state.net_cashflow -= shortfall
+    # A tiny epsilon keeps floating-point noise from counting as a shortfall
+    # when the assets fully cover the target.
+    if net_target - net_from_assets > 1e-9:
+        return net_from_assets
+    return net_target
 
 
 def _apply_notgroschen_topup(
@@ -1689,7 +1754,12 @@ def forecast_wealth(
             if age_months < metadata.retirement_age_months:
                 _apply_contributions(params, state, age_months)
                 _apply_pre_retirement_pension(params, state, age_months)
-            _settle_depot_year(params, state, age_months)
+            # A contribution paid in retirement comes last, from what the month
+            # leaves over, and its year is settled after it. No payout can fall
+            # in such a month, because the contributions stop before it.
+            pays_in_late = _pays_into_depot_in_retirement(params, age_months)
+            if not pays_in_late:
+                _settle_depot_year(params, state, age_months)
             depot_income = _apply_depot_payout(params, state, age_months)
             if age_months < metadata.retirement_age_months:
                 _credit_to_portfolio(params, state, depot_income)
@@ -1697,6 +1767,9 @@ def forecast_wealth(
                 _apply_withdrawal(params, state, age_months, depot_income)
                 _apply_notgroschen_topup(params, state, age_months)
             _apply_investments(params, state, age_months)
+            if pays_in_late:
+                _apply_retirement_depot_contribution(params, state, age_months)
+                _settle_depot_year(params, state, age_months)
             _apply_bav_transfer(params, state, age_months)
             frozen_indices = (
                 _apply_bav_income(params, state, age_months)

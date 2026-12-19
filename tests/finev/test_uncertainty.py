@@ -246,6 +246,48 @@ def test_range_contains_the_base_line_where_a_better_rate_costs_money() -> (
     assert upper[120] == favourable[120] > base[120] == lower[120]
 
 
+def test_range_follows_depot_contributions_after_retirement() -> None:
+    plan = WithdrawalPlan(monthly_withdrawal=1_000.0)
+    etf = _etf(annual_gain_rate_lower=0.02, annual_gain_rate_upper=0.08)
+    depot = Asset(
+        "Depot",
+        AssetType.ALTERSVORSORGEDEPOT,
+        10_000.0,
+        annual_gain_rate=0.05,
+        annual_gain_rate_lower=0.01,
+        annual_gain_rate_upper=0.07,
+        monthly_contribution=150.0,
+        avd_payout_start_age=70,
+        avd_payout_end_age=85,
+        avd_contribute_after_retirement=True,
+    )
+    off = replace(depot, avd_contribute_after_retirement=False)
+
+    lower, upper = _range(PROFILE, [etf, depot], plan)
+
+    base = _total(PROFILE, [etf, depot], plan)
+    assert all(
+        low <= total <= high
+        for low, total, high in zip(lower, base, upper, strict=True)
+    )
+    # Both edges pay in after retirement as well.
+    for edge, etf_rate, depot_rate in (
+        (lower, 0.02, 0.01),
+        (upper, 0.08, 0.07),
+    ):
+        case = [
+            _etf(annual_gain_rate=etf_rate),
+            replace(
+                depot,
+                annual_gain_rate=depot_rate,
+                annual_gain_rate_lower=None,
+                annual_gain_rate_upper=None,
+            ),
+        ]
+        assert edge == _total(PROFILE, case, plan)
+    assert (lower, upper) != _range(PROFILE, [etf, off], plan)
+
+
 def test_base_line_is_always_inside_the_range() -> None:
     rng = random.Random(1)
     for _ in range(150):
@@ -321,6 +363,7 @@ def _random_case(
             monthly_contribution=rng.uniform(0, 570),
             monthly_contribution_growth_rate=0.05,
             avd_marginal_tax_rate=0.42,
+            avd_contribute_after_retirement=rng.random() < 0.5,
             avd_payout_option=rng.choice(list(DepotPayoutOption)),
             avd_payout_end_age=101,
             **gain(),

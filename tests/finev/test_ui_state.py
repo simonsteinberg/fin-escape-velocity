@@ -278,6 +278,7 @@ def test_depot_row_round_trips_into_an_asset() -> None:
         "avd_lump_sum_ratio_pct": 20.0,
         "avd_payout_start_age": 70,
         "avd_payout_tax_rate_pct": 0.0,
+        "avd_contribute_after_retirement": True,
     }
 
     asset = asset_from_row(normalize_asset_row(row))
@@ -295,6 +296,17 @@ def test_depot_row_round_trips_into_an_asset() -> None:
     # An explicit 0% is kept; an empty field falls back to the config.
     assert asset.avd_payout_tax_rate == 0
     assert asset.avd_lump_sum_tax_rate is None
+    assert asset.avd_contribute_after_retirement is True
+
+
+def test_depot_row_saved_before_the_switch_loads_as_off() -> None:
+    row = new_asset_row() | {"type": AssetType.ALTERSVORSORGEDEPOT.value}
+    del row["avd_contribute_after_retirement"]
+
+    (loaded,) = load_asset_rows({"assets": [row]})
+
+    assert loaded["avd_contribute_after_retirement"] is False
+    assert asset_from_row(loaded).avd_contribute_after_retirement is False
 
 
 @pytest.mark.parametrize(
@@ -310,6 +322,10 @@ def test_depot_row_round_trips_into_an_asset() -> None:
         ("avd_payout_option", "weekly", "monthly"),
         ("avd_payout_tax_rate_pct", None, ""),
         ("avd_payout_tax_rate_pct", 100, 99),
+        ("avd_contribute_after_retirement", True, True),
+        ("avd_contribute_after_retirement", None, False),
+        ("avd_contribute_after_retirement", "maybe", False),
+        ("avd_contribute_after_retirement", 7, False),
     ],
 )
 def test_depot_fields_are_clamped_to_the_legal_limits(

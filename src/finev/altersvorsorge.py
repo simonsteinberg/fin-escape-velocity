@@ -208,9 +208,32 @@ def contribution_stop(asset: Asset, retirement_age_months: int) -> int:
         retirement_age_months: Retirement age in months.
 
     Returns:
-        The earlier of retirement and payout start.
+        The payout start, or an earlier retirement unless the saver keeps
+        paying in after it.
     """
-    return min(retirement_age_months, asset.avd_payout_start_age * 12)
+    payout_start = asset.avd_payout_start_age * 12
+    if asset.avd_contribute_after_retirement:
+        return payout_start
+    return min(retirement_age_months, payout_start)
+
+
+def retires_before_payout(
+    asset: Asset, start_age_months: int, retirement_age_months: int
+) -> bool:
+    """Return whether contribution months lie between retirement and payout.
+
+    Only then does ``avd_contribute_after_retirement`` change the forecast.
+
+    Args:
+        asset: The depot asset.
+        start_age_months: Age in months at the forecast start.
+        retirement_age_months: Retirement age in months.
+
+    Returns:
+        ``True`` if at least one such month is still ahead.
+    """
+    first_month = max(retirement_age_months, start_age_months + 1)
+    return first_month < asset.avd_payout_start_age * 12
 
 
 def contribution_year(months_run: int) -> int:
@@ -348,6 +371,19 @@ class DepotLedger:
         """
         return cls(bonus_open=asset.current_value <= 0)
 
+    def acceptable(self, amount: float, rules: AvdConfig) -> float:
+        """Return how much of a contribution the contract may still take.
+
+        Args:
+            amount: Contribution the saver would like to pay.
+            rules: Statutory parameters.
+
+        Returns:
+            The amount, limited by what the yearly maximum leaves open.
+        """
+        open_amount = rules.hoechsteinzahlung_euro - self.year_contributions
+        return min(amount, max(open_amount, 0.0))
+
     def accept(self, amount: float, balance: float, rules: AvdConfig) -> float:
         """Take an own contribution, up to the contract's yearly maximum.
 
@@ -360,9 +396,7 @@ class DepotLedger:
             The amount accepted, which the caller adds to the balance.
         """
         paid_before = self.year_contributions
-        accepted = min(
-            amount, max(rules.hoechsteinzahlung_euro - paid_before, 0.0)
-        )
+        accepted = self.acceptable(amount, rules)
         self.year_contributions += accepted
         limit = rules.gefoerderter_hoechstbeitrag_euro
         subsidised = min(accepted, max(limit - paid_before, 0.0))

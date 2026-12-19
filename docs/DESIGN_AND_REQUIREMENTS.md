@@ -136,6 +136,8 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 2. `_apply_contributions` *(pre-retirement)*, then `_settle_depot_year` and
    `_apply_depot_payout` for an Altersvorsorgedepot (both phases), then
    `_apply_withdrawal` *(post-retirement)*.
+   An Altersvorsorgedepot contribution after retirement and its year
+   settlement run after step 4 instead (§7.14).
 3. `_apply_notgroschen_topup` *(post-retirement)* — keep a protected Cash buffer level.
 4. `_apply_investments` — pay for a purchase due this month and service any financed-investment loan.
 5. `_apply_bav_transfer` — move an in-window slice of each TRANSFER bAV to ETF/Cash.
@@ -160,7 +162,7 @@ types slot in as additional steps/handlers rather than edits to a monolithic loo
 |---|---|---|
 | Current age (years) | — (30 in UI) | Required; whole years. |
 | Current age (months) | 0 | 0–11; fractional start offset. |
-| Retirement age | 67 | Contributions stop / withdrawals begin. |
+| Retirement age | 67 | Contributions stop (an Altersvorsorgedepot can be the exception, §7.14) / withdrawals begin. |
 | End age | 100 | Must be ≥ retirement age and > current age. |
 | Currency | `EUR` | Display label only; no FX. |
 | Average inflation rate | 2% (UI) / 0.02 (model) | Annual; inflates withdrawal targets. Must be > −100%. |
@@ -238,7 +240,9 @@ not.
 `avd_child_benefit_end_age` (the *user's* age when the Kindergeld ends; default
 empty, which counts the children in every contribution year),
 `avd_marginal_tax_rate` (while working, including Soli; default 0 means the tax
-refund is not counted), `avd_payout_option` (`monthly`/`lump_sum`),
+refund is not counted), `avd_contribute_after_retirement` (keep paying in
+between an early retirement and the payout start, default off),
+`avd_payout_option` (`monthly`/`lump_sum`),
 `avd_lump_sum_ratio` (at most 30%), `avd_payout_start_age` (65 to 70, default 67),
 `avd_payout_end_age` (at least 85, default 85), and the optional
 `avd_payout_tax_rate` and `avd_lump_sum_tax_rate`. The depot holds a running
@@ -345,8 +349,10 @@ so the payment is constant within a year and steps on each **anniversary of the
 forecast start** (months 12, 24, …), the same birthday alignment the yearly
 display uses. The adapted amount is **floored at zero**: a shrinking plan decays
 towards nothing but a contribution never turns into a withdrawal. Contributions
-only ever run pre-retirement, so this floor holds for every month in which the
-user is not yet retired.
+only run pre-retirement, so this floor holds for every month in which the
+user is not yet retired. The one exception is an Altersvorsorgedepot that keeps
+taking contributions from the ETF and Cash assets after an early retirement
+(§7.14); the same floor applies there.
 
 If the state pension's (§7.6) or a VBLklassik pension's (§7.9) start age falls
 **before** retirement, the user is still working yet already drawing that pension.
@@ -575,7 +581,8 @@ file a tax return. The app does not check this. The smaller allowance for
 indirectly eligible spouses (at most 175 EUR) is not modelled.
 
 **Contributions** run until retirement or the payout start, whichever comes
-first. A plan above 6,840 EUR a year is rejected. When the annual adaption grows
+first; with `avd_contribute_after_retirement` they run until the payout start
+(see below). A plan above 6,840 EUR a year is rejected. When the annual adaption grows
 past that amount, each contribution year is capped at it and the asset row says
 from which forecast year on, if that happens before the contributions stop.
 The adaption steps with the contribution year, one month later than for the other
@@ -603,6 +610,42 @@ current age and the retirement age. It says so when children are entered without
 an end age for the Kindergeld, when that age is already reached, and when no
 marginal tax rate is entered, so the refund is not counted.
 
+**Contributions after an early retirement** (`avd_contribute_after_retirement`,
+off by default). With the switch on, contributions continue from retirement until
+the payout start. There is no salary left, so each one is taken from the active
+ETF and regular Cash assets by balance weight, never from a bAV or a Notgroschen.
+The sale goes through the same function as a withdrawal (`_sell_assets`), so it
+costs capital-gains tax on top of the contribution. Without a retirement before
+the payout start the switch changes nothing, and the row says so.
+
+The order within such a month is:
+
+1. inheritance proceeds,
+2. living costs (the withdrawal need),
+3. the Notgroschen top-up,
+4. purchases and loan payments,
+5. the depot contribution,
+6. the year settlement, if a contribution year ends,
+7. bAV transfer and bAV income, growth, debt interest and the insolvency floor.
+
+The contribution comes after everything the user has to pay, because it is
+voluntary. It also comes after the top-up: the emergency buffer is there for the
+months in which money is short, and the depot is locked. Nothing is paid in while
+there is debt. The forecast does not repay debt from savings, so an overdraft from
+before retirement can block all of these contributions even next to a large ETF;
+the row names this rule. An investment loan that is being repaid does not count as
+debt here. If the ETF and Cash assets cannot cover the contribution, they are sold in
+full and the depot gets exactly what is left after tax. So a contribution never
+borrows in its own month. It does lock money away, though, which can bring a
+later shortfall forward.
+
+The contribution is an internal transfer like the Notgroschen top-up (§7.13):
+`net_cashflow` shows only the living costs, and the tax on the sale is in `taxes`.
+Annual adaption, the yearly maximum, the contribution year and the state support
+do not notice the retirement: a year that began with payments from the salary is
+completed with payments from the assets and settled once. In the month of the
+payout start nothing is paid in, the last year is settled, and the payout begins.
+
 **Locked balance.** Withdrawals, purchases, loan payments and Notgroschen top-ups
 never touch the depot, before or during the payout.
 
@@ -618,7 +661,10 @@ began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
 
-**Where the money goes.** The net one-time payment is credited like the refund.
+**Where the money goes.** The net one-time payment is credited like the refund,
+before and in retirement: it repays debt, and the rest goes to the ETF assets by
+balance weight (in equal parts if all are empty), or to Cash without any ETF. This
+happens before the growth step, so it earns that month's gain. The row says so.
 The net instalment covers the withdrawal need that is left after the pensions;
 any surplus, and the whole instalment before retirement, is credited the same
 way. Depot money is therefore never lost. An active depot without any ETF or
@@ -641,6 +687,8 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | One Kindergeld end age applies to all children. | Too high if you enter the age for the youngest child, too low for the oldest. |
 | Allowances and refund are credited at the end of the contribution year; in reality they arrive after an application or a tax return. | Slightly too high. |
 | The allowances and limits stay nominal for the whole forecast. | Follows current law; lower real value over time. |
+| With contributions after an early retirement, the state support is assumed to continue. Legally it generally requires eligibility, for example compulsory statutory pension insurance (§§ 10a, 79 EStG). | Too high if the user is no longer eligible. |
+| The entered marginal tax rate is used unchanged for contributions after retirement. | Tax refund too high if the rate is lower then. |
 | A starting balance counts as fully subsidised. | Tax too high if part of it was not. |
 | The forecast start counts as the date the contract was signed. | Tax on unsubsidised gains too high for a contract that is older. |
 | Contributions without support are reclassified without their gains of the same year. | Tax marginally too high. |
@@ -967,7 +1015,7 @@ arrives tax-free until the user changes it.
 | # | Requirement |
 |---|---|
 | FR1 | Monthly forecast of each asset balance and the portfolio total from current age to end age, using type-default gain rates where no override is given. |
-| FR2 | Pre-retirement monthly contributions per asset, applied (contribution then growth) until the retirement month. |
+| FR2 | Pre-retirement monthly contributions per asset, applied (contribution then growth) until the retirement month (FR23 is the exception). |
 | FR3 | Post-retirement net withdrawal target deducted proportionally across withdrawable assets; individual balances floor at zero, while any unmet need is borrowed so total wealth may go negative. |
 | FR4 | German ETF capital-gains tax (26.25% on 70% of gains) with the €1,000 annual allowance; net cashflow reflects tax; withdrawals are grossed up to the net target. |
 | FR5 | Configurable default gain rates with per-asset overrides. |
@@ -988,6 +1036,7 @@ arrives tax-free until the user changes it.
 | FR20 | Altersvorsorgedepot: a locked, subsidised pension depot with yearly Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal contribution maximum, and a payout plan either in monthly instalments only or with a one-time payment of up to 30% plus smaller instalments. Net payouts offset the withdrawal need and any surplus is credited to the other assets. |
 | FR21 | The web UI offers a section rail that brings each input panel, the chart and the table into view, and keeps every action and section reachable at any window width. The chart follows the active color scheme, including live toggles and OS changes under `auto`. |
 | FR22 | Optional lower and upper bounds on the annual gain of ETF, bAV, Cash and Altersvorsorgedepot assets, on the pension adjustment and on the average inflation rate. The chart then shows the worst to best case of the total as a shaded area behind the lines, with the values in the tooltip and, for the end age, in the summary. Bounds are saved, loaded and reset with the other inputs. |
+| FR23 | An Altersvorsorgedepot can keep taking contributions between an early retirement and its payout start. They are raised from ETF and regular Cash assets only, taxed like any sale, after living costs, buffer top-up, purchases and loan payments, and never by borrowing. Off by default. |
 | FR24 | The web UI shows a short disclaimer (information only, no financial, tax or legal advice, no guarantee, use at own risk) next to the forecast without a click or a confirmation, and a longer version in the About window, in the active language. |
 
 ---
@@ -997,7 +1046,7 @@ arrives tax-free until the user changes it.
 | # | Criterion |
 |---|---|
 | AC1 | Forecast covers every month from current to end age inclusive, with per-asset and total values per row. |
-| AC2 | Contributions applied in order (contribution then growth) for all pre-retirement months; stop at retirement. |
+| AC2 | Contributions applied in order (contribution then growth) for all pre-retirement months; stop at retirement (unless AC33 applies). |
 | AC3 | Withdrawals begin at the retirement month; individual asset balances floor at zero, and any unmet need accrues as debt that drives total wealth negative and compounds at the debt interest rate, but never below the Privatinsolvenz floor. |
 | AC12 | Total wealth, excluding any outstanding investment loan, never drops below `-PRIVATINSOLVENZ_SCHWELLE_EURO`; a forecast can enter the floor, escape via a later inheritance that repays the capped debt, and re-enter it, staying pinned at the floor whenever no rescue follows. |
 | AC4 | ETF withdrawal tax matches §7.5 (allowance before tax); net cashflow reflects the deduction. |
@@ -1028,6 +1077,9 @@ arrives tax-free until the user changes it.
 | AC29 | For one ETF without taxes or withdrawals, gain bounds of 4% and 8% give edges that match compound interest at 4% and 8%. The unfavourable case combines the lowest gains, the lowest pension adjustment and the highest inflation; the forecast lies inside the range in every month of 150 random plans; a one-sided bound leaves the other edge on the forecast. |
 | AC30 | With bounds set, the forecast frame, the table and every line keep their values and colors. The area has the color of the total line in both schemes, lies behind the lines, disappears and returns with the legend entry "total" (also across a scheme change and a forecast update), and works on the log axis and with a negative total. |
 | AC31 | States and profiles saved before the bounds existed load with no bounds and unchanged results. A rate outside its bounds is refused with a message that names it. |
+| AC32 | With contributions after retirement switched off, or without a retirement before the payout start, every result equals the one without the feature. Saved rows without the field, or with an invalid value, load as off. |
+| AC33 | Switched on, contributions end at the payout start; each raises the depot by exactly the net sale proceeds, leaves bAV and Notgroschen untouched, is reduced to what ETF and Cash cover, and is skipped while there is debt. A contribution year that spans the retirement gets one full settlement. |
+| AC34 | The net one-time payment is in the ETF assets in the first payout month and earns that month's gain, before and in retirement, with one or several ETFs and with empty ones; debt is repaid first. |
 | AC35 | At 1600px and 390px the notice is visible in the results column, and it changes with the language toggle. The About window holds the long text in both languages. |
 
 Each criterion is exercised by the test suite under [`tests/finev/`](../tests/finev/)

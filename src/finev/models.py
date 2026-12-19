@@ -205,6 +205,9 @@ class Asset:
         avd_marginal_tax_rate: Marginal income-tax rate while working,
             including Soli if it applies. Drives the § 10a tax refund; 0 means
             the refund is not counted.
+        avd_contribute_after_retirement: Whether contributions continue after
+            a retirement before ``avd_payout_start_age``, paid from the ETF
+            and Cash assets until the payout begins.
         avd_payout_option: Monthly payout only, or a one-time payment plus a
             smaller monthly payout.
         avd_lump_sum_ratio: Share of the capital paid out at once
@@ -253,6 +256,7 @@ class Asset:
     avd_children: int = 0
     avd_child_benefit_end_age: int | None = None
     avd_marginal_tax_rate: float = 0.0
+    avd_contribute_after_retirement: bool = False
     avd_payout_option: DepotPayoutOption = DepotPayoutOption.MONTHLY
     avd_lump_sum_ratio: float = 0.3
     avd_payout_start_age: int = 67

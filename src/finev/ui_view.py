@@ -20,6 +20,7 @@ from finev.altersvorsorge import (
     contribution_stop,
     first_capped_year,
     first_year_support,
+    retires_before_payout,
 )
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN
@@ -212,6 +213,40 @@ def depot_subsidy_note(
             )
         )
     return " ".join(sentences)
+
+
+def depot_contribution_hint(
+    asset: Asset,
+    start_age_months: int,
+    retirement_age_months: int,
+    translate: Callable[[str], str],
+) -> str:
+    """Describe what the switch for paying in after retirement does.
+
+    Args:
+        asset: The depot asset as built from its row.
+        start_age_months: Current age in months.
+        retirement_age_months: Retirement age in months.
+        translate: Translator mapping a catalog key to its localized text.
+
+    Returns:
+        The effect of the current setting, or that it has none because
+        retirement does not come before the payout start.
+    """
+    if not retires_before_payout(
+        asset, start_age_months, retirement_age_months
+    ):
+        key = "asset.avd_contribute_note_unused"
+    elif asset.avd_contribute_after_retirement:
+        key = "asset.avd_contribute_note_on"
+    elif start_age_months >= retirement_age_months:
+        key = "asset.avd_contribute_note_off_retired"
+    else:
+        key = "asset.avd_contribute_note_off"
+    return translate(key).format(
+        retirement=retirement_age_months // 12,
+        start=asset.avd_payout_start_age,
+    )
 
 
 # Logarithmic capital (y) axis behaviour.
