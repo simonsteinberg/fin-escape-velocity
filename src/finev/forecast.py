@@ -8,7 +8,12 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from finev.altersvorsorge import DepotLedger, monthly_payout
+from finev.altersvorsorge import (
+    DepotLedger,
+    contribution_stop,
+    contribution_year,
+    monthly_payout,
+)
 from finev.config import get_config
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
@@ -208,7 +213,7 @@ def _validate_depot(asset: Asset) -> None:
         )
     if asset.avd_children < 0:
         raise ValueError(f"{label} number of children must be non-negative")
-    if asset.avd_child_benefit_end_age < 0:
+    if (asset.avd_child_benefit_end_age or 0) < 0:
         raise ValueError(f"{label} Kindergeld end age must be non-negative")
     try:
         option = DepotPayoutOption(asset.avd_payout_option)
@@ -687,7 +692,9 @@ def _build_depot_plan(
     return _DepotPlan(
         index=index,
         asset=asset,
-        contribution_stop=min(metadata.retirement_age_months, planned_start),
+        contribution_stop=contribution_stop(
+            asset, metadata.retirement_age_months
+        ),
         # Month 0 is only the seeded state, so nothing can be paid out there.
         payout_start=max(planned_start, start_age + 1),
         payout_end=payout_end,
@@ -859,11 +866,10 @@ def _initial_state(
         balances=balances,
         cost_bases=cost_bases,
         remaining_etf_allowance=params.etf_annual_allowance,
-        # A depot that already holds money has had its first contribution
-        # year, so the one-time bonus is only open for a new one.
-        depot_ledger=DepotLedger(
-            bonus_open=params.depot is not None
-            and params.depot.asset.current_value <= 0
+        depot_ledger=(
+            DepotLedger.open_for(params.depot.asset)
+            if params.depot is not None
+            else DepotLedger(bonus_open=False)
         ),
     )
 
@@ -923,9 +929,11 @@ def _apply_contributions(
     forecast start. Contributions only ever run pre-retirement, and the adapted
     amount is floored at zero, so a paying-in asset can never pay out here.
     An Altersvorsorgedepot takes no more than its legal yearly maximum and
-    nothing once its payout has begun.
+    nothing once its payout has begun. Its adaption steps with the
+    contribution year, so that one year never mixes two amounts.
     """
-    years_elapsed = (age_months - params.metadata.start_age_months) // 12
+    months_run = age_months - params.metadata.start_age_months
+    years_elapsed = months_run // 12
     contributions = [
         asset.monthly_contribution_at(years_elapsed)
         if asset.active and asset.asset_type not in NON_BALANCE_ASSET_TYPES
@@ -936,7 +944,9 @@ def _apply_contributions(
     if depot is not None:
         contributions[depot.index] = (
             state.depot_ledger.accept(
-                contributions[depot.index],
+                depot.asset.monthly_contribution_at(
+                    contribution_year(months_run)
+                ),
                 state.balances[depot.index],
                 params.config.avd,
             )
@@ -1012,20 +1022,13 @@ def _settle_depot_year(
     if months_run % 12 != 0 and age_months != depot.contribution_stop:
         return
     year_start_age = (
-        params.metadata.start_age_months + (months_run - 1) // 12 * 12
+        params.metadata.start_age_months + contribution_year(months_run) * 12
     )
-    has_child_benefit = (
-        year_start_age < depot.asset.avd_child_benefit_end_age * 12
-    )
-    rules = params.config.avd
     subsidy = state.depot_ledger.settle_year(
+        depot.asset,
         state.balances[depot.index],
-        children=depot.asset.avd_children if has_child_benefit else 0,
-        young_saver=(
-            year_start_age < rules.berufseinsteigerbonus_unter_alter * 12
-        ),
-        marginal_tax_rate=depot.asset.avd_marginal_tax_rate,
-        rules=rules,
+        year_start_age,
+        params.config.avd,
     )
     state.balances[depot.index] += subsidy.paid_into_depot
     state.cost_bases[depot.index] += subsidy.paid_into_depot

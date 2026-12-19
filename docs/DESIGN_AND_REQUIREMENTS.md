@@ -220,7 +220,8 @@ contributions. What it costs is modelled (§7.12); what it is worth afterwards i
 not.
 
 **Altersvorsorgedepot-specific fields** (rules in §7.14): `avd_children` and
-`avd_child_benefit_end_age` (the *user's* age when the Kindergeld ends),
+`avd_child_benefit_end_age` (the *user's* age when the Kindergeld ends; default
+empty, which counts the children in every contribution year),
 `avd_marginal_tax_rate` (while working, including Soli; default 0 means the tax
 refund is not counted), `avd_payout_option` (`monthly`/`lump_sum`),
 `avd_lump_sum_ratio` (at most 30%), `avd_payout_start_age` (65 to 70, default 67),
@@ -561,7 +562,9 @@ indirectly eligible spouses (at most 175 EUR) is not modelled.
 **Contributions** run until retirement or the payout start, whichever comes
 first. A plan above 6,840 EUR a year is rejected. When the annual adaption grows
 past that amount, each contribution year is capped at it and the asset row says
-from which forecast year on.
+from which forecast year on, if that happens before the contributions stop.
+The adaption steps with the contribution year, one month later than for the other
+asset types (§7.3), so all twelve payments of a contribution year are equal.
 
 **State support** is computed per contribution year on what was actually paid:
 
@@ -578,6 +581,12 @@ the depot. The refund goes to the person, so it repays debt first and is then
 credited to the ETF assets (or Cash), like an inheritance. The bonus stays out of
 the refund formula (§ 10a Abs. 1 Satz 6 EStG). A depot that starts with money in
 it gets no bonus, because its first contribution year has passed.
+
+The asset row states what the first contribution year brings, computed by the
+same functions as the forecast (`altersvorsorge.first_year_support`) from the
+current age and the retirement age. It says so when children are entered without
+an end age for the Kindergeld, when that age is already reached, and when no
+marginal tax rate is entered, so the refund is not counted.
 
 **Locked balance.** Withdrawals, purchases, loan payments and Notgroschen top-ups
 never touch the depot, before or during the payout.
@@ -613,6 +622,8 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | Simplification | Effect on the forecast |
 |---|---|
 | A contribution year is twelve payments from the forecast start, not a calendar year. | Small, either way; the ages for the bonus and the Kindergeld are checked at the start of that year. |
+| The first payment falls one month after the forecast start and the month of the stop has none, so the last contribution year is short: eleven payments when the contributions stop on a full year. | Slightly too low: 150 EUR a month brings 502.50 EUR of allowance in that year instead of 540 EUR, and 10 EUR a month falls below the 120 EUR minimum. |
+| One Kindergeld end age applies to all children. | Too high if you enter the age for the youngest child, too low for the oldest. |
 | Allowances and refund are credited at the end of the contribution year; in reality they arrive after an application or a tax return. | Slightly too high. |
 | The allowances and limits stay nominal for the whole forecast. | Follows current law; lower real value over time. |
 | A starting balance counts as fully subsidised. | Tax too high if part of it was not. |
@@ -869,7 +880,7 @@ arrives tax-free until the user changes it.
 | AC16 | Saving a named profile persists the current snapshot and lists it; loading it restores the inputs and re-runs; deleting it removes it. Profile names are slugified (rejecting empty names and neutralizing path traversal), and the local backend round-trips the stored state. |
 | AC17 | A VBLklassik asset reduces the post-retirement withdrawal target by its net (income-taxed) monthly pension from `vbl_start_age` onward, stays nominal under inflation, accrues one point per working year when "still in public service" is set, and produces no balance column; points convert to euros at `VBL_RENTE_PRO_PUNKT_EURO`. |
 | AC18 | The navbar offers an English/German toggle; English is the default with no cache. `i18n.translate` returns the language-specific string, falling back to English and then to the raw key for missing entries. Selecting a language persists it to the cache (`language` key) and reloads; an unchanged selection is a no-op. |
-| AC19 | A configured contribution adaption steps the monthly contribution at each anniversary of the forecast start and nowhere in between; a rate of 0% leaves contributions flat; a negative rate shrinks them without ever producing a negative contribution; rates at or below −100% are rejected by the engine and clamped by the UI. |
+| AC19 | A configured contribution adaption steps the monthly contribution at each anniversary of the forecast start (for an Altersvorsorgedepot one month later, with its contribution year) and nowhere in between; a rate of 0% leaves contributions flat; a negative rate shrinks them without ever producing a negative contribution; rates at or below −100% are rejected by the engine and clamped by the UI. |
 | AC20 | A one-time investment reduces the assets by its amount in exactly the month of `investment_age` and in no other month, borrowing anything the assets cannot cover. A financed investment lowers total wealth by the loan when taken on, transfers each payment from assets to loan (leaving the total unchanged apart from interest), stops when the loan is repaid, and continues across the retirement boundary. Inactive investments are ignored, and investments produce no value column. |
 | AC21 | A Notgroschen keeps its balance through retirement withdrawals (the need becomes debt once the other assets are exhausted), is refused as a bAV transfer target, still accepts pre-retirement contributions, stays flat while its retirement adaption is switched off (even with a rate configured), grows at exactly the configured rate once it is switched on and the other assets fund it, and is left untouched in months they cannot. |
 | AC22 | The Notgroschen top-up is drawn from the other assets on top of the withdrawal, but is reported as a transfer: `net_cashflow` shows only the month's withdrawal, while any capital-gains tax the draw triggered is counted in `taxes`. |

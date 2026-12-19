@@ -110,8 +110,24 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_payout_tax_rate": "Monthly payout tax (%)",
         "asset.avd_lump_sum_tax_rate": "One-time payment tax (%)",
         "asset.avd_note": (
-            "A full year: {paid} EUR paid in, {allowance} EUR allowance into "
-            "the depot, {refund} EUR tax refund to you."
+            "First year: {paid} EUR paid in, {allowance} EUR allowance into "
+            "the depot, {refund}."
+        ),
+        "asset.avd_note_refund": "{refund} EUR tax refund to you",
+        "asset.avd_note_refund_not_counted": (
+            "tax refund not counted (no marginal tax rate entered)"
+        ),
+        "asset.avd_note_no_contributions": (
+            "Nothing is paid in, because retirement or the payout start is "
+            "already reached."
+        ),
+        "asset.avd_note_child_age_missing": (
+            "The child allowance counts in every year until you enter your "
+            "age when Kindergeld ends."
+        ),
+        "asset.avd_note_child_age_reached": (
+            "No child allowance is counted, because you have already reached "
+            "the age when Kindergeld ends."
         ),
         "asset.avd_note_capped": (
             "From forecast year {year} on, the contribution stays at the "
@@ -326,8 +342,24 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_payout_tax_rate": "Steuer Monatsrate (%)",
         "asset.avd_lump_sum_tax_rate": "Steuer Einmalzahlung (%)",
         "asset.avd_note": (
-            "Volles Jahr: {paid} EUR Eigenbeitrag, {allowance} EUR Zulagen "
-            "ins Depot, {refund} EUR Steuererstattung an dich."
+            "Erstes Jahr: {paid} EUR Eigenbeitrag, {allowance} EUR Zulagen "
+            "ins Depot, {refund}."
+        ),
+        "asset.avd_note_refund": "{refund} EUR Steuererstattung an dich",
+        "asset.avd_note_refund_not_counted": (
+            "Steuererstattung nicht gezählt (kein Grenzsteuersatz angegeben)"
+        ),
+        "asset.avd_note_no_contributions": (
+            "Es wird nichts eingezahlt, weil Ruhestand oder "
+            "Auszahlungsbeginn schon erreicht sind."
+        ),
+        "asset.avd_note_child_age_missing": (
+            "Die Kinderzulage zählt in jedem Jahr, bis du dein Alter am "
+            "Kindergeld-Ende einträgst."
+        ),
+        "asset.avd_note_child_age_reached": (
+            "Es wird keine Kinderzulage gezählt, weil du dein Alter am "
+            "Kindergeld-Ende schon erreicht hast."
         ),
         "asset.avd_note_capped": (
             "Ab Prognosejahr {year} bleibt der Beitrag beim gesetzlichen "

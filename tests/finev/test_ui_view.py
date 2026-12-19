@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import pandas as pd
 import pytest
 
+from finev.forecast import forecast_wealth
 from finev.i18n import TRANSLATIONS, make_translator
-from finev.models import Asset, AssetType
+from finev.models import Asset, AssetType, UserProfile
 from finev.ui_view import (
     DARK_PAGE_BG,
     DARK_SCROLLBAR_THUMB,
@@ -207,19 +209,100 @@ def test_depot_texts_fill_every_placeholder(language: str) -> None:
             assert "{" not in translate(key).format(**values)
 
 
+def _note(age: int = 40, retirement_age: int = 67, **fields: Any) -> str:
+    depot = Asset(
+        **(
+            {
+                "name": "AVD",
+                "asset_type": AssetType.ALTERSVORSORGEDEPOT,
+                "current_value": 0.0,
+                "monthly_contribution": 150.0,
+            }
+            | fields
+        )
+    )
+    return depot_subsidy_note(
+        depot, age * 12, retirement_age * 12, make_translator("en")
+    )
+
+
 def test_depot_note_announces_the_contribution_cap() -> None:
-    def note(monthly: float, growth: float) -> str:
-        return depot_subsidy_note(
-            Asset(
-                name="AVD",
-                asset_type=AssetType.ALTERSVORSORGEDEPOT,
-                current_value=0,
-                monthly_contribution=monthly,
-                monthly_contribution_growth_rate=growth,
-            ),
-            make_translator("en"),
+    def note(monthly: float, growth: float, age: int = 40) -> str:
+        return _note(
+            age,
+            monthly_contribution=monthly,
+            monthly_contribution_growth_rate=growth,
         )
 
     assert "maximum" not in note(150, 0)
     assert "From forecast year 4 on" in note(500, 0.05)
+    assert "From forecast year 2 on" in note(570, 0.05)
     assert "at most 6,840 EUR" in note(600, 0)
+    # The cap would be reached in year 89, long after the last contribution.
+    assert "maximum" not in note(100, 0.02, age=52)
+
+
+def test_depot_note_names_a_missing_or_reached_child_benefit_age() -> None:
+    assert "until you enter your age" in _note(avd_children=1)
+    assert "already reached" in _note(
+        avd_children=1, avd_child_benefit_end_age=40
+    )
+    assert "Kindergeld" not in _note(
+        avd_children=1, avd_child_benefit_end_age=41
+    )
+    assert "Kindergeld" not in _note(avd_child_benefit_end_age=40)
+
+
+def test_depot_note_tells_an_uncounted_refund_from_none() -> None:
+    assert "tax refund not counted" in _note()
+    assert "0 EUR tax refund to you" in _note(avd_marginal_tax_rate=0.1)
+
+
+def test_depot_note_without_any_contribution_month() -> None:
+    assert "Nothing is paid in" in _note(67)
+    assert "Nothing is paid in" in _note(66, avd_payout_start_age=66)
+
+
+@pytest.mark.parametrize("age", [23, 40, 52, 66])
+@pytest.mark.parametrize("end_age", [None, 50, 55])
+@pytest.mark.parametrize(
+    ("monthly", "growth", "rate"),
+    [(150, 0.0, 0.42), (10, -0.01, 0.0), (570, 0.05, 0.3)],
+)
+def test_depot_note_agrees_with_the_forecast(
+    age: int, end_age: int | None, monthly: float, growth: float, rate: float
+) -> None:
+    depot = Asset(
+        name="AVD",
+        asset_type=AssetType.ALTERSVORSORGEDEPOT,
+        current_value=0,
+        annual_gain_rate=0,
+        monthly_contribution=monthly,
+        monthly_contribution_growth_rate=growth,
+        avd_children=2,
+        avd_child_benefit_end_age=end_age,
+        avd_marginal_tax_rate=rate,
+    )
+    cash = Asset(
+        name="Cash",
+        asset_type=AssetType.CASH,
+        current_value=0,
+        annual_gain_rate=0,
+    )
+    df = forecast_wealth(
+        UserProfile(current_age_years=age, retirement_age=67, end_age=90),
+        [depot, cash],
+    )
+    note = depot_subsidy_note(depot, age * 12, 67 * 12, make_translator("en"))
+    cash_after_year = df["Cash"].iloc[12]
+
+    if age == 66:
+        # Contributions stop in month 12, where the payout already begins.
+        assert f"First year: {11 * monthly:,.0f} EUR paid in" in note
+        return
+    paid = 12 * monthly
+    allowance = df["AVD"].iloc[12] - paid
+    assert f"First year: {paid:,.0f} EUR paid in" in note
+    assert f"{allowance:,.0f} EUR allowance" in note
+    if rate:
+        assert f"{cash_after_year:,.0f} EUR tax refund" in note

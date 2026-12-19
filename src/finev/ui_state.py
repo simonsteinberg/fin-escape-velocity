@@ -44,11 +44,11 @@ DEFAULT_INVESTMENT_MONTHLY_PAYMENT = 1_000.0
 
 #: Input fields of an Altersvorsorgedepot row with their defaults. An empty tax
 #: rate means "use the configured default"; a marginal rate of 0 means "do not
-#: count the tax refund". The age at which the Kindergeld ends is a placeholder
-#: that has no effect until a number of children is entered.
+#: count the tax refund". An empty Kindergeld end age counts the children in
+#: every contribution year; the row note asks for the age in that case.
 _DEPOT_ROW_DEFAULTS: dict[str, Any] = {
     "avd_children": 0,
-    "avd_child_benefit_end_age": 50,
+    "avd_child_benefit_end_age": "",
     "avd_marginal_tax_rate_pct": 0.0,
     "avd_payout_option": DepotPayoutOption.MONTHLY.value,
     "avd_lump_sum_ratio_pct": 30.0,
@@ -746,7 +746,11 @@ def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "avd_children": values["avd_children"],
-        "avd_child_benefit_end_age": values["avd_child_benefit_end_age"],
+        "avd_child_benefit_end_age": (
+            None
+            if values["avd_child_benefit_end_age"] == ""
+            else values["avd_child_benefit_end_age"]
+        ),
         "avd_marginal_tax_rate": rate("avd_marginal_tax_rate_pct"),
         "avd_payout_option": DepotPayoutOption(values["avd_payout_option"]),
         "avd_lump_sum_ratio": rate("avd_lump_sum_ratio_pct"),

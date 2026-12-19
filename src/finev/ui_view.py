@@ -14,7 +14,12 @@ from typing import Any
 
 import pandas as pd
 
-from finev.altersvorsorge import first_capped_year, yearly_subsidy
+from finev.altersvorsorge import (
+    child_benefit_runs,
+    contribution_stop,
+    first_capped_year,
+    first_year_support,
+)
 from finev.config import get_config
 from finev.greet import get_version
 from finev.models import NON_BALANCE_ASSET_TYPES, Asset
@@ -164,45 +169,66 @@ def depot_text_values() -> dict[str, str]:
     }
 
 
-def depot_subsidy_note(asset: Asset, translate: Callable[[str], str]) -> str:
+def depot_subsidy_note(
+    asset: Asset,
+    start_age_months: int,
+    retirement_age_months: int,
+    translate: Callable[[str], str],
+) -> str:
     """Describe the state support an Altersvorsorgedepot row would receive.
+
+    The figures come from the same rules as the forecast, so the note always
+    states what the forecast credits for its first contribution year.
 
     Args:
         asset: The depot asset as built from its row.
+        start_age_months: Current age in months.
+        retirement_age_months: Retirement age in months.
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        One sentence on a full first year, plus a second one when the annual
-        contribution change reaches the contract maximum.
+        One sentence on the first contribution year, plus one each when the
+        child allowance needs attention and when the annual contribution
+        change reaches the contract maximum.
     """
     rules = get_config().avd
-    paid = asset.monthly_contribution * 12
-    if paid > rules.hoechsteinzahlung_euro:
-        return translate("asset.avd_note_too_high").format(
-            cap=f"{rules.hoechsteinzahlung_euro:,.0f}"
+    cap = f"{rules.hoechsteinzahlung_euro:,.0f}"
+    if asset.monthly_contribution * 12 > rules.hoechsteinzahlung_euro:
+        return translate("asset.avd_note_too_high").format(cap=cap)
+    if start_age_months + 1 >= contribution_stop(asset, retirement_age_months):
+        return translate("asset.avd_note_no_contributions")
+    paid, subsidy = first_year_support(
+        asset, start_age_months, retirement_age_months, rules
+    )
+    refund = (
+        translate("asset.avd_note_refund").format(
+            refund=f"{subsidy.tax_refund:,.0f}"
         )
-    subsidy = yearly_subsidy(
-        paid,
-        children=asset.avd_children,
-        bonus_due=False,
-        marginal_tax_rate=asset.avd_marginal_tax_rate,
-        rules=rules,
+        if asset.avd_marginal_tax_rate > 0
+        else translate("asset.avd_note_refund_not_counted")
     )
-    note = translate("asset.avd_note").format(
-        paid=f"{paid:,.0f}",
-        allowance=f"{subsidy.paid_into_depot:,.0f}",
-        refund=f"{subsidy.tax_refund:,.0f}",
-    )
+    sentences = [
+        translate("asset.avd_note").format(
+            paid=f"{paid:,.0f}",
+            allowance=f"{subsidy.paid_into_depot:,.0f}",
+            refund=refund,
+        )
+    ]
+    if asset.avd_children > 0:
+        if asset.avd_child_benefit_end_age is None:
+            sentences.append(translate("asset.avd_note_child_age_missing"))
+        elif not child_benefit_runs(asset, start_age_months):
+            sentences.append(translate("asset.avd_note_child_age_reached"))
     capped_year = first_capped_year(
-        asset.monthly_contribution,
-        asset.monthly_contribution_growth_rate,
-        rules,
+        asset, start_age_months, retirement_age_months, rules
     )
     if capped_year is not None:
-        note += " " + translate("asset.avd_note_capped").format(
-            cap=f"{rules.hoechsteinzahlung_euro:,.0f}", year=capped_year
+        sentences.append(
+            translate("asset.avd_note_capped").format(
+                cap=cap, year=capped_year
+            )
         )
-    return note
+    return " ".join(sentences)
 
 
 # Logarithmic capital (y) axis behaviour.

@@ -19,8 +19,13 @@ from nicegui import Client, ui
 
 from finev.i18n import make_translator
 from finev.models import AssetType, BAVStrategy
-from finev.ui import _render_asset_row, build_wealth_page
-from finev.ui_state import new_asset_row
+from finev.ui import _render_asset_row, _WealthPage, build_wealth_page
+from finev.ui_state import new_asset_row, normalize_asset_row
+
+
+def _ages() -> tuple[int, int]:
+    """Current age and retirement age, in months, of the rendered rows."""
+    return 40 * 12, 67 * 12
 
 
 def _rendered_labels(**row_overrides: Any) -> list[str]:
@@ -44,6 +49,7 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
             lambda *_args: None,
             lambda *_args: None,
             make_translator("en"),
+            _ages,
         )
 
     async def build() -> None:
@@ -141,9 +147,52 @@ def test_depot_row_states_the_subsidy() -> None:
     )
 
     assert (
-        "A full year: 1,800 EUR paid in, 540 EUR allowance into the depot, "
+        "First year: 1,800 EUR paid in, 540 EUR allowance into the depot, "
         "497 EUR tax refund to you."
     ) in labels
+
+
+def test_depot_note_follows_an_edited_profile_age(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(tmp_path / "state.json"))
+    monkeypatch.setenv("WEALTH_APP_PROFILES_DIR", str(tmp_path / "profiles"))
+    notes: list[list[str]] = []
+
+    def texts(client: Client) -> list[str]:
+        return [
+            text
+            for element in client.elements.values()
+            if (text := str(getattr(element, "text", ""))).startswith("First")
+        ]
+
+    async def build() -> None:
+        client = Client(lambda: None, request=None)
+        with client:
+            page = _WealthPage()
+            page.asset_rows.append(
+                normalize_asset_row(
+                    new_asset_row()
+                    | {
+                        "name": "AVD",
+                        "type": AssetType.ALTERSVORSORGEDEPOT.value,
+                        "monthly_contribution": 150,
+                        "avd_children": 2,
+                        "avd_child_benefit_end_age": 50,
+                    }
+                )
+            )
+            page.build()
+            notes.append(texts(client))
+            page.current_age_years.value = 52
+            page._commit_profile_edit(52)
+            notes.append(texts(client))
+
+    asyncio.run(build())
+    (before,), (after,) = notes
+    assert "1,140 EUR allowance" in before
+    assert "540 EUR allowance" in after
+    assert "No child allowance is counted" in after
 
 
 def test_notgroschen_box_is_cash_only() -> None:
@@ -242,6 +291,7 @@ def test_row_number_inputs_store_the_value_they_display(
             lambda *_args: None,
             lambda *_args: None,
             make_translator("en"),
+            _ages,
         )
     )
 

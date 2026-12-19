@@ -279,6 +279,8 @@ def test_depot_row_round_trips_into_an_asset() -> None:
     assert asset.effective_annual_gain_rate() == pytest.approx(0.06)
     assert asset.effective_cost_basis() == 1_000
     assert asset.avd_children == 2
+    # Without an age the children count, instead of being dropped silently.
+    assert asset.avd_child_benefit_end_age is None
     assert asset.avd_marginal_tax_rate == pytest.approx(0.42)
     assert asset.avd_payout_option == DepotPayoutOption.LUMP_SUM
     assert asset.avd_lump_sum_ratio == pytest.approx(0.2)
@@ -298,6 +300,7 @@ def test_depot_row_round_trips_into_an_asset() -> None:
         ("avd_lump_sum_ratio_pct", 50, 30),
         ("avd_children", -1, 0),
         ("avd_children", None, 0),
+        ("avd_child_benefit_end_age", None, ""),
         ("avd_payout_option", "weekly", "monthly"),
         ("avd_payout_tax_rate_pct", None, ""),
         ("avd_payout_tax_rate_pct", 100, 99),

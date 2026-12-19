@@ -265,7 +265,8 @@ def _render_depot_fields(
     row: dict[str, Any],
     on_field_change: Callable[[int, str, Any], None],
     t: Callable[[str], str],
-) -> None:
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None]:
     """Render the inputs of an Altersvorsorgedepot row.
 
     Args:
@@ -274,6 +275,10 @@ def _render_depot_fields(
         on_field_change: Called as ``(index, field, value)`` when an input
             changes.
         t: Translator mapping a catalog key to its localized label.
+        saver_ages: Returns the current age and the retirement age in months.
+
+    Returns:
+        A callable that recomputes the subsidy note from the row and the ages.
     """
     texts = _depot_text_values()
     rules = get_config().avd
@@ -281,12 +286,15 @@ def _render_depot_fields(
     def text(key: str) -> str:
         return t(key).format(**texts)
 
+    def refresh_note() -> None:
+        note.text = _depot_subsidy_note(_asset_from_row(row), *saver_ages(), t)
+
     def number(
         field: str, label: str, decimals: int = 0, **limits: Any
     ) -> None:
         def commit(value: Any) -> None:
             on_field_change(index, field, value)
-            note.text = _depot_subsidy_note(_asset_from_row(row), t)
+            refresh_note()
 
         value = row.get(field)
         _commit_on_enter(
@@ -336,9 +344,8 @@ def _render_depot_fields(
             max=_MAX_DEPOT_TAX_RATE_PCT,
             step=1,
         )
-    note = ui.label(_depot_subsidy_note(_asset_from_row(row), t)).classes(
-        "text-sm"
-    )
+    note = ui.label().classes("text-sm")
+    refresh_note()
     _panel_header(t("asset.avd_payout"), text("asset.avd_payout_help"))
     ui.select(
         options={
@@ -391,6 +398,7 @@ def _render_depot_fields(
             max=_MAX_DEPOT_TAX_RATE_PCT,
             step=1,
         )
+    return refresh_note
 
 
 def _render_asset_row(
@@ -399,7 +407,8 @@ def _render_asset_row(
     on_field_change: Callable[[int, str, Any], None],
     on_remove: Callable[[int], None],
     t: Callable[[str], str],
-) -> None:
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None] | None:
     """Render the widgets for one asset row into the current container.
 
     Args:
@@ -409,6 +418,11 @@ def _render_asset_row(
             changes.
         on_remove: Called as ``(index,)`` when the delete button is pressed.
         t: Translator mapping a catalog key to its localized label.
+        saver_ages: Returns the current age and the retirement age in months.
+
+    Returns:
+        A callable that refreshes the row texts depending on those ages, or
+        ``None`` when the row has none.
     """
     with ui.column().classes("w-full gap-1 p-2 border rounded"):
         with ui.row().classes("w-full gap-2 items-center"):
@@ -588,7 +602,9 @@ def _render_asset_row(
                             ),
                         )
         elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
-            _render_depot_fields(index, row, on_field_change, t)
+            return _render_depot_fields(
+                index, row, on_field_change, t, saver_ages
+            )
         elif asset_type == AssetType.VBL_KLASSIK:
             input_mode = str(row.get("vbl_input_mode", "points"))
             with ui.column().classes("w-full gap-2"):
@@ -852,6 +868,7 @@ def _render_asset_row(
                                 index, "bav_retirement_age", value
                             ),
                         )
+    return None
 
 
 class _WealthPage:
@@ -914,6 +931,7 @@ class _WealthPage:
             cached_state, self.ui_config.color_scheme
         )
         self.log_scale: bool = _load_log_scale(cached_state)
+        self._age_dependent_notes: list[Callable[[], None]] = []
 
     # ── Forecast runs ───────────────────────
     def run_immediate(self, rebuild_assets: bool = False) -> None:
@@ -938,7 +956,19 @@ class _WealthPage:
         :meth:`run_forecast` reads every widget, so the value argument exists
         only to satisfy the :func:`_commit_on_enter` callback signature.
         """
+        # Refresh in place: rebuilding the rows here would take the focus from
+        # a row field the user has just clicked into.
+        for refresh in self._age_dependent_notes:
+            refresh()
         self.run_immediate()
+
+    def _saver_ages(self) -> tuple[int, int]:
+        """Return the entered current age and retirement age in months."""
+        return (
+            int(self.current_age_years.value or 0) * 12
+            + int(self.current_age_months.value or 0),
+            int(self.retirement_age.value or 0) * 12,
+        )
 
     # ── Asset-row handlers ────────────────────
     def update_asset_row(self, index: int, field: str, value: Any) -> None:
@@ -1343,15 +1373,19 @@ class _WealthPage:
     def render_asset_rows(self) -> None:
         """Render the asset input rows."""
         self.assets_container.clear()
+        self._age_dependent_notes.clear()
         for index, row in enumerate(self.asset_rows):
             with self.assets_container:
-                _render_asset_row(
+                refresh = _render_asset_row(
                     index,
                     row,
                     self.update_asset_row,
                     self.remove_asset_row,
                     self.t,
+                    self._saver_ages,
                 )
+            if refresh is not None:
+                self._age_dependent_notes.append(refresh)
 
     def _build_forecast_inputs(
         self,

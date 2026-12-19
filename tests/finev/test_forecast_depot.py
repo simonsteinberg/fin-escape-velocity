@@ -517,3 +517,57 @@ def test_plan_without_a_single_payout_month_is_rejected() -> None:
     )
     assert df[NAME].iloc[1] == 0.0
     assert df["Cash"].iloc[1] == pytest.approx(100_000)
+
+
+@pytest.mark.parametrize(
+    ("monthly", "growth", "first_year", "second_year"),
+    [
+        # Exactly 120 EUR in year 1 earns the allowance, 118.80 EUR does not.
+        (10, -0.01, 120 + 60, 118.8),
+        # Exactly the maximum in year 1, capped from year 2 on.
+        (570, 0.05, 6_840 + 540, 6_840 + 540),
+        (100, 0.1, 1_200 + 390, 1_320 + 420),
+    ],
+)
+def test_all_twelve_payments_of_a_year_are_equal(
+    monthly: float, growth: float, first_year: float, second_year: float
+) -> None:
+    df = forecast_wealth(
+        _profile(40),
+        [
+            _depot(
+                monthly_contribution=monthly,
+                monthly_contribution_growth_rate=growth,
+            ),
+            _cash(),
+        ],
+    )
+
+    balance = df[NAME]
+    assert balance.iloc[12] == pytest.approx(first_year)
+    assert balance.iloc[11] == pytest.approx(11 * monthly)
+    assert balance.iloc[24] - balance.iloc[12] == pytest.approx(second_year)
+
+
+def test_last_year_before_a_birthday_stop_has_eleven_payments() -> None:
+    def last_allowance(monthly: float) -> float:
+        df = forecast_wealth(
+            _profile(65),
+            [
+                _depot(monthly_contribution=monthly, avd_payout_start_age=70),
+                _cash(),
+            ],
+        )
+        return _at(df, 67)[NAME] - _at(df, 66, 11)[NAME]
+
+    assert last_allowance(150) == pytest.approx(502.5)
+    assert last_allowance(10) == 0
+
+
+def test_child_allowance_without_an_end_age_is_never_dropped() -> None:
+    df = forecast_wealth(
+        _profile(64),
+        [_depot(monthly_contribution=150, avd_children=1), _cash()],
+    )
+
+    assert df[NAME].iloc[24] == pytest.approx(2 * (2_340 + 300))

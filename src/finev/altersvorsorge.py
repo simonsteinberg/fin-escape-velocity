@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from finev.config import AvdConfig
+from finev.models import Asset
 
 
 @dataclass(frozen=True)
@@ -146,30 +147,149 @@ def yearly_subsidy(
     )
 
 
+def support_for_year(
+    asset: Asset,
+    paid: float,
+    year_start_age_months: int,
+    *,
+    bonus_open: bool,
+    rules: AvdConfig,
+) -> YearlySubsidy:
+    """Return the state support for one contribution year of a depot.
+
+    Applies the age conditions: the bonus needs a saver below the age limit,
+    the child allowance a Kindergeld that still runs, both at the start of the
+    contribution year.
+
+    Args:
+        asset: The depot asset.
+        paid: Own contributions actually paid in the year.
+        year_start_age_months: Age in months when the year starts.
+        bonus_open: Whether the one-time bonus has not been granted yet.
+        rules: Statutory parameters.
+
+    Returns:
+        The allowances and the tax refund.
+    """
+    return yearly_subsidy(
+        paid,
+        children=(
+            asset.avd_children
+            if child_benefit_runs(asset, year_start_age_months)
+            else 0
+        ),
+        bonus_due=bonus_open
+        and year_start_age_months
+        < rules.berufseinsteigerbonus_unter_alter * 12,
+        marginal_tax_rate=asset.avd_marginal_tax_rate,
+        rules=rules,
+    )
+
+
+def child_benefit_runs(asset: Asset, age_months: int) -> bool:
+    """Return whether the user still receives Kindergeld at this age.
+
+    Args:
+        asset: The depot asset; without an end age the Kindergeld never ends.
+        age_months: The user's age in months.
+
+    Returns:
+        ``True`` while the Kindergeld runs.
+    """
+    end_age = asset.avd_child_benefit_end_age
+    return end_age is None or age_months < end_age * 12
+
+
+def contribution_stop(asset: Asset, retirement_age_months: int) -> int:
+    """Return the age in months from which nothing is paid into the depot.
+
+    Args:
+        asset: The depot asset.
+        retirement_age_months: Retirement age in months.
+
+    Returns:
+        The earlier of retirement and payout start.
+    """
+    return min(retirement_age_months, asset.avd_payout_start_age * 12)
+
+
+def contribution_year(months_run: int) -> int:
+    """Return the 0-based contribution year of a forecast month.
+
+    The first payment falls in month 1, so months 1 to 12 form year 0. The
+    annual adaption of a depot contribution steps on the same boundary, which
+    keeps all twelve payments of a year equal.
+
+    Args:
+        months_run: Months since the forecast start, at least 1.
+
+    Returns:
+        The contribution year, starting at zero.
+    """
+    return (months_run - 1) // 12
+
+
+def _payments_in_year(year: int, start_age: int, stop_age: int) -> int:
+    """Return how many monthly payments fall into a contribution year."""
+    return min(max(stop_age - start_age - 1 - year * 12, 0), 12)
+
+
+def first_year_support(
+    asset: Asset,
+    start_age_months: int,
+    retirement_age_months: int,
+    rules: AvdConfig,
+) -> tuple[float, YearlySubsidy]:
+    """Return what the first contribution year of a forecast brings.
+
+    Args:
+        asset: The depot asset.
+        start_age_months: Age in months at the forecast start.
+        retirement_age_months: Retirement age in months.
+        rules: Statutory parameters.
+
+    Returns:
+        The own contributions of that year and the state support for them.
+    """
+    paid = asset.monthly_contribution * _payments_in_year(
+        0, start_age_months, contribution_stop(asset, retirement_age_months)
+    )
+    return paid, support_for_year(
+        asset,
+        paid,
+        start_age_months,
+        bonus_open=DepotLedger.open_for(asset).bonus_open,
+        rules=rules,
+    )
+
+
 def first_capped_year(
-    monthly_contribution: float, growth_rate: float, rules: AvdConfig
+    asset: Asset,
+    start_age_months: int,
+    retirement_age_months: int,
+    rules: AvdConfig,
 ) -> int | None:
     """Return the forecast year in which Dynamik hits the contribution cap.
 
     Args:
-        monthly_contribution: Monthly contribution at the forecast start.
-        growth_rate: Annual adaption of the contribution.
+        asset: The depot asset.
+        start_age_months: Age in months at the forecast start.
+        retirement_age_months: Retirement age in months.
         rules: Statutory parameters.
 
     Returns:
         The 1-based forecast year from which the plan would pay in more than
-        the contract may accept, or ``None`` when it never does.
+        the contract may accept, or ``None`` when that never happens before
+        the contributions stop.
     """
-    yearly = monthly_contribution * 12
-    if yearly > rules.hoechsteinzahlung_euro:
-        return 1
-    if yearly <= 0 or growth_rate <= 0:
-        return None
-    year = 1
-    while yearly <= rules.hoechsteinzahlung_euro:
-        yearly *= 1 + growth_rate
+    stop_age = contribution_stop(asset, retirement_age_months)
+    year = 0
+    while payments := _payments_in_year(year, start_age_months, stop_age):
+        planned = asset.monthly_contribution_at(year) * payments
+        if planned > rules.hoechsteinzahlung_euro:
+            return year + 1
         year += 1
-    return year
+    return None
 
 
 def monthly_payout(balance: float, remaining_months: int) -> float:
@@ -213,6 +333,21 @@ class DepotLedger:
     unsubsidised_paid_in: float = 0.0
     instalment: float | None = None
 
+    @classmethod
+    def open_for(cls, asset: Asset) -> DepotLedger:
+        """Start the bookkeeping for a depot at the forecast start.
+
+        A depot that already holds money has had its first contribution year,
+        so the one-time bonus is only open for an empty one.
+
+        Args:
+            asset: The depot asset.
+
+        Returns:
+            A fresh ledger.
+        """
+        return cls(bonus_open=asset.current_value <= 0)
+
     def accept(self, amount: float, balance: float, rules: AvdConfig) -> float:
         """Take an own contribution, up to the contract's yearly maximum.
 
@@ -236,21 +371,17 @@ class DepotLedger:
 
     def settle_year(
         self,
+        asset: Asset,
         balance: float,
-        *,
-        children: int,
-        young_saver: bool,
-        marginal_tax_rate: float,
+        year_start_age_months: int,
         rules: AvdConfig,
     ) -> YearlySubsidy:
         """Close the contribution year and return its state support.
 
         Args:
+            asset: The depot asset.
             balance: Depot balance before the allowances are credited.
-            children: Number of children with Kindergeld in that year.
-            young_saver: Whether the saver was young enough for the bonus at
-                the start of the year.
-            marginal_tax_rate: Marginal income-tax rate as a decimal fraction.
+            year_start_age_months: Age in months when the year started.
             rules: Statutory parameters.
 
         Returns:
@@ -259,11 +390,11 @@ class DepotLedger:
         """
         paid = self.year_contributions
         self.year_contributions = 0.0
-        subsidy = yearly_subsidy(
+        subsidy = support_for_year(
+            asset,
             paid,
-            children=children,
-            bonus_due=self.bonus_open and young_saver,
-            marginal_tax_rate=marginal_tax_rate,
+            year_start_age_months,
+            bonus_open=self.bonus_open,
             rules=rules,
         )
         if subsidy.bonus > 0:

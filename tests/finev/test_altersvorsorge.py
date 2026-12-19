@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,6 +18,7 @@ from finev.altersvorsorge import (
     yearly_subsidy,
 )
 from finev.config import CONFIG_PATH, get_config, load_config
+from finev.models import Asset, AssetType
 
 RULES = get_config().avd
 
@@ -94,19 +96,26 @@ def test_bonus_needs_the_minimum_and_stays_out_of_the_refund() -> None:
     )
 
 
+def _depot(**overrides: Any) -> Asset:
+    return Asset(
+        **(
+            {
+                "name": "AVD",
+                "asset_type": AssetType.ALTERSVORSORGEDEPOT,
+                "current_value": 0.0,
+            }
+            | overrides
+        )
+    )
+
+
 def test_ledger_grants_the_bonus_once() -> None:
-    ledger = DepotLedger(bonus_open=True)
+    ledger = DepotLedger.open_for(_depot())
     bonuses = []
     for _ in range(2):
         ledger.accept(1_800, 0, RULES)
         bonuses.append(
-            ledger.settle_year(
-                1_800,
-                children=0,
-                young_saver=True,
-                marginal_tax_rate=0,
-                rules=RULES,
-            ).bonus
+            ledger.settle_year(_depot(), 1_800, 24 * 12, RULES).bonus
         )
     assert bonuses == [200, 0]
 
@@ -124,13 +133,7 @@ def test_ledger_separates_unsubsidised_capital() -> None:
     ledger.accept(3_000, 0, RULES)
     assert ledger.unsubsidised_share == pytest.approx(1_200 / 3_000)
 
-    ledger.settle_year(
-        3_000,
-        children=0,
-        young_saver=False,
-        marginal_tax_rate=0,
-        rules=RULES,
-    )
+    ledger.settle_year(_depot(), 3_000, 40 * 12, RULES)
     assert ledger.unsubsidised_share == pytest.approx(1_200 / 3_540)
 
     # The balance doubles to 7,080: 2,400 unsubsidised with 1,200 paid in.
@@ -153,23 +156,45 @@ def test_gain_on_unsubsidised_capital_is_fully_taxed_before_12_years() -> None:
 def test_year_without_any_support_counts_as_unsubsidised() -> None:
     ledger = DepotLedger(bonus_open=False)
     ledger.accept(100, 0, RULES)
-    subsidy = ledger.settle_year(
-        100, children=1, young_saver=False, marginal_tax_rate=0, rules=RULES
-    )
+    subsidy = ledger.settle_year(_depot(avd_children=1), 100, 40 * 12, RULES)
 
     assert subsidy.paid_into_depot == 0
     assert ledger.unsubsidised_share == pytest.approx(1)
     assert ledger.taxable_part(100, 100, 12, RULES) == pytest.approx(0)
 
 
-def test_first_capped_year() -> None:
-    assert first_capped_year(150, 0.0, RULES) is None
-    assert first_capped_year(0, 0.05, RULES) is None
-    assert first_capped_year(570, 0.0, RULES) is None
-    assert first_capped_year(570, 0.02, RULES) == 2
-    assert first_capped_year(600, 0.0, RULES) == 1
-    # 500 * 1.05^2 = 551.25 and 500 * 1.05^3 = 578.81 exceeds 570.
-    assert first_capped_year(500, 0.05, RULES) == 4
+@pytest.mark.parametrize(
+    ("monthly", "growth", "expected"),
+    [
+        (150, 0.0, None),
+        (0, 0.05, None),
+        (570, 0.0, None),
+        (570, 0.02, 2),
+        (600, 0.0, 1),
+        # 500 * 1.05^2 = 551.25 and 500 * 1.05^3 = 578.81 exceeds 570.
+        (500, 0.05, 4),
+        # Would be reached in year 89, long after retirement.
+        (100, 0.02, None),
+    ],
+)
+def test_first_capped_year(
+    monthly: float, growth: float, expected: int | None
+) -> None:
+    depot = _depot(
+        monthly_contribution=monthly, monthly_contribution_growth_rate=growth
+    )
+    assert first_capped_year(depot, 52 * 12, 67 * 12, RULES) == expected
+
+
+def test_first_capped_year_stops_at_the_payout_start() -> None:
+    depot = _depot(
+        monthly_contribution=500,
+        monthly_contribution_growth_rate=0.05,
+        avd_payout_start_age=65,
+    )
+    assert first_capped_year(depot, 60 * 12, 70 * 12, RULES) == 4
+    # The fourth year has only eleven payments, which stay below the cap.
+    assert first_capped_year(depot, 61 * 12, 70 * 12, RULES) is None
 
 
 def test_monthly_payout_meets_the_legal_minimum() -> None:

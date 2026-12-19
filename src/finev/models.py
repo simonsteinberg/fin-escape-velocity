@@ -195,6 +195,7 @@ class Asset:
             ``avd_*`` fields).
         avd_child_benefit_end_age: The *user's* age when the Kindergeld ends;
             no Kinderzulage is granted for contribution years starting later.
+            ``None`` grants it for as long as contributions are paid.
         avd_marginal_tax_rate: Marginal income-tax rate while working,
             including Soli if it applies. Drives the § 10a tax refund; 0 means
             the refund is not counted.
@@ -240,7 +241,7 @@ class Asset:
     investment_interest_rate: float = 0.0
     investment_monthly_payment: float = 0.0
     avd_children: int = 0
-    avd_child_benefit_end_age: int = 0
+    avd_child_benefit_end_age: int | None = None
     avd_marginal_tax_rate: float = 0.0
     avd_payout_option: DepotPayoutOption = DepotPayoutOption.MONTHLY
     avd_lump_sum_ratio: float = 0.3
