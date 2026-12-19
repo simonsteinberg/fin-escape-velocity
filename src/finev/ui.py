@@ -118,7 +118,13 @@ from finev.ui_state import (
     normalize_asset_row as _normalize_asset_row,
 )
 from finev.ui_state import (
+    percent_to_fraction as _percent_to_fraction,
+)
+from finev.ui_state import (
     save_cached_state as _save_cached_state,
+)
+from finev.ui_view import (
+    add_total_range as _add_total_range,
 )
 from finev.ui_view import (
     asset_value_columns as _asset_value_columns,
@@ -128,6 +134,9 @@ from finev.ui_view import (
 )
 from finev.ui_view import (
     chart_series as _chart_series,
+)
+from finev.ui_view import (
+    chart_tooltip as _chart_tooltip,
 )
 from finev.ui_view import (
     chart_y_axis as _chart_y_axis,
@@ -165,6 +174,10 @@ from finev.ui_view import (
 from finev.ui_view import (
     yearly_display_frame as _yearly_display_frame,
 )
+from finev.ui_view import (
+    yearly_total_range as _yearly_total_range,
+)
+from finev.uncertainty import total_range as _total_range
 
 #: Delay (ms) before a hover tooltip appears, so a panel's help text only shows
 #: when the user deliberately rests on its ``?`` icon rather than while sweeping
@@ -302,6 +315,74 @@ def _commit_on_enter(
     return widget
 
 
+def _rate_bound_inputs(
+    values: tuple[float | None, float | None],
+    commits: tuple[Callable[[Any], None], Callable[[Any], None]],
+    rate_label: str,
+    decimals: int,
+    t: Callable[[str], str],
+) -> tuple[ui.number, ui.number]:
+    """Render the optional lower and upper bound of a rate side by side.
+
+    The pair fills one cell of a two-column grid, next to its rate.
+
+    Args:
+        values: Current lower and upper bound in percent.
+        commits: Called with the new lower or upper bound.
+        rate_label: Label of the rate, for the accessible names.
+        decimals: Decimals of the rate input.
+        t: Translator mapping a catalog key to its localized label.
+
+    Returns:
+        The lower and the upper input.
+    """
+
+    def bound(
+        key: str, value: float | None, commit: Callable[[Any], None]
+    ) -> ui.number:
+        number: ui.number = _commit_on_enter(
+            ui.number(
+                label=t(key),
+                value=value,
+                placeholder=t("rate.optional"),
+                format=f"%.{decimals}f",
+                precision=decimals,
+                min=_MIN_ANNUAL_RATE_PCT,
+                step=0.1,
+            )
+            .classes("w-full")
+            .props(f'stack-label aria-label="{rate_label}: {t(key)}"'),
+            commit,
+        )
+        return number
+
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        return (
+            bound("rate.lower", values[0], commits[0]),
+            bound("rate.upper", values[1], commits[1]),
+        )
+
+
+def _gain_bound_inputs(
+    index: int,
+    row: dict[str, Any],
+    on_field_change: Callable[[int, str, Any], None],
+    t: Callable[[str], str],
+) -> None:
+    """Render the optional bounds of an asset row's annual gain."""
+    lower, upper = "annual_gain_rate_lower_pct", "annual_gain_rate_upper_pct"
+    _rate_bound_inputs(
+        (row.get(lower), row.get(upper)),
+        (
+            lambda value: on_field_change(index, lower, value),
+            lambda value: on_field_change(index, upper, value),
+        ),
+        t("asset.annual_gain"),
+        1,
+        t,
+    )
+
+
 def _render_depot_fields(
     index: int,
     row: dict[str, Any],
@@ -355,13 +436,14 @@ def _render_depot_fields(
     lump_sum = row.get("avd_payout_option") == DepotPayoutOption.LUMP_SUM.value
     with ui.grid(columns=2).classes("w-full gap-2"):
         number("current_value", "asset.current_value", min=0, step=1000)
-        number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
         number(
             "monthly_contribution",
             "asset.monthly_contribution",
             min=0,
             step=10,
         )
+        number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
+        _gain_bound_inputs(index, row, on_field_change, t)
         number(
             "monthly_contribution_growth_pct",
             "asset.contribution_growth",
@@ -772,6 +854,7 @@ def _render_asset_row(
                         index, "annual_gain_rate_pct", value
                     ),
                 )
+                _gain_bound_inputs(index, row, on_field_change, t)
                 _commit_on_enter(
                     ui.number(
                         label=t("asset.monthly_contribution"),
@@ -931,6 +1014,8 @@ class _WealthPage:
     end_age: ui.number
     currency: ui.input
     average_inflation_rate: ui.number
+    average_inflation_rate_lower: ui.number
+    average_inflation_rate_upper: ui.number
     debt_interest_rate: ui.number
     withdrawal_input: ui.number
     annual_income: ui.number
@@ -941,6 +1026,8 @@ class _WealthPage:
     state_pension_achieved_display: ui.label
     state_pension_start_age: ui.number
     state_pension_adjustment_rate: ui.number
+    state_pension_adjustment_rate_lower: ui.number
+    state_pension_adjustment_rate_upper: ui.number
     assets_container: ui.column
     summary_label: ui.label
     chart: ui.echart
@@ -1123,6 +1210,26 @@ class _WealthPage:
             "state_pension_adjustment_rate_pct"
         ]
         self.state_pension_adjustment_rate.update()
+        for widget, bound in (
+            (
+                self.average_inflation_rate_lower,
+                profile["average_inflation_rate_lower_pct"],
+            ),
+            (
+                self.average_inflation_rate_upper,
+                profile["average_inflation_rate_upper_pct"],
+            ),
+            (
+                self.state_pension_adjustment_rate_lower,
+                withdrawal["state_pension_adjustment_rate_lower_pct"],
+            ),
+            (
+                self.state_pension_adjustment_rate_upper,
+                withdrawal["state_pension_adjustment_rate_upper_pct"],
+            ),
+        ):
+            widget.value = bound
+            widget.update()
 
     def reset_state(self) -> None:
         """Reset UI values to defaults and clear cached state."""
@@ -1498,6 +1605,12 @@ class _WealthPage:
             / 100,
             debt_interest_rate=float(self.debt_interest_rate.value or 0.0)
             / 100,
+            average_inflation_rate_lower=_percent_to_fraction(
+                self.average_inflation_rate_lower.value
+            ),
+            average_inflation_rate_upper=_percent_to_fraction(
+                self.average_inflation_rate_upper.value
+            ),
         )
         assets = self.build_assets()
         monthly_growth = estimate_monthly_growth_per_working_year(
@@ -1519,6 +1632,12 @@ class _WealthPage:
                     self.state_pension_adjustment_rate.value or 0.0
                 )
                 / 100,
+                adjustment_rate_lower=_percent_to_fraction(
+                    self.state_pension_adjustment_rate_lower.value
+                ),
+                adjustment_rate_upper=_percent_to_fraction(
+                    self.state_pension_adjustment_rate_upper.value
+                ),
             ),
         )
         return profile, assets, withdrawal
@@ -1587,6 +1706,7 @@ class _WealthPage:
                 assets=assets,
                 withdrawal=withdrawal,
             )
+            total_range = _total_range(df, profile, assets, withdrawal)
         except (ValueError, KeyError) as error:
             ui.notify(str(error), type="negative")
             return
@@ -1612,8 +1732,17 @@ class _WealthPage:
         self.table.update()
 
         self.chart.options["xAxis"]["data"] = age_labels
-        self.chart.options["series"] = _chart_series(
-            rounded, asset_columns, self.log_scale
+        series = _chart_series(rounded, asset_columns, self.log_scale)
+        if total_range is not None:
+            series = _add_total_range(
+                series,
+                _yearly_total_range(total_range, display_df),
+                self.t,
+                self.log_scale,
+            )
+        self.chart.options["series"] = series
+        self.chart.options["tooltip"] = _chart_tooltip(
+            has_range=total_range is not None
         )
         self.chart.update()
 
@@ -1622,6 +1751,12 @@ class _WealthPage:
             age=profile.end_age,
             amount=_format_currency(final_total, profile.currency),
         )
+        if total_range is not None:
+            lower, upper = total_range.iloc[-1][["lower", "upper"]]
+            self.summary_label.text += self.t("forecast.total_range").format(
+                lower=_format_currency(lower, ""),
+                upper=_format_currency(upper, profile.currency),
+            )
         if self.suppress_cache_save:
             return
         try:
@@ -1681,6 +1816,12 @@ class _WealthPage:
                 "average_inflation_rate_pct": float(
                     self.average_inflation_rate.value or 0.0
                 ),
+                "average_inflation_rate_lower_pct": (
+                    self.average_inflation_rate_lower.value
+                ),
+                "average_inflation_rate_upper_pct": (
+                    self.average_inflation_rate_upper.value
+                ),
                 "debt_interest_rate_pct": float(
                     self.debt_interest_rate.value or 0.0
                 ),
@@ -1700,6 +1841,12 @@ class _WealthPage:
                 ),
                 "state_pension_adjustment_rate_pct": float(
                     self.state_pension_adjustment_rate.value or 0.0
+                ),
+                "state_pension_adjustment_rate_lower_pct": (
+                    self.state_pension_adjustment_rate_lower.value
+                ),
+                "state_pension_adjustment_rate_upper_pct": (
+                    self.state_pension_adjustment_rate_upper.value
                 ),
             },
         }
@@ -1792,6 +1939,19 @@ class _WealthPage:
                                 ),
                                 self._commit_profile_edit,
                             )
+                            self.withdrawal_input = _commit_on_enter(
+                                ui.number(
+                                    label=self.t("profile.monthly_withdrawal"),
+                                    value=withdrawal_state[
+                                        "monthly_withdrawal"
+                                    ],
+                                    format="%.0f",
+                                    precision=0,
+                                    min=0,
+                                    step=50,
+                                ),
+                                self._commit_profile_edit,
+                            )
                             self.average_inflation_rate = _commit_on_enter(
                                 ui.number(
                                     label=self.t("profile.inflation"),
@@ -1805,6 +1965,26 @@ class _WealthPage:
                                 ),
                                 self._commit_profile_edit,
                             )
+                            (
+                                self.average_inflation_rate_lower,
+                                self.average_inflation_rate_upper,
+                            ) = _rate_bound_inputs(
+                                (
+                                    profile_state[
+                                        "average_inflation_rate_lower_pct"
+                                    ],
+                                    profile_state[
+                                        "average_inflation_rate_upper_pct"
+                                    ],
+                                ),
+                                (
+                                    self._commit_profile_edit,
+                                    self._commit_profile_edit,
+                                ),
+                                self.t("profile.inflation"),
+                                2,
+                                self.t,
+                            )
                             self.debt_interest_rate = _commit_on_enter(
                                 ui.number(
                                     label=self.t("profile.debt_interest"),
@@ -1815,19 +1995,6 @@ class _WealthPage:
                                     precision=2,
                                     min=0,
                                     step=0.1,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.withdrawal_input = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.monthly_withdrawal"),
-                                    value=withdrawal_state[
-                                        "monthly_withdrawal"
-                                    ],
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    step=50,
                                 ),
                                 self._commit_profile_edit,
                             )
@@ -1888,10 +2055,6 @@ class _WealthPage:
                                 )
                                 + self.t("common.pm_suffix")
                             )
-                            # Read-only: estimated early-retirement penalty.
-                            self.state_pension_penalty_display = ui.label("")
-                            # Read-only: total achieved monthly pension.
-                            self.state_pension_achieved_display = ui.label("")
                             self.state_pension_start_age = _commit_on_enter(
                                 ui.number(
                                     label=self.t("pension.start_age"),
@@ -1906,6 +2069,8 @@ class _WealthPage:
                                 ),
                                 self._commit_profile_edit,
                             )
+                            # Read-only: estimated early-retirement penalty.
+                            self.state_pension_penalty_display = ui.label("")
                             self.state_pension_adjustment_rate = (
                                 _commit_on_enter(
                                     ui.number(
@@ -1923,6 +2088,30 @@ class _WealthPage:
                                     self._commit_profile_edit,
                                 )
                             )
+                            (
+                                self.state_pension_adjustment_rate_lower,
+                                self.state_pension_adjustment_rate_upper,
+                            ) = _rate_bound_inputs(
+                                (
+                                    withdrawal_state[
+                                        "state_pension_adjustment_rate_lower_pct"
+                                    ],
+                                    withdrawal_state[
+                                        "state_pension_adjustment_rate_upper_pct"
+                                    ],
+                                ),
+                                (
+                                    self._commit_profile_edit,
+                                    self._commit_profile_edit,
+                                ),
+                                self.t("pension.adjustment_rate"),
+                                2,
+                                self.t,
+                            )
+                            # Read-only: total achieved monthly pension.
+                            self.state_pension_achieved_display = ui.label(
+                                ""
+                            ).classes("col-span-2")
 
                     with ui.card().classes(
                         "w-full p-3 fev-section"
@@ -1957,7 +2146,10 @@ class _WealthPage:
                     with ui.element("section").classes(
                         "fev-output fev-section"
                     ) as chart_section:
-                        _heading(self.t("forecast.chart"))
+                        _panel_header(
+                            self.t("forecast.chart"),
+                            self.t("panel.chart.help"),
+                        )
                         with ui.row().classes(
                             "w-full items-center justify-between"
                         ):

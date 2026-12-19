@@ -118,10 +118,82 @@
       logAxis: axis,
     };
   };
+
+  // Control points of the curve ECharts draws for a smoothed line (its
+  // line/poly.ts with smooth = 0.5), so that an edge of the range lies
+  // exactly on the total line where both have the same values.
+  const curve = (points) => {
+    const clamp = (value, a, b) =>
+      Math.max(Math.min(value, Math.max(a, b)), Math.min(a, b));
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const knots = [];
+    for (const point of points) {
+      if (!knots.length || distance(knots.at(-1), point) ** 2 >= 0.5) {
+        knots.push(point);
+      }
+    }
+    let leave = knots[0];
+    return knots.slice(1).map((knot, i) => {
+      const before = knots[i];
+      const after = knots[i + 2];
+      const segment = { from: before, leave, arrive: knot, to: knot };
+      if (after) {
+        const back = distance(before, knot);
+        const ahead = distance(knot, after);
+        segment.arrive = knot.map((at, axis) => {
+          const pull =
+            (after[axis] - before[axis]) * 0.5 * (ahead / (ahead + back));
+          const next = clamp(at + pull, at, after[axis]);
+          return clamp(at - ((next - at) * back) / ahead, at, before[axis]);
+        });
+        leave = knot.map((at, axis) =>
+          at + ((at - segment.arrive[axis]) * ahead) / back);
+      }
+      return segment;
+    });
+  };
+  // Draws the range of the total (see add_total_range in ui_view.py): one
+  // shape through all rows of [x, lower, upper], in the series color.
+  window.fevRenderRange = (params, api) => {
+    if (params.dataIndexInside !== 0) return null;
+    const edge = (dimension) => curve(
+      Array.from({ length: params.dataInsideLength }, (_, row) =>
+        api.coord([api.value(0, row), api.value(dimension, row)])));
+    const lower = edge(1);
+    const upper = edge(2);
+    if (!lower.length || !upper.length) return null;
+    const along = upper.map((s) => `C${[s.leave, s.arrive, s.to]}`);
+    const back = lower.reverse().map((s) => `C${[s.arrive, s.leave, s.from]}`);
+    const pathData =
+      `M${upper[0].from}${along.join("")}L${lower[0].to}${back.join("")}Z`;
+    return {
+      type: "path",
+      shape: { pathData },
+      style: { fill: api.visual("color"), opacity: 0.22 },
+    };
+  };
+
+  // NiceGUI replaces the whole option when the number of series changes and
+  // merges it by position otherwise. Replace it for any other change of the
+  // series, too, and keep the series hidden that the user hid.
+  const keepHiddenSeries = (chart) => {
+    const shape = (series) => series.map((s) => `${s.type} ${s.name}`).join();
+    const setOption = chart.setOption.bind(chart);
+    chart.setOption = (option, settings) => {
+      const old = chart.getOption();
+      if (!option.series || shape(option.series) === shape(old.series)) {
+        return setOption(option, settings);
+      }
+      const { selected } = old.legend[0];
+      const legend = { ...option.legend, selected };
+      return setOption({ ...option, legend }, { notMerge: true });
+    };
+  };
   const themeChart = () => {
     const element = document.querySelector(".fev-chart");
     const chart = element && getElement(element)?.chart;
     if (!chart) return false;
+    if (!Object.hasOwn(chart, "setOption")) keepHiddenSeries(chart);
     // setTheme() shows every series again; keep the ones the user hid.
     const selected = chart.getOption().legend[0].selected;
     chart.setTheme(chartTheme());
