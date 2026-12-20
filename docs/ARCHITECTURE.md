@@ -209,15 +209,14 @@ A test names the requirements of the [area specs](specs/README.md) that it check
 of the tests, without running them. It fails when a requirement has neither a test nor
 a place on the list of [requirements without a test](specs/untested.md), and when a
 marker or the list names an unknown ID. It cannot judge whether a test really checks
-the requirement, and it counts a test that is skipped: that is left to the review.
+the requirement, and it counts a marker on a test that pytest skips or never collects,
+such as one nested in a function. That is left to the review.
 
 The tests of the app are in [`tests/finev/`](../tests/finev/). `test_e2e.py` adds end-to-end coverage of the two runnable entry points
 — it launches `python -m finev.cli` (as `mise run run`) and `python -m finev.app` (as
 `mise run app`) as real subprocesses and asserts the CLI prints the forecast and the app
 server boots and serves the page (run on demand via `mise run test-e2e`).
-`test_ui_browser.py` drives the running page in headless Chromium for
-[UI-05](specs/web-ui.md#requirements) and [RANGE-03](specs/uncertainty.md#requirements);
-it is skipped where the browser is not installed (`mise run install-browsers`), which
+`test_ui_browser.py` drives the running page in headless Chromium; it is skipped where the browser is not installed (`mise run install-browsers`), which
 includes CI.
 
 ## Versioning and releases
