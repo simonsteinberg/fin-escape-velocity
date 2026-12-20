@@ -132,9 +132,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "asset.avd_contribute_note_on": (
             "From retirement until the payout starts at {start}, the "
-            "contribution comes out of your ETF and Cash. Living costs go "
-            "first, and selling ETF shares costs tax. Nothing is paid in "
-            "while you have debt, and less if the money runs short. The "
+            "contribution comes out of your ETF and Cash. Living costs and "
+            "debt go first, and selling ETF shares costs tax. Nothing is "
+            "paid in while you have debt, and less if the money runs short. The "
             "forecast assumes that the state subsidy continues and that your "
             "marginal tax rate stays the same. The subsidy generally requires eligibility, for "
             "example compulsory pension insurance, so the result can be too "
@@ -462,10 +462,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "asset.avd_contribute_note_on": (
             "Vom Ruhestand bis zum Auszahlungsbeginn mit {start} kommt der "
-            "Beitrag aus deinem ETF und Cash. Lebenshaltungskosten gehen vor, "
-            "und der Verkauf von ETF-Anteilen kostet Steuern. Solange du "
-            "Schulden hast, wird nichts eingezahlt, und entsprechend weniger, "
-            "wenn das Geld nicht reicht. Die Prognose nimmt an, dass die staatliche Förderung weiterläuft und dein "
+            "Beitrag aus deinem ETF und Cash. Lebenshaltungskosten und "
+            "Schulden gehen vor, und der Verkauf von ETF-Anteilen kostet "
+            "Steuern. Solange du Schulden hast, wird nichts eingezahlt, und "
+            "entsprechend weniger, wenn das Geld nicht reicht. Die Prognose nimmt an, dass die staatliche Förderung weiterläuft und dein "
             "Grenzsteuersatz gleich bleibt. Die Förderung setzt in der Regel "
             "eine Förderberechtigung voraus, zum Beispiel als "
             "Pflichtversicherte in der gesetzlichen Rentenversicherung. Das "

@@ -22,6 +22,11 @@ version is retired.
   `docs/specs/`, without changing any rule. Every requirement has a new stable ID;
   `docs/specs/README.md` maps the old numbers to the new ones. Templates for
   specs and changes are in `docs/templates/`.
+- Debt is now repaid automatically. Every month, after living costs, your ETF and
+  regular Cash assets repay debt from earlier months as far as they can. Selling ETF
+  shares for this is taxed as usual. A bAV, a Notgroschen and an Altersvorsorgedepot are
+  never used, and investment loans keep their own repayment plan. **Existing forecasts
+  with debt show other numbers.** Forecasts that never have debt stay the same.
 
 ## [0.7.0] - 2026-12-20
 
