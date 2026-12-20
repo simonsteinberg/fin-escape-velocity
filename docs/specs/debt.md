@@ -62,8 +62,7 @@ the floor for any span where no rescue follows, including permanently once none 
   rarely wanted.
 - **Rejected: repay only when the debt rate is above the gain rate.** It is harder to
   explain, and the gain is uncertain while the debt interest is not.
-- **Order.** The repayment comes before the Notgroschen top-up and before purchases,
-  because debt is expensive and the top-up is voluntary.
+- **Reason for the order.** Debt is expensive, and the Notgroschen top-up is voluntary.
 
 ## Requirements
 

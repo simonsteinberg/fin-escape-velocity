@@ -94,7 +94,7 @@ still corrects a spec that was wrong or incomplete.
 | `mise run release -- {patch\|minor\|major}` | Release (see Versioning) |
 
 Run one test: `mise run test -- tests/finev/test_forecast.py::test_name`.
-Coverage minimum is 58% (CI).
+Coverage minimum is 58% in CI (`mise run coverage`).
 
 ## Code and tests
 
