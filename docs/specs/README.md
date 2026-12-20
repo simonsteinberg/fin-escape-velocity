@@ -15,6 +15,7 @@ areas is in [ARCHITECTURE.md](../ARCHITECTURE.md). New files start from the
 | [State pension](state-pension.md) | `PENS` | The statutory state pension (DRV). |
 | [bAV (occupational pension)](bav.md) | `BAV` | Transfer and payout of an occupational pension. |
 | [VBLklassik pension](vblklassik.md) | `VBL` | The VBLklassik occupational pension of the public sector. |
+| [Part-time income](part-time-income.md) | `JOB` | Income from part-time work during a chosen period. |
 | [Altersvorsorgedepot](altersvorsorgedepot.md) | `AVD` | The state-subsidised Altersvorsorgedepot: contributions, state support, payout and tax. |
 | [Inheritance](inheritance.md) | `INH` | Inheritance events and Erbschaftsteuer. |
 | [Investments (planned purchases)](investments.md) | `INV` | Planned purchases, paid at once or financed by a loan. |

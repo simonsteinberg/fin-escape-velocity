@@ -60,6 +60,13 @@ _DEPOT_ROW_DEFAULTS: dict[str, Any] = {
     "avd_lump_sum_tax_rate_pct": "",
 }
 
+#: Input fields of a part-time income row with their defaults.
+_JOB_ROW_DEFAULTS: dict[str, Any] = {
+    "job_start_age": 60,
+    "job_end_age": 67,
+    "job_monthly_income": 0.0,
+}
+
 #: Highest tax rate (in percent) a depot row accepts; the engine rejects 100%.
 MAX_DEPOT_TAX_RATE_PCT = 99.0
 
@@ -161,6 +168,7 @@ def new_asset_row() -> dict[str, Any]:
         "investment_interest_rate_pct": DEFAULT_INVESTMENT_INTEREST_PCT,
         "investment_monthly_payment": DEFAULT_INVESTMENT_MONTHLY_PAYMENT,
         **_DEPOT_ROW_DEFAULTS,
+        **_JOB_ROW_DEFAULTS,
     }
 
 
@@ -392,6 +400,23 @@ def _coerce_depot_field(field: str, value: Any) -> Any:
         else MAX_DEPOT_TAX_RATE_PCT
     )
     return min(max(coerce_float(value, f"assets.{field}"), 0.0), upper)
+
+
+def _coerce_job_field(field: str, value: Any) -> Any:
+    """Coerce one ``job_*`` row value; negative values become zero.
+
+    Args:
+        field: The field name, a key of ``_JOB_ROW_DEFAULTS``.
+        value: The raw incoming value; empty means "use the default".
+
+    Returns:
+        The value to store.
+    """
+    if value in (None, ""):
+        return _JOB_ROW_DEFAULTS[field]
+    if field == "job_monthly_income":
+        return max(coerce_float(value, f"assets.{field}"), 0.0)
+    return max(coerce_int(value, f"assets.{field}"), 0)
 
 
 def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -662,6 +687,10 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
             field: _coerce_depot_field(field, row.get(field))
             for field in _DEPOT_ROW_DEFAULTS
         },
+        **{
+            field: _coerce_job_field(field, row.get(field))
+            for field in _JOB_ROW_DEFAULTS
+        },
     }
 
 
@@ -917,6 +946,18 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
             vbl_tax_rate=vbl_tax_rate,
         )
 
+    if asset_type == AssetType.PART_TIME_INCOME:
+        return Asset(
+            name=name,
+            asset_type=asset_type,
+            current_value=0.0,
+            active=active,
+            **{
+                field: _coerce_job_field(field, row.get(field))
+                for field in _JOB_ROW_DEFAULTS
+            },
+        )
+
     rate_pct = row.get("annual_gain_rate_pct")
     annual_rate: float | None
     if rate_pct is None or rate_pct == "":
@@ -1053,7 +1094,7 @@ def apply_type_change_defaults(
         row["investment_interest_rate_pct"] = DEFAULT_INVESTMENT_INTEREST_PCT
     if row.get("investment_monthly_payment") in (None, ""):
         row["investment_monthly_payment"] = DEFAULT_INVESTMENT_MONTHLY_PAYMENT
-    for field, default in _DEPOT_ROW_DEFAULTS.items():
+    for field, default in (_DEPOT_ROW_DEFAULTS | _JOB_ROW_DEFAULTS).items():
         row.setdefault(field, default)
 
 
@@ -1072,6 +1113,8 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
     """
     if field in _DEPOT_ROW_DEFAULTS:
         return _coerce_depot_field(field, value)
+    if field in _JOB_ROW_DEFAULTS:
+        return _coerce_job_field(field, value)
     if field in _GAIN_BOUND_FIELDS:
         return coerce_optional_rate(value, f"assets.{field}")
     if field == "bav_strategy":

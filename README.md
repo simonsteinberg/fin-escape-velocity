@@ -42,6 +42,9 @@ In the app you can also add a state-subsidised pension depot
 (Altersvorsorgedepot, from 2027). The rules and their sources are in
 [docs/sources/altersvorsorgedepot.md](docs/sources/altersvorsorgedepot.md).
 
+You can also add part-time income with a start age, an end age and a monthly
+amount after taxes. It rises with inflation and covers living costs first.
+
 Rates can take an optional lower and upper bound. The chart then shades the
 range of the total between the worst and the best case within these bounds.
 

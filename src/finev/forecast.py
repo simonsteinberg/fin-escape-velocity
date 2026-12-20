@@ -235,6 +235,30 @@ def _validate_investment(asset: Asset) -> None:
         )
 
 
+def _validate_part_time_income(asset: Asset) -> None:
+    """Validate one part-time income (``AssetType.PART_TIME_INCOME``).
+
+    Args:
+        asset: The active part-time income to check.
+
+    Raises:
+        ValueError: If the amount is negative or not finite, the start age is
+            negative, or the end age does not come after the start age.
+    """
+    label = f"Asset '{asset.name}'"
+    if not math.isfinite(asset.job_monthly_income):
+        raise ValueError(f"{label} monthly income must be a finite number")
+    if asset.job_monthly_income < 0:
+        raise ValueError(f"{label} monthly income must be non-negative")
+    if asset.job_start_age < 0:
+        raise ValueError(f"{label} income start age must be non-negative")
+    if asset.job_end_age <= asset.job_start_age:
+        raise ValueError(
+            f"{label} income end age ({asset.job_end_age}) must be greater "
+            f"than the start age ({asset.job_start_age})"
+        )
+
+
 def _validate_depot(asset: Asset) -> None:
     """Validate the Altersvorsorgedepot inputs against the legal limits.
 
@@ -363,6 +387,11 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
 
         if asset.asset_type == AssetType.INVESTMENT:
             _validate_investment(asset)
+            continue
+
+        if asset.asset_type == AssetType.PART_TIME_INCOME:
+            if asset.active:
+                _validate_part_time_income(asset)
             continue
 
         if asset.current_value < 0:
@@ -645,6 +674,8 @@ class _EngineParams:
     inheritance_events: list[tuple[int, float, InheritanceRelationship]]
     # Active VBLklassik assets paying lifelong pension income.
     vbl_assets: list[Asset]
+    # Active part-time incomes that pay at least once within the plan.
+    part_time_incomes: list[Asset]
     # Active Notgroschen buffers as (index, asset); never withdrawn from.
     notgroschen_indices: list[tuple[int, Asset]]
     # Active planned purchases with their (pre-computed) loan interest rate.
@@ -770,6 +801,47 @@ def _build_depot_plan(
     )
 
 
+def _part_time_incomes(
+    metadata: ForecastMetadata,
+    assets_list: list[Asset],
+    *,
+    has_credit_target: bool,
+) -> list[Asset]:
+    """Return the active part-time incomes that pay within the plan.
+
+    Args:
+        metadata: Derived timeline boundaries.
+        assets_list: All assets of the run.
+        has_credit_target: Whether an ETF or regular Cash asset can receive
+            the income that the living costs leave over.
+
+    Returns:
+        The part-time incomes with at least one payment.
+
+    Raises:
+        ValueError: If there is such an income but no asset to receive it.
+    """
+    # Month 0 is only the seeded state, so the first payment comes after it.
+    first_month = metadata.start_age_months + 1
+    incomes = [
+        asset
+        for asset in assets_list
+        if asset.asset_type == AssetType.PART_TIME_INCOME
+        and asset.active
+        and asset.job_monthly_income > 0
+        and asset.job_end_age * 12 > first_month
+        and asset.job_start_age * 12 <= metadata.end_age_months
+    ]
+    # Without a home for the surplus the money would vanish, so the plan is
+    # refused up front, as for an Altersvorsorgedepot.
+    if incomes and not has_credit_target:
+        raise ValueError(
+            "A part-time income requires at least one active ETF or Cash "
+            "asset (not a Notgroschen) to receive what is left over"
+        )
+    return incomes
+
+
 def _build_engine_params(
     profile: UserProfile,
     metadata: ForecastMetadata,
@@ -780,8 +852,8 @@ def _build_engine_params(
     """Build the immutable per-run context and validate cross-asset rules.
 
     Raises:
-        ValueError: If a bAV transfer lacks a required ETF or Cash target, or
-            the Altersvorsorgedepot cannot be run (see
+        ValueError: If a bAV transfer or a part-time income lacks a required
+            ETF or Cash target, or the Altersvorsorgedepot cannot be run (see
             :func:`_build_depot_plan`).
     """
     # Only consider active assets for allocation targets and transfer checks.
@@ -884,6 +956,11 @@ def _build_engine_params(
         pension_target_index=pension_target_index,
         inheritance_events=inheritance_events,
         vbl_assets=vbl_assets,
+        part_time_incomes=_part_time_incomes(
+            metadata,
+            assets_list,
+            has_credit_target=bool(etf_indices or cash_indices),
+        ),
         notgroschen_indices=notgroschen_indices,
         investment_plans=investment_plans,
         depot=_build_depot_plan(
@@ -1026,40 +1103,70 @@ def _apply_contributions(
     state.net_cashflow += float(sum(contributions))
 
 
-def _apply_pre_retirement_pension(
+def _inflation_multiplier(params: _EngineParams, age_months: int) -> float:
+    """Return the price level of a month relative to the forecast start."""
+    return _compound_growth_multiplier(
+        params.profile.average_inflation_rate,
+        age_months - params.metadata.start_age_months,
+    )
+
+
+def _part_time_income_for_month(
+    params: _EngineParams, age_months: int
+) -> float:
+    """Return the combined part-time income for the given month.
+
+    The entered amounts are after taxes and in today's money, so they rise
+    with inflation like the withdrawal target.
+    """
+    income = sum(
+        asset.job_monthly_income
+        for asset in params.part_time_incomes
+        if asset.job_start_age * 12 <= age_months < asset.job_end_age * 12
+    )
+    return income * _inflation_multiplier(params, age_months)
+
+
+def _apply_pre_retirement_income(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
 ) -> None:
-    """Invest pension drawn while still working into the target asset.
+    """Invest pension and part-time income before retirement.
 
-    When the state (DRV) or VBLklassik pension starts before retirement, the user
-    is still working yet already receiving that pension. The combined net monthly
-    pension is invested in the pre-retirement target (highest-gain-rate ETF, or
-    Cash fallback), increasing both its balance and cost basis, and booked as
-    positive net cashflow. With no eligible target the income is dropped. This
-    runs only in pre-retirement months; from retirement onward the pensions
-    instead offset the withdrawal target (see :func:`_apply_withdrawal`).
+    When the state (DRV) or VBLklassik pension starts before retirement, the
+    user is still working yet already receiving that pension. The combined net
+    monthly pension, plus any part-time income, is invested in the
+    pre-retirement target (highest-gain-rate ETF, or Cash fallback),
+    increasing both its balance and cost basis, and booked as positive net
+    cashflow. With no eligible target a pension is dropped (a part-time income
+    is refused at the start, see :func:`_part_time_incomes`). This runs only in
+    pre-retirement months; from retirement onward the income instead offsets
+    the withdrawal target (see :func:`_apply_withdrawal`).
     """
     if params.pension_target_index is None:
         return
-    net_pension = _net_state_pension_for_month(
-        metadata=params.metadata,
-        state_pension=params.withdrawal.state_pension,
-        age_months=age_months,
-        config=params.config,
-    ) + _net_vbl_pension_for_month(
-        metadata=params.metadata,
-        vbl_assets=params.vbl_assets,
-        age_months=age_months,
-        config=params.config,
+    net_income = (
+        _net_state_pension_for_month(
+            metadata=params.metadata,
+            state_pension=params.withdrawal.state_pension,
+            age_months=age_months,
+            config=params.config,
+        )
+        + _net_vbl_pension_for_month(
+            metadata=params.metadata,
+            vbl_assets=params.vbl_assets,
+            age_months=age_months,
+            config=params.config,
+        )
+        + _part_time_income_for_month(params, age_months)
     )
-    if net_pension <= 0:
+    if net_income <= 0:
         return
     target = params.pension_target_index
-    state.balances[target] += net_pension
-    state.cost_bases[target] += net_pension
-    state.net_cashflow += net_pension
+    state.balances[target] += net_income
+    state.cost_bases[target] += net_income
+    state.net_cashflow += net_income
 
 
 def _pays_into_depot_in_retirement(
@@ -1293,18 +1400,18 @@ def _apply_withdrawal(
     """Withdraw the inflated net target proportionally across assets, after tax.
 
     The net monthly target is inflated to the current month and reduced by the
-    net state and VBLklassik pensions, then by the net payout of an
-    Altersvorsorgedepot; whatever remains is drawn from the withdrawable
-    assets by :func:`_draw_from_assets`. A depot payout beyond the need is
-    credited to the other assets, so depot money never disappears.
+    net state and VBLklassik pensions, then by part-time income, then by the
+    net payout of an Altersvorsorgedepot; whatever remains is drawn from the
+    withdrawable assets by :func:`_draw_from_assets`. Part-time income and a
+    depot payout beyond the need are credited to the other assets, so neither
+    ever disappears.
+
+    Part-time income comes from outside the portfolio: the part spent here
+    never touches it, so only the rest appears in ``net_cashflow``.
     """
-    months_since_start = age_months - params.metadata.start_age_months
-    inflation_multiplier = _compound_growth_multiplier(
-        params.profile.average_inflation_rate, months_since_start
-    )
-    withdrawal_target = (
-        float(params.withdrawal.monthly_withdrawal) * inflation_multiplier
-    )
+    withdrawal_target = float(
+        params.withdrawal.monthly_withdrawal
+    ) * _inflation_multiplier(params, age_months)
     net_pension = _net_state_pension_for_month(
         metadata=params.metadata,
         state_pension=params.withdrawal.state_pension,
@@ -1317,10 +1424,17 @@ def _apply_withdrawal(
         config=params.config,
     )
     withdrawal_target = max(withdrawal_target - net_pension, 0.0)
+    part_time_income = _part_time_income_for_month(params, age_months)
+    spent_from_income = min(part_time_income, withdrawal_target)
+    withdrawal_target -= spent_from_income
+    unspent_income = part_time_income - spent_from_income
+    state.net_cashflow += unspent_income
     spent_from_depot = min(depot_income, withdrawal_target)
     withdrawal_target -= spent_from_depot
     state.net_cashflow -= spent_from_depot
-    _credit_to_portfolio(params, state, depot_income - spent_from_depot)
+    _credit_to_portfolio(
+        params, state, unspent_income + depot_income - spent_from_depot
+    )
     if withdrawal_target <= 0:
         return
     _draw_from_assets(params, state, withdrawal_target, age_months)
@@ -1789,7 +1903,7 @@ def forecast_wealth(
             _apply_inheritance(params, state, age_months)
             if age_months < metadata.retirement_age_months:
                 _apply_contributions(params, state, age_months)
-                _apply_pre_retirement_pension(params, state, age_months)
+                _apply_pre_retirement_income(params, state, age_months)
             # A contribution paid in retirement comes last, from what the month
             # leaves over, and its year is settled after it. No payout can fall
             # in such a month, because the contributions stop before it.

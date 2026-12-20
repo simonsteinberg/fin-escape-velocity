@@ -795,3 +795,57 @@ def test_delete_click_right_after_a_value_edit_is_not_lost(
     page.get_by_role("button", name="Delete asset").first.click(delay=150)
     expect(page.locator(".fev-asset")).to_have_count(1)
     expect(page.get_by_label("Name", exact=True)).to_have_value("B")
+
+
+@pytest.mark.parametrize(
+    ("language", "type_label", "income_label"),
+    [
+        ("en", "Part-time income", "Monthly income after taxes"),
+        ("de", "Teilzeiteinkommen", "Monatliches Einkommen nach Steuern"),
+    ],
+)
+@pytest.mark.parametrize("width", [1600, 390])
+@pytest.mark.spec("JOB-08")
+def test_part_time_income_updates_the_chart_and_survives_a_reload(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    width: int,
+    language: str,
+    type_label: str,
+    income_label: str,
+) -> None:
+    # Enough savings to stay out of debt, whose limit would hide the income.
+    rows = [
+        new_asset_row() | {"name": "World", "current_value": 200_000},
+        new_asset_row() | {"name": "Job"},
+    ]
+    (tmp_path / "state.json").write_text(
+        json.dumps({"language": language, "assets": rows})
+    )
+    page = _open(browser, app_url, width)
+    total_at_end = """() => getElement(document.querySelector(".fev-chart"))
+      .chart.getOption().series.find((s) => s.name === "total")
+      .data.at(-1)"""
+    row = page.locator(".fev-asset").nth(1)
+    row.get_by_role("combobox").click()
+    page.get_by_role("option", name=type_label, exact=True).click()
+    income = row.get_by_label(income_label)
+    expect(income).to_have_value("0")
+    before = page.evaluate(total_at_end)
+
+    income.fill("1200")
+    income.press("Enter")
+    page.wait_for_function(
+        f"(old) => JSON.stringify(({total_at_end})()) !== JSON.stringify(old)",
+        arg=before,
+    )
+    after = page.evaluate(total_at_end)
+    cut = page.evaluate(_CUT_LABELS_JS)
+    page.reload()
+    page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
+
+    assert income_label not in cut
+    expect(income).to_have_value("1200")
+    expect(row.get_by_role("combobox")).to_have_value(type_label)
+    assert page.evaluate(total_at_end) == after

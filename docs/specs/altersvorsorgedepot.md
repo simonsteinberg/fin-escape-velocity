@@ -117,15 +117,15 @@ began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
 
-**Where the money goes.** The net one-time payment is credited like the refund,
-before and in retirement: it repays debt, and the rest goes to the ETF assets by
-balance weight (in equal parts if all are empty), or to Cash without any ETF. This
-happens before the growth step, so it earns that month's gain. The row says so.
-The net instalment covers the withdrawal need that is left after the pensions;
-any surplus, and the whole instalment before retirement, is credited the same
-way. Depot money is therefore never lost. An active depot without any ETF or
-regular Cash asset to receive it is rejected, and so is a second active depot,
-because the subsidy is granted per person.
+**Where the money goes.** The net one-time payment is credited like the refund, before
+and in retirement: it repays debt, and the rest goes to the ETF assets by balance weight
+(in equal parts if all are empty), or to Cash without any ETF. This happens before the
+growth step, so it earns that month's gain. The row says so. The net instalment covers
+the withdrawal need that is left after the pensions and any part-time income
+([part-time-income.md](part-time-income.md#rules)); any surplus, and the whole
+instalment before retirement, is credited the same way. Depot money is therefore never
+lost. An active depot without any ETF or regular Cash asset to receive it is rejected,
+and so is a second active depot, because the subsidy is granted per person.
 
 **Tax on payouts.** Capital resting on subsidised contributions, allowances and
 their gains is taxed in full at the rate for that kind of payout (§ 22 Nr. 5

@@ -22,6 +22,7 @@ end age (default 100), accounting for:
 - statutory state pension (**DRV**) income that offsets withdrawals,
 - **VBLklassik** public-sector occupational pension as a lifelong, income-taxed
   annuity that offsets withdrawals,
+- **part-time income** during a chosen period, before or in retirement,
 - the state-subsidised **Altersvorsorgedepot** (from 2027) with allowances, tax
   refund and two payout options,
 - inheritance events with **Erbschaftsteuer** by heir class,
@@ -102,7 +103,7 @@ contain no domain math.
 | [`models.py`](../src/finev/models.py) | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums (`AssetType`, `BAVStrategy`, `AllocationStrategy`, `InheritanceRelationship`); default gain rates. | ✅ |
 | [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer parameters and derived rates. | ✅ |
 | [`forecast.py`](../src/finev/forecast.py) | The calculation engine: validates inputs, builds an immutable per-run context, runs the monthly pipeline, returns a pandas `DataFrame`. | ✅ |
-| [`uncertainty.py`](../src/finev/uncertainty.py) | Worst and best case of the total: builds the two scenarios from the rate bounds, runs the engine and returns the lower and upper total per month. | ✅ |
+| [`uncertainty.py`](../src/finev/uncertainty.py) | Worst and best case of the total: builds the scenarios from the rate bounds, runs the engine and returns the lower and upper total per month. | ✅ |
 | [`pension.py`](../src/finev/pension.py) | DRV state-pension **display** estimates (growth-per-working-year, early-retirement penalty, pension at start). No I/O. | ✅ |
 | [`altersvorsorge.py`](../src/finev/altersvorsorge.py) | Altersvorsorgedepot rules: allowances, tax refund, contribution maximum, payout instalment and the taxable part of a payout. No I/O, no timeline. | ✅ |
 | [`i18n.py`](../src/finev/i18n.py) | UI internationalization: the English/German translation catalog and lookup helpers (`translate`, `normalize_language`, `make_translator`), with English→key fallback. No NiceGUI dependency. | ✅ |
@@ -126,9 +127,11 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 `_EngineParams`:
 
 1. `_apply_inheritance` — credit net inheritance proceeds due this month.
-2. `_apply_contributions` *(pre-retirement)*, then `_settle_depot_year` and
+2. `_apply_contributions` and `_apply_pre_retirement_income` (pensions and part-time
+   income) *(pre-retirement)*, then `_settle_depot_year` and
    `_apply_depot_payout` for an Altersvorsorgedepot (both phases), then
-   `_apply_withdrawal` *(post-retirement)*. An Altersvorsorgedepot contribution after
+   `_apply_withdrawal` *(post-retirement)*, which first uses the pensions, part-time
+   income and the depot payout. An Altersvorsorgedepot contribution after
    retirement and its year settlement run after step 5 instead
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
 3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash

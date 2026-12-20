@@ -114,6 +114,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.investment_age": "Age at purchase",
         "asset.investment_interest": "Loan interest (% p.a.)",
         "asset.investment_monthly_payment": "Monthly repayment",
+        "asset.type_part_time_income": "Part-time income",
+        "asset.job_start_age": "Start age",
+        "asset.job_end_age": "End age",
+        "asset.job_monthly_income": "Monthly income after taxes",
         "asset.avd_children": "Children with Kindergeld",
         "asset.avd_child_benefit_end_age": "Your age when Kindergeld ends",
         "asset.avd_marginal_tax_rate": "Marginal tax rate today (%)",
@@ -326,7 +330,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "adjustment or an asset's annual gain. The worst case assumes the "
             "lowest gain of every asset, the lowest pension adjustment and "
             "the highest inflation, all at once and for the whole time; the "
-            "best case assumes the opposite. A missing bound counts as your "
+            "best case assumes the opposite. A part-time income rises with "
+            "inflation, so with one both cases are also tried with the "
+            "other inflation bound. A missing bound counts as your "
             "normal rate. The range says nothing about how likely a result "
             "is."
         ),
@@ -345,13 +351,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "panel.assets.help": (
             "Your wealth building blocks. Add ETF, bAV (occupational pension), "
-            "Cash, Inheritance, VBLklassik, Investment or "
-            "Altersvorsorgedepot entries; each type "
+            "Cash, Inheritance, VBLklassik, Investment, "
+            "Altersvorsorgedepot or Part-time income entries; each type "
             "shows only the fields relevant to it. An investment is a planned "
             "purchase at a given age, paid in one go or financed by a loan you "
             "repay monthly; it is paid out of your assets, and what you buy is "
-            "not tracked as wealth. Use the eye icon to include or exclude an "
-            "asset for what-if scenarios. The annual contribution change "
+            "not tracked as wealth. A part-time income is entered in today's "
+            "money and rises with inflation. It is paid until the month "
+            "before the end age. In retirement it covers your living costs "
+            "first, and the rest is invested. Use the eye icon to include or "
+            "exclude an asset for what-if scenarios. The annual contribution change "
             "adapts the monthly contribution once per forecast year (e.g. to "
             "keep pace with inflation); it may be negative, but a contribution "
             "never drops below zero. The optional bounds of the annual "
@@ -444,6 +453,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.investment_age": "Alter beim Kauf",
         "asset.investment_interest": "Kreditzins (% p. a.)",
         "asset.investment_monthly_payment": "Monatliche Rate",
+        "asset.type_part_time_income": "Teilzeiteinkommen",
+        "asset.job_start_age": "Startalter",
+        "asset.job_end_age": "Endalter",
+        "asset.job_monthly_income": "Monatliches Einkommen nach Steuern",
         "asset.avd_children": "Kinder mit Kindergeld",
         "asset.avd_child_benefit_end_age": "Dein Alter am Kindergeld-Ende",
         "asset.avd_marginal_tax_rate": "Grenzsteuersatz heute (%)",
@@ -677,7 +690,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "schlechteste Fall nimmt die niedrigste Rendite jedes "
             "Vermögenswerts, die niedrigste Rentenanpassung und die höchste "
             "Inflation an, alles zugleich und über die ganze Zeit; der beste "
-            "Fall das Gegenteil. Für eine fehlende Grenze gilt dein normaler "
+            "Fall das Gegenteil. Ein Teilzeiteinkommen steigt mit der "
+            "Inflation. Gibt es eines, werden beide Fälle auch mit der "
+            "jeweils anderen Inflationsgrenze gerechnet. Für eine fehlende Grenze gilt dein normaler "
             "Wert. Die Spanne sagt nichts darüber, wie wahrscheinlich ein "
             "Ergebnis ist."
         ),
@@ -697,11 +712,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "panel.assets.help": (
             "Deine Vermögensbausteine. Füge ETF, bAV, Cash, Erbschaft, "
-            "VBLklassik, Anschaffungen oder ein Altersvorsorgedepot hinzu; jeder Typ zeigt nur die "
+            "VBLklassik, Anschaffungen, ein Altersvorsorgedepot oder ein "
+            "Teilzeiteinkommen hinzu; jeder Typ zeigt nur die "
             "relevanten Felder. Eine Anschaffung ist ein geplanter Kauf in "
             "einem bestimmten Alter, auf einmal bezahlt oder über einen "
             "Kredit finanziert, den du monatlich tilgst; sie wird aus deinem "
-            "Vermögen bezahlt, das Gekaufte zählt nicht als Vermögen. Mit "
+            "Vermögen bezahlt, das Gekaufte zählt nicht als Vermögen. Ein "
+            "Teilzeiteinkommen gibst du in heutigem Geld ein, es steigt mit "
+            "der Inflation. Es wird bis zum Monat vor dem Endalter gezahlt. "
+            "Im Ruhestand deckt es zuerst deine Lebenshaltungskosten, der "
+            "Rest wird angelegt. Mit "
             "dem Augen-Symbol kannst du einen Vermögenswert für Was-wäre-wenn-"
             "Szenarien ein- oder ausblenden. Die jährliche Beitragsanpassung "
             "verändert den monatlichen Beitrag einmal pro Prognosejahr (z. B. "

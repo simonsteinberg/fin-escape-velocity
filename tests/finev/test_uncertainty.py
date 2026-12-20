@@ -251,6 +251,60 @@ def test_range_contains_the_base_line_where_a_better_rate_costs_money() -> (
     assert upper[120] == favourable[120] > base[120] == lower[120]
 
 
+@pytest.mark.spec("RANGE-05")
+def test_income_range_covers_both_inflation_ends() -> None:
+    # Before retirement the income is saved, so low inflation is worse there.
+    profile = UserProfile(
+        current_age_years=50,
+        retirement_age=67,
+        end_age=70,
+        average_inflation_rate=0.02,
+        average_inflation_rate_lower=0.0,
+        average_inflation_rate_upper=0.05,
+    )
+    etf = _etf(
+        current_value=10_000.0,
+        annual_gain_rate_lower=0.04,
+        annual_gain_rate_upper=0.08,
+    )
+    job = Asset(
+        "Job",
+        AssetType.PART_TIME_INCOME,
+        0.0,
+        job_monthly_income=2_000.0,
+        job_start_age=50,
+        job_end_age=70,
+    )
+    plan = WithdrawalPlan(monthly_withdrawal=1_500.0)
+
+    def case(gain: float, inflation: float, *more: Asset) -> list[float]:
+        return _total(
+            UserProfile(
+                current_age_years=50,
+                retirement_age=67,
+                end_age=70,
+                average_inflation_rate=inflation,
+            ),
+            [_etf(current_value=10_000.0, annual_gain_rate=gain), *more],
+            plan,
+        )
+
+    lower, upper = _range(profile, [etf, job], plan)
+
+    assert lower[-1] == case(0.04, 0.0, job)[-1] < case(0.04, 0.05, job)[-1]
+    assert upper[-1] == case(0.08, 0.05, job)[-1] > case(0.08, 0.0, job)[-1]
+
+    # Without a paid income only the two usual cases count.
+    for idle in (
+        replace(job, active=False),
+        replace(job, job_monthly_income=0.0),
+    ):
+        lower, upper = _range(profile, [etf, idle], plan)
+        assert (lower, upper) == _range(profile, [etf], plan)
+        assert lower[-1] == case(0.04, 0.05)[-1]
+        assert upper[-1] == case(0.08, 0.0)[-1]
+
+
 def test_range_follows_depot_contributions_after_retirement() -> None:
     plan = WithdrawalPlan(monthly_withdrawal=1_000.0)
     etf = _etf(annual_gain_rate_lower=0.02, annual_gain_rate_upper=0.08)
@@ -389,6 +443,15 @@ def _random_case(
             0.0,
             inheritance_gross_amount=rng.choice([0.0, 150_000.0]),
             inheritance_age=age + rng.randint(1, 20),
+        ),
+        Asset(
+            "Job",
+            AssetType.PART_TIME_INCOME,
+            0.0,
+            active=rng.random() < 0.7,
+            job_monthly_income=rng.uniform(0, 3_000),
+            job_start_age=age + rng.randint(-2, 10),
+            job_end_age=age + rng.randint(11, 25),
         ),
     ]
     plan = WithdrawalPlan(
