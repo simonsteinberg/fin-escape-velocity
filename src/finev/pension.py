@@ -6,7 +6,8 @@ UI code, so they can be unit-tested in isolation.
 
 The forecast engine computes the *net* pension actually used to offset
 withdrawals in :func:`finev.forecast._net_state_pension_for_month`; the functions
-here produce the **display-only** estimates the design doc calls for.
+here produce the **display-only** estimates that
+``docs/specs/state-pension.md`` calls for.
 """
 
 from __future__ import annotations

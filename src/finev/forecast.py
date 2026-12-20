@@ -1216,7 +1216,8 @@ def _withdrawable_indices(
     configured bAV retirement age has been reached. An Altersvorsorgedepot is
     never withdrawable: it pays out by its own plan only. A Cash asset marked as a
     Notgroschen is never withdrawable — that is the whole point of the buffer
-    (§7.13) — so a need it could have covered is borrowed instead.
+    (``docs/specs/notgroschen.md``) — so a need it could have covered is
+    borrowed instead.
     """
     return [
         i
@@ -1379,8 +1380,9 @@ def _draw_from_assets(
     """Fund a net cash need from the withdrawable assets, after tax.
 
     Sells assets (see :func:`_sell_assets`) and borrows any remainder they
-    could not cover. Used both for the post-retirement withdrawal (§7.4) and
-    for investment purchases and loan payments (§7.12), which can also fall in
+    could not cover. Used both for the post-retirement withdrawal
+    (``docs/specs/withdrawals.md``) and for investment purchases and loan
+    payments (``docs/specs/investments.md``), which can also fall in
     pre-retirement months.
 
     Args:

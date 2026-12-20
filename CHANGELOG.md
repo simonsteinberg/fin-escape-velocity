@@ -10,6 +10,13 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- Split the design document into `docs/ARCHITECTURE.md` and one spec per area in
+  `docs/specs/`, without changing any rule. Every requirement has a new stable ID;
+  `docs/specs/README.md` maps the old numbers to the new ones. Templates for
+  specs and changes are in `docs/templates/`.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

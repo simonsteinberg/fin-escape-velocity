@@ -2,7 +2,8 @@
 
 Evidence for the `AVD_*` values in [`config.json`](../../src/finev/config.json)
 and the rules in [`altersvorsorge.py`](../../src/finev/altersvorsorge.py). How
-the forecast applies them is described in the design doc, section 7.14.
+the forecast applies them is described in
+[specs/altersvorsorgedepot.md](../specs/altersvorsorgedepot.md).
 
 All pages were retrieved on **2026-12-19**. The promulgated law takes precedence
 over every other source. Drafts and older web pages name different rates.
