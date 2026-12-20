@@ -18,6 +18,9 @@ version is retired.
 
 ### Changed
 
+- `mise run app` prints a single URL and opens it in the default browser, on WSL the
+  Windows one. Set `WEALTH_APP_OPEN_BROWSER=0` to start without a browser. The app now
+  listens on `127.0.0.1` only, so other devices on the network can no longer reach it.
 - Split the design document into `docs/ARCHITECTURE.md` and one spec per area in
   `docs/specs/`, without changing any rule. Every requirement has a new stable ID;
   `docs/specs/README.md` maps the old numbers to the new ones. Templates for
@@ -27,6 +30,11 @@ version is retired.
   shares for this is taxed as usual. A bAV, a Notgroschen and an Altersvorsorgedepot are
   never used, and investment loans keep their own repayment plan. **Existing forecasts
   with debt show other numbers.** Forecasts that never have debt stay the same.
+
+### Fixed
+
+- `mise run app` moves on to the next free port when its first one is in use. It used to
+  stop with "address already in use".
 
 ## [0.7.0] - 2026-12-20
 

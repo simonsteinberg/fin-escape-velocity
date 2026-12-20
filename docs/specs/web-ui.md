@@ -9,7 +9,10 @@ The NiceGUI page: layout, chart, theme, help, disclaimer, languages and CSV expo
 ### Web app (NiceGUI)
 
 `mise run app` launches `python -m finev.app`, which serves the page at `/` on the
-first free port from 8081 (override with `WEALTH_APP_PORT`). The page
+first free port from 8081 (override with `WEALTH_APP_PORT`). It listens on
+`127.0.0.1` only, so there is one URL and other devices on the network cannot reach
+the app. The URL opens in the default browser, which on WSL is the Windows one;
+`WEALTH_APP_OPEN_BROWSER=0` turns that off, for example in automated runs. The page
 (`_WealthPage`) follows the page frame of the `claude_artifact_templates` design
 system, with petrol in place of its indigo accent:
 
@@ -188,3 +191,9 @@ inputs surface as a negative notification and emit no download.
 - **UI-06** At 1600px and 390px the notice is visible in the results column, and it
   changes with the language toggle. The About window holds the long text in both
   languages.
+- **UI-07** `mise run app` listens on `127.0.0.1` only, prints exactly one URL and opens
+  that URL in the default browser, unless `WEALTH_APP_OPEN_BROWSER=0`. If no browser can
+  be opened, the app still runs.
+- **UI-08** If a port is in use, on `127.0.0.1` or on all addresses, the app takes the
+  next free one, and the printed and opened URL is the one of the new instance. After 50
+  ports in use it stops with an error.

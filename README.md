@@ -16,9 +16,15 @@ Launch the NiceGUI app:
 ```bash
 mise run app
 ```
-Open http://localhost:8081. To override the starting port:
+It prints one URL, http://127.0.0.1:8081 or the next free port, and opens it in
+your default browser (on WSL, the Windows one). The app is reachable only from this
+computer, not from other devices on your network. To override the starting port:
 ```bash
 WEALTH_APP_PORT=8090 mise run app
+```
+To start it without opening a browser:
+```bash
+WEALTH_APP_OPEN_BROWSER=0 mise run app
 ```
 The task runs `python -m finev.app` through uv, so it does not depend on a pre-installed `finev-app` launcher.
 
@@ -86,7 +92,7 @@ mise run setup-repo -- workflow_engine
 | `mise install` | Install toolchain versions defined in `mise.toml`. |
 | `mise run sync` | Install project dependencies with uv. |
 | `mise run run` | Run the console forecast and print yearly totals. |
-| `mise run app` | Launch the NiceGUI app on the first available port (default 8081). |
+| `mise run app` | Launch the NiceGUI app on the first available port (default 8081) and open it in the browser. |
 | `mise run format` | Format code with Ruff. |
 | `mise run format-check` | Check formatting without writing changes. |
 | `mise run lint` | Run Ruff lint checks. |
