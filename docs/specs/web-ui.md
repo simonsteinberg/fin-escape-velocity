@@ -103,6 +103,9 @@ surface of both schemes (checked in `test_ui_theme.py`). The font stack names
 Figtree first (used only where it is installed), then Roboto, which NiceGUI serves
 locally; the app loads nothing from an external host.
 
+The shaded area for the range of the total is described in
+[uncertainty.md](uncertainty.md#display-in-the-web-app).
+
 **Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and
 Python does not know the scheme `auto` resolves to. `static/frame.js` therefore
 builds an ECharts theme from the active tokens in the browser and applies it with

@@ -29,6 +29,14 @@ gain-rate override, a monthly contribution, an annual **contribution adaption**
 `active` toggle. ETF/Cash/bAV also carry *unrealized gains* in the UI, which is
 converted to an `initial_cost_basis = current_value − unrealized_gains`.
 
+The extra fields of each asset type are in the specs for
+[Notgroschen](notgroschen.md#inputs-and-defaults), [bAV](bav.md#inputs-and-defaults),
+[VBLklassik](vblklassik.md#inputs-and-defaults),
+[inheritance](inheritance.md#inputs-and-defaults),
+[investments](investments.md#inputs-and-defaults) and
+[Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The bounds on the
+gain rate are in [uncertainty.md](uncertainty.md#inputs-and-defaults).
+
 #### Default annual gain rates (`models.DEFAULT_ANNUAL_GAIN_RATES`)
 
 | Asset type | Default annual gain rate |

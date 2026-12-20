@@ -23,6 +23,9 @@ start age for `income`.
   income, taxed at the full effective rate; the principal is **frozen** (does not
   compound) in payout months. Before that age, it compounds normally.
 
+The full effective rate is defined in
+[etf-and-tax.md](etf-and-tax.md#inputs-and-defaults).
+
 ## Requirements
 
 - **BAV-01** bAV transfer at a configurable single retirement age (+ ETF ratio) and bAV

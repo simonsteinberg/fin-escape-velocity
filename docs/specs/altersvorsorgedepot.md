@@ -186,6 +186,13 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   earns that month's gain, before and in retirement, with one or several ETFs and with
   empty ones; debt is repaid first.
 
+## Out of scope
+
+- No lifelong annuity (*Leibrente*) from an Altersvorsorgedepot: it needs an
+  insurer's annuity factor. Only the payout plan (*Auszahlungsplan*) is modelled.
+- No early withdrawal (housing, *schädliche Verwendung*) and no inheritance of an
+  Altersvorsorgedepot.
+
 ## Sources
 
 The legal basis is collected in

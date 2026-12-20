@@ -55,11 +55,10 @@ engine.
   people are supported instead through named **settings profiles** persisted via
   a pluggable store (local disk today; an S3/database backend can be added by
   implementing the same interface).
-- No lifelong annuity (*Leibrente*) from an Altersvorsorgedepot: it needs an
-  insurer's annuity factor. Only the payout plan (*Auszahlungsplan*) is modelled.
-- No early withdrawal (housing, *schädliche Verwendung*) and no inheritance of an
-  Altersvorsorgedepot.
 - No real-time market data; all inputs are user-supplied or configured.
+
+Limits of a single area are in the "Out of scope" section of its
+[area spec](specs/README.md).
 
 ## Definitions
 
