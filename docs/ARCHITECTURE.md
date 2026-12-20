@@ -199,20 +199,24 @@ arrives tax-free until the user changes it.
 ## Quality gates
 
 Reproducible via `mise` tasks (the same gates CI runs): `format-check`, `lint`
-(Ruff), `typecheck` (mypy, strict-ish), `test` (pytest), and `coverage`
-(minimum **58%**). `mise run check` runs them together. See
-[CLAUDE.md](../CLAUDE.md) for the pre-commit and PR workflow.
+(Ruff), `typecheck` (mypy, strict-ish), `spec-check`, `test` (pytest), and
+`coverage` (minimum **58%**). `mise run check` runs all but the coverage together.
+See [CLAUDE.md](../CLAUDE.md) for the pre-commit and PR workflow.
 
-Each criterion of the [area specs](specs/README.md) is exercised by the test suite under
-[`tests/finev/`](../tests/finev/) (notably `test_forecast.py`,
-`test_forecast_golden.py`, `test_validation.py`, `test_config.py`, `test_pension.py`,
-`test_ui_*.py`). `test_e2e.py` adds end-to-end coverage of the two runnable entry points
+A test names the requirements of the [area specs](specs/README.md) that it checks with
+`@pytest.mark.spec("TAX-01")`. `spec-check`
+([`.tasks/spec_check.py`](../.tasks/spec_check.py)) reads these markers from the source
+of the tests, without running them. It fails when a requirement has neither a test nor
+a place on the list of [requirements without a test](specs/untested.md), and when a
+marker or the list names an unknown ID. It cannot judge whether a test really checks
+the requirement, and it counts a marker on a test that pytest skips or never collects,
+such as one nested in a function. That is left to the review.
+
+The tests of the app are in [`tests/finev/`](../tests/finev/). `test_e2e.py` adds end-to-end coverage of the two runnable entry points
 — it launches `python -m finev.cli` (as `mise run run`) and `python -m finev.app` (as
 `mise run app`) as real subprocesses and asserts the CLI prints the forecast and the app
 server boots and serves the page (run on demand via `mise run test-e2e`).
-`test_ui_browser.py` drives the running page in headless Chromium for
-[UI-05](specs/web-ui.md#requirements) and [RANGE-03](specs/uncertainty.md#requirements);
-it is skipped where the browser is not installed (`mise run install-browsers`), which
+`test_ui_browser.py` drives the running page in headless Chromium; it is skipped where the browser is not installed (`mise run install-browsers`), which
 includes CI.
 
 ## Versioning and releases

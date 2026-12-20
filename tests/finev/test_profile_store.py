@@ -13,12 +13,14 @@ from finev.profile_store import (
 )
 
 
+@pytest.mark.spec("SAVE-02")
 def test_normalize_profile_name_slugifies() -> None:
     assert normalize_profile_name("My Wife") == "my-wife"
     assert normalize_profile_name("  Brother_2  ") == "brother_2"
     assert normalize_profile_name("Kind #1!") == "kind-1"
 
 
+@pytest.mark.spec("SAVE-02")
 def test_normalize_profile_name_rejects_empty() -> None:
     with pytest.raises(ValueError, match="at least one letter or digit"):
         normalize_profile_name("   ")
@@ -26,12 +28,14 @@ def test_normalize_profile_name_rejects_empty() -> None:
         normalize_profile_name("!!!")
 
 
+@pytest.mark.spec("SAVE-02")
 def test_normalize_profile_name_neutralizes_path_traversal() -> None:
     # Path separators and ".." are stripped, so a name can never escape the dir.
     assert normalize_profile_name("../../etc/passwd") == "etc-passwd"
     assert "/" not in normalize_profile_name("a/b/c")
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_save_and_load_roundtrip(tmp_path: Path) -> None:
     store = LocalDiskProfileStore(tmp_path)
     state = {"profile": {"current_age_years": 41}, "assets": []}
@@ -50,6 +54,7 @@ def test_save_overwrites_existing(tmp_path: Path) -> None:
     assert store.list_profiles() == ["me"]
 
 
+@pytest.mark.spec("SAVE-01")
 def test_list_profiles_sorted(tmp_path: Path) -> None:
     store = LocalDiskProfileStore(tmp_path)
     store.save_profile("wife", {})
@@ -72,6 +77,7 @@ def test_load_missing_raises(tmp_path: Path) -> None:
         store.load_profile("ghost")
 
 
+@pytest.mark.spec("SAVE-01")
 def test_load_rejects_non_object_payload(tmp_path: Path) -> None:
     store = LocalDiskProfileStore(tmp_path)
     (tmp_path / "broken.json").write_text("[1, 2, 3]", encoding="utf-8")
@@ -80,6 +86,7 @@ def test_load_rejects_non_object_payload(tmp_path: Path) -> None:
         store.load_profile("broken")
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_delete_removes_profile(tmp_path: Path) -> None:
     store = LocalDiskProfileStore(tmp_path)
     store.save_profile("temp", {})
@@ -96,6 +103,7 @@ def test_delete_missing_raises(tmp_path: Path) -> None:
         store.delete_profile("ghost")
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_name_is_normalized_on_save_and_load(tmp_path: Path) -> None:
     store = LocalDiskProfileStore(tmp_path)
     store.save_profile("My Wife", {"x": 1})

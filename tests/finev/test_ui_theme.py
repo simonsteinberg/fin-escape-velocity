@@ -115,6 +115,7 @@ def test_raw_colors_appear_only_in_token_blocks() -> None:
     assert _RAW_COLOR_RE.findall(frame_js()) == []
 
 
+@pytest.mark.spec("UI-05")
 def test_no_external_resource_is_referenced() -> None:
     # The app handles private finance data: nothing may load from elsewhere.
     for source in (theme_css(), frame_js()):

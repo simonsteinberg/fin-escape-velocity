@@ -101,6 +101,7 @@ def _saved_income(state_file: Path) -> float:
 
 
 @_damaged
+@pytest.mark.spec("SAVE-01")
 def test_failed_profile_load_keeps_inputs_and_autosave(
     state_file: Path,
     messages: list[tuple[str, Any]],
@@ -133,6 +134,7 @@ def test_failed_profile_load_keeps_inputs_and_autosave(
     _on_page(check)
 
 
+@pytest.mark.spec("SAVE-01")
 def test_failure_while_showing_a_profile_restores_the_inputs(
     state_file: Path,
     messages: list[tuple[str, Any]],

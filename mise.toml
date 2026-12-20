@@ -30,12 +30,17 @@ run = "uv run ruff format --check ."
 description = "Run static type checks"
 run = "uv run mypy"
 
+[tasks.spec-check]
+description = "Check that every requirement in docs/specs has a test or is listed"
+run = "uv run python .tasks/spec_check.py"
+
 [tasks.check]
-description = "Run all static checks: format-check, lint, typecheck, tests"
+description = "Run all checks: format-check, lint, typecheck, spec-check, tests"
 run = [
   "mise run format-check",
   "mise run lint",
   "mise run typecheck",
+  "mise run spec-check",
   "mise run test",
 ]
 

@@ -16,6 +16,11 @@ repos:
         entry: mise run typecheck
         language: system
         pass_filenames: false
+      - id: spec-check
+        name: spec-check
+        entry: mise run spec-check
+        language: system
+        pass_filenames: false
       - id: test
         name: test
         entry: mise run test

@@ -395,6 +395,7 @@ def _lines(log_scale: bool = False) -> list[dict[str, Any]]:
 _EDGES = pd.DataFrame({"lower": [1000, -30_000], "upper": [2000, 500]})
 
 
+@pytest.mark.spec("RANGE-01", "RANGE-03")
 def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
     lines = _lines()
 
@@ -419,6 +420,7 @@ def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
         ("de", "1,500 (1,000 bis 2,000)"),
     ],
 )
+@pytest.mark.spec("RANGE-01")
 def test_total_tooltip_lists_the_range(language: str, entry: str) -> None:
     series = add_total_range(_lines(), _EDGES, make_translator(language))
     formatter = series[1]["tooltip"][":valueFormatter"]
@@ -426,6 +428,7 @@ def test_total_tooltip_lists_the_range(language: str, entry: str) -> None:
     assert "-30,000" in formatter
 
 
+@pytest.mark.spec("RANGE-03")
 def test_total_range_uses_the_value_floor_on_a_log_axis() -> None:
     series = add_total_range(
         _lines(log_scale=True), _EDGES, make_translator("en"), log_scale=True

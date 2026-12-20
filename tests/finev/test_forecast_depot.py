@@ -65,6 +65,7 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
     return row.iloc[0]
 
 
+@pytest.mark.spec("AVD-01", "AVD-03")
 def test_allowance_is_credited_once_a_year() -> None:
     df = forecast_wealth(
         _profile(40), [_depot(monthly_contribution=150), _cash()]
@@ -76,6 +77,7 @@ def test_allowance_is_credited_once_a_year() -> None:
     assert df[NAME].iloc[24] == pytest.approx(2 * 2_340)
 
 
+@pytest.mark.spec("AVD-03")
 def test_child_allowance_ends_with_the_child_benefit() -> None:
     df = forecast_wealth(
         _profile(40),
@@ -97,6 +99,7 @@ def test_child_allowance_ends_with_the_child_benefit() -> None:
     ("age", "months", "value", "bonus"),
     [(24, 11, 0.0, 200), (25, 0, 0.0, 0), (20, 0, 100.0, 0)],
 )
+@pytest.mark.spec("AVD-01", "AVD-03")
 def test_young_saver_bonus_is_paid_once(
     age: int, months: int, value: float, bonus: float
 ) -> None:
@@ -143,6 +146,7 @@ def test_payout_before_retirement_stops_contributions() -> None:
     assert _at(df, 67, 11)["Cash"] == pytest.approx(36 * first)
 
 
+@pytest.mark.spec("AVD-01")
 def test_growing_contribution_is_capped_at_the_contract_maximum() -> None:
     df = forecast_wealth(
         _profile(40),
@@ -159,6 +163,7 @@ def test_growing_contribution_is_capped_at_the_contract_maximum() -> None:
         assert df[NAME].iloc[12 * year] == pytest.approx(year * (6_840 + 540))
 
 
+@pytest.mark.spec("AVD-01", "AVD-03")
 def test_tax_refund_goes_to_the_person_not_the_depot() -> None:
     df = forecast_wealth(
         _profile(40),
@@ -186,6 +191,7 @@ def test_subsidy_column_exists_only_with_an_active_depot() -> None:
         assert "depot_subsidy" not in forecast_wealth(_profile(40), assets)
 
 
+@pytest.mark.spec("AVD-01", "AVD-04")
 def test_monthly_option_pays_equal_instalments_and_ends_at_zero() -> None:
     df = forecast_wealth(
         _profile(60),
@@ -199,6 +205,7 @@ def test_monthly_option_pays_equal_instalments_and_ends_at_zero() -> None:
     assert _at(df, 90)["Cash"] == pytest.approx(21_600)
 
 
+@pytest.mark.spec("AVD-01")
 def test_lump_sum_option_pays_once_and_then_less_per_month() -> None:
     df = forecast_wealth(
         _profile(60),
@@ -229,6 +236,7 @@ def test_lump_sum_option_pays_once_and_then_less_per_month() -> None:
 @pytest.mark.parametrize("rate", [-0.05, 0.0, 0.06])
 @pytest.mark.parametrize("option", list(DepotPayoutOption))
 @pytest.mark.parametrize("end_age", [85, 90])
+@pytest.mark.spec("AVD-04")
 def test_plan_ends_at_exactly_zero(
     rate: float, option: DepotPayoutOption, end_age: int
 ) -> None:
@@ -267,6 +275,7 @@ def test_instalment_is_reviewed_yearly() -> None:
     assert paid.iloc[start + 12] > first_year.iloc[0]
 
 
+@pytest.mark.spec("AVD-01", "AVD-04")
 def test_locked_balance_is_never_drawn_for_a_shortfall() -> None:
     # Nothing else is left: withdrawals, a purchase and a Notgroschen top-up
     # must all leave the depot alone and become debt (or be skipped).
@@ -301,6 +310,7 @@ def test_locked_balance_is_never_drawn_for_a_shortfall() -> None:
     assert _at(df, 69, 11)["total"] < _at(df, 69, 11)[NAME]
 
 
+@pytest.mark.spec("AVD-01")
 def test_payout_offsets_the_need_and_surplus_is_credited() -> None:
     plan = WithdrawalPlan(
         monthly_withdrawal=150,
@@ -323,6 +333,7 @@ def test_payout_offsets_the_need_and_surplus_is_credited() -> None:
     assert _at(df, 85)["Cash"] == pytest.approx(_at(df, 84, 11)["Cash"] - 50)
 
 
+@pytest.mark.spec("AVD-01")
 def test_payout_below_the_need_reduces_the_withdrawal() -> None:
     df = forecast_wealth(
         _profile(66),
@@ -358,6 +369,7 @@ def test_surplus_repays_debt_first() -> None:
 @pytest.mark.parametrize("option", list(DepotPayoutOption))
 @pytest.mark.parametrize("retirement_age", [63, 67, 70])
 @pytest.mark.parametrize("need", [0, 700, 4_000])
+@pytest.mark.spec("AVD-05")
 def test_money_is_conserved(
     option: DepotPayoutOption, retirement_age: int, need: float
 ) -> None:
@@ -486,6 +498,7 @@ def test_default_tax_rates_come_from_the_config() -> None:
         ({"avd_payout_tax_rate": -0.1}, "payout tax rate"),
     ],
 )
+@pytest.mark.spec("AVD-01", "FCST-04")
 def test_inputs_outside_the_law_are_rejected(
     overrides: dict[str, Any], message: str
 ) -> None:
@@ -496,6 +509,7 @@ def test_inputs_outside_the_law_are_rejected(
     forecast_wealth(_profile(40), [replace(depot, active=False), _cash()])
 
 
+@pytest.mark.spec("FCST-04")
 def test_depot_needs_an_asset_to_pay_into() -> None:
     buffer_ = _cash(5_000, name="Buffer", notgroschen=True)
     for others in ([], [buffer_]):
@@ -503,6 +517,7 @@ def test_depot_needs_an_asset_to_pay_into() -> None:
             forecast_wealth(_profile(40), [_depot(), *others])
 
 
+@pytest.mark.spec("FCST-04")
 def test_second_depot_and_finished_plan_are_rejected() -> None:
     with pytest.raises(ValueError, match="Only one active"):
         forecast_wealth(
@@ -513,6 +528,7 @@ def test_second_depot_and_finished_plan_are_rejected() -> None:
         forecast_wealth(_profile(86), [_depot(current_value=1), _cash()])
 
 
+@pytest.mark.spec("FCST-04")
 def test_plan_without_a_single_payout_month_is_rejected() -> None:
     assets = [
         _depot(current_value=100_000, annual_gain_rate=0.06),
@@ -541,6 +557,7 @@ def test_plan_without_a_single_payout_month_is_rejected() -> None:
         (100, 0.1, 1_200 + 390, 1_320 + 420),
     ],
 )
+@pytest.mark.spec("CONT-04")
 def test_all_twelve_payments_of_a_year_are_equal(
     monthly: float, growth: float, first_year: float, second_year: float
 ) -> None:

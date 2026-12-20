@@ -28,6 +28,7 @@ How the result is calculated: formulas, order of steps, special cases.
 ## Requirements
 
 One testable statement per ID. Take the next free number and never reuse one.
+Each needs a test with the marker `@pytest.mark.spec("<ID>")`.
 
 > - **FEE-01** The system SHALL deduct the monthly fee after the growth step.
 >   - **Given** a balance of 1,000 EUR, no growth and a fee of 5 EUR

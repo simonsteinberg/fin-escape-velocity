@@ -99,7 +99,7 @@ mise run release -- major     # 0.1.0 -> 1.0.0
 2. **Changelog guard** — `.tasks/changelog-check.sh` fails if the `[Unreleased]`
    section of [`CHANGELOG.md`](../CHANGELOG.md) is empty. Every release must carry
    notes.
-3. **Full check** — runs `mise run check` (format, lint, types, tests). A release
+3. **Full check** — runs `mise run check` (format, lint, types, spec check, tests). A release
    is never cut from a red tree.
 4. **Bump** — `uv version --bump <part>` rewrites `pyproject.toml`.
 5. **Roll the changelog** — promotes `[Unreleased]` to a dated `[X.Y.Z]` section,
