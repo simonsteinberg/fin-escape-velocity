@@ -91,7 +91,7 @@ Limits of a single area are in the "Out of scope" section of its
 The domain flows in one direction:
 
 ```
-models → config / altersvorsorge / forecast / uncertainty / pension → ui_state / ui_view → ui / cli / app
+models → config / altersvorsorge / social_insurance / income_tax / net_pay / forecast / uncertainty / pension → ui_state / ui_view → ui / cli / app
 ```
 
 Business logic stays in the pure engine modules. The presentation modules
@@ -100,12 +100,15 @@ contain no domain math.
 
 | Module | Role | Pure? |
 |---|---|---|
-| [`models.py`](../src/finev/models.py) | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums (`AssetType`, `BAVStrategy`, `AllocationStrategy`, `InheritanceRelationship`); default gain rates. | ✅ |
-| [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer parameters and derived rates. | ✅ |
+| [`models.py`](../src/finev/models.py) | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums (`AssetType`, `BAVStrategy`, `AllocationStrategy`, `InheritanceRelationship`, `FilingStatus`); default gain rates. | ✅ |
+| [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer/income tax/social insurance parameters and derived rates. | ✅ |
 | [`forecast.py`](../src/finev/forecast.py) | The calculation engine: validates inputs, builds an immutable per-run context, runs the monthly pipeline, returns a pandas `DataFrame`. | ✅ |
 | [`uncertainty.py`](../src/finev/uncertainty.py) | Worst and best case of the total: builds the scenarios from the rate bounds, runs the engine and returns the lower and upper total per month. | ✅ |
 | [`pension.py`](../src/finev/pension.py) | DRV state-pension **display** estimates (growth-per-working-year, early-retirement penalty, pension at start). No I/O. | ✅ |
 | [`altersvorsorge.py`](../src/finev/altersvorsorge.py) | Altersvorsorgedepot rules: allowances, tax refund, contribution maximum, payout instalment and the taxable part of a payout. No I/O, no timeline. | ✅ |
+| [`income_tax.py`](../src/finev/income_tax.py) | Income tax tariff, solidarity surcharge, tax saving of a deduction and taxable income. Not used by the forecast yet. No I/O, no timeline. | ✅ |
+| [`social_insurance.py`](../src/finev/social_insurance.py) | Social contributions of employees (with mini-job and transition range) and pensioners. Not used by the forecast yet. No I/O, no timeline. | ✅ |
+| [`net_pay.py`](../src/finev/net_pay.py) | Net pay of a job from its gross pay and the inverse. Not used by the forecast yet. No I/O, no timeline. | ✅ |
 | [`i18n.py`](../src/finev/i18n.py) | UI internationalization: the English/German translation catalog and lookup helpers (`translate`, `normalize_language`, `make_translator`), with English→key fallback. No NiceGUI dependency. | ✅ |
 | [`ui_state.py`](../src/finev/ui_state.py) | UI defaults, JSON state persistence (autosave cache, incl. the language preference), value coercion/clamping, row normalization, row→`Asset` conversion. No NiceGUI dependency. | ✅ |
 | [`profile_store.py`](../src/finev/profile_store.py) | Named settings-profile storage behind the `ProfileStore` abstraction; `LocalDiskProfileStore` keeps one JSON file per profile. Pluggable backend (S3/DB later). No NiceGUI dependency. | ✅ |
@@ -194,7 +197,8 @@ arrives tax-free until the user changes it.
 ## Extensibility and design constraints
 
 - **Engine/UI separation:** presentation modules must contain no domain math;
-  business logic stays in `forecast`/`config`/`pension`/`altersvorsorge`.
+  business logic stays in `forecast`/`config`/`pension`/`altersvorsorge`/`income_tax`/
+  `social_insurance`/`net_pay`.
 - **Per-month hook points:** new monthly adjustments are added as pipeline steps
   in `forecast_wealth`, not as edits to a monolithic loop.
 - **Asset types:** adding a type means adding handling to the relevant step
