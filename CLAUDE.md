@@ -15,7 +15,7 @@ A German personal-finance forecasting tool: a NiceGUI web app (and CLI) that pro
 
 - Application/business logic: `src/finev/`
 - Agentic projects (isolated): `.agents/<subproject>/` — each with its own `pyproject.toml`, `mise.toml`, and `src/` tree
-- Tests: `tests/finev/`
+- Tests: `tests/finev/`; tests for the repository tooling in `.tasks/`: `tests/tasks/`
 - Docs: `docs/ARCHITECTURE.md` (overview, modules, engine), `docs/specs/` (rules and
   requirements per area, with an index of areas and IDs), `docs/changes/` (one short
   change spec per feature), `docs/templates/` (templates for both)
@@ -70,6 +70,27 @@ deliverable, not as after-the-fact documentation:
 - If a change makes a requirement obsolete, remove or amend it rather than leaving
   a stale entry.
 
+## Spec-driven changes
+
+A new feature or a change in behaviour starts with a spec, not with code:
+
+1. Write a change spec in `docs/changes/` from the
+   [template](docs/templates/change.md).
+2. For a new feature, wait until the user has approved the change spec before
+   writing code.
+3. Derive the tests from the requirements and mark each one with the IDs it checks:
+   `@pytest.mark.spec("TAX-01")`. Mark a test only if it would fail when the
+   requirement is broken.
+4. Update the area spec in the same pull request.
+5. The reviewer checks the pull request against its requirement IDs.
+
+Bug fixes, dependency updates and small styling changes need no change spec. A bug
+fix still updates the area spec if its text was wrong or incomplete.
+
+`mise run spec-check` fails when a requirement has no test. Requirements that were
+already untested when the check was added are listed in
+[docs/specs/untested.md](docs/specs/untested.md). Never add an entry there.
+
 ## Git worktrees
 
 When asked to work in a git worktree, create it under `.worktree/<worktree-name>`.
@@ -88,7 +109,8 @@ When asked to work in a git worktree, create it under `.worktree/<worktree-name>
 | `mise run format-check` | Check formatting without modifying files (CI gate) |
 | `mise run lint` | Run linter |
 | `mise run typecheck` | Run mypy static type checks (CI gate) |
-| `mise run check` | Run format-check + lint + typecheck + tests together |
+| `mise run spec-check` | Check that every requirement in `docs/specs/` has a test or is listed as untested (CI gate) |
+| `mise run check` | Run format-check + lint + typecheck + spec-check + tests together |
 | `mise run test` | Run full test suite |
 | `mise run test-e2e` | Run only the end-to-end tests that launch the CLI/app entry points |
 | `mise run coverage` | Run tests with coverage report |
@@ -199,9 +221,9 @@ When improving code quality, performance, or model behavior, run a structured im
 
 Work in two loops before committing:
 
-**Loop 1 — formatting, lint, and types (repeat until clean)**
+**Loop 1 — formatting, lint, types, and spec links (repeat until clean)**
 ```
-mise run format && mise run lint && mise run typecheck
+mise run format && mise run lint && mise run typecheck && mise run spec-check
 ```
 Fix all reported issues, then re-run. Repeat until all pass with no warnings or errors.
 
@@ -211,9 +233,9 @@ mise run test
 ```
 Fix all failures, then re-run. Repeat until the full suite passes.
 
-(`mise run check` runs format-check + lint + typecheck + tests in one go — the same gates as CI.)
+(`mise run check` runs format-check + lint + typecheck + spec-check + tests in one go — the same gates as CI.)
 
-Do not move from loop 1 to loop 2 while lint or types are still failing. Do not commit while any test is failing.
+Do not move from loop 1 to loop 2 while lint, types or the spec check are still failing. Do not commit while any test is failing.
 
 Commit message format: `<type>(<scope>): <concise description of what and why>`
 
@@ -225,7 +247,7 @@ Example: `feat(finev): add retry backoff to espresso tool`
 
 - Start from an up-to-date `main` and create a short-lived branch.
 - Make the smallest change that fully solves the task.
-- Complete the pre-commit checklist (format, lint, tests).
+- Complete the pre-commit checklist (format, lint, types, spec check, tests).
 - Commit with the required message format.
 - Open a PR with a clear summary and explicit testing notes.
 - Do not merge until CI is green and any required reviews are complete.

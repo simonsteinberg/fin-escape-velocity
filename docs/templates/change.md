@@ -36,5 +36,5 @@ What still needs an answer, and from whom. Write "none" if all is clear.
 Small steps in order, each one verifiable.
 
 > - [ ] Add FEE-01 to the area spec
-> - [ ] Write the failing test
+> - [ ] Write the failing test, marked with `@pytest.mark.spec("FEE-01")`
 > - [ ] Deduct the fee in the engine

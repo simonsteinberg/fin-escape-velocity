@@ -91,7 +91,8 @@ mise run setup-repo -- workflow_engine
 | `mise run format-check` | Check formatting without writing changes. |
 | `mise run lint` | Run Ruff lint checks. |
 | `mise run typecheck` | Run mypy static type checks. |
-| `mise run check` | Run format-check, lint, typecheck, and tests together. |
+| `mise run spec-check` | Check that every requirement in `docs/specs/` has a test or is listed as untested. |
+| `mise run check` | Run format-check, lint, typecheck, spec-check, and tests together. |
 | `mise run test` | Run the test suite. |
 | `mise run coverage` | Run tests with terminal coverage summary. |
 | `mise run coverage-ci` | Run tests and write CI coverage artifacts to `reports/`. |
@@ -115,6 +116,6 @@ each area are in [docs/specs/](docs/specs/README.md).
 
 ## Quality checks
 
-- Pre-commit runs format-check, lint, typecheck, and tests before each commit.
+- Pre-commit runs format-check, lint, typecheck, spec-check, and tests before each commit.
 - CI runs the same gates on pull requests and on pushes to `main`.
 - Coverage percentage badge is published via Codecov (requires repository secret `CODECOV_TOKEN`).
