@@ -157,6 +157,7 @@ def test_app_entrypoint_serves_the_page(tmp_path: Path) -> None:
     assert "Financial Escape Velocity" in body
 
 
+@pytest.mark.spec("UI-07", "UI-08")
 @pytest.mark.e2e
 @_needs_linux
 def test_app_opens_its_single_url_when_the_first_port_is_busy(
@@ -190,6 +191,7 @@ def test_app_opens_its_single_url_when_the_first_port_is_busy(
     assert "Financial Escape Velocity" in body
 
 
+@pytest.mark.spec("UI-07")
 @pytest.mark.e2e
 @_needs_linux
 def test_app_keeps_running_when_no_browser_can_be_opened(

@@ -38,6 +38,7 @@ def _listen(host: str) -> socket.socket:
     return socket.create_server((host, 0))
 
 
+@pytest.mark.spec("UI-08")
 @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
 def test_first_free_port_skips_a_port_in_use(host: str) -> None:
     with _listen(host) as busy, _listen("127.0.0.1") as other:
@@ -63,6 +64,7 @@ def test_first_free_port_reuses_a_port_in_time_wait() -> None:
     assert app._first_free_port([port]) == port
 
 
+@pytest.mark.spec("UI-08")
 def test_first_free_port_raises_when_all_are_in_use() -> None:
     with _listen("127.0.0.1") as first, _listen("127.0.0.1") as second:
         ports = [first.getsockname()[1], second.getsockname()[1]]
@@ -96,6 +98,7 @@ def _run_main(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return call
 
 
+@pytest.mark.spec("UI-07", "UI-08")
 def test_main_serves_on_loopback_at_the_next_free_port(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -109,6 +112,7 @@ def test_main_serves_on_loopback_at_the_next_free_port(
     assert busy_port < call["port"] < busy_port + 50
 
 
+@pytest.mark.spec("UI-07")
 @pytest.mark.parametrize(
     ("value", "expected"), [(None, True), ("1", True), ("0", False)]
 )
