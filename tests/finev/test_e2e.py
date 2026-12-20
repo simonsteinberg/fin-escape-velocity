@@ -16,8 +16,9 @@ import socket
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -28,17 +29,31 @@ import pytest
 _CLI_TIMEOUT_S = 60
 _APP_BOOT_TIMEOUT_S = 40
 _APP_SHUTDOWN_TIMEOUT_S = 10
+_BROWSER_TIMEOUT_S = 10
+
+#: On macOS and Windows Python finds the real browser without ``PATH``.
+_needs_linux = pytest.mark.skipif(
+    sys.platform != "linux", reason="could open the real browser"
+)
 
 
 def _free_port() -> int:
     """Reserve a currently-free localhost TCP port and return its number.
 
-    The socket is closed before returning, so there is a small race window; the
-    app entry point tolerates it by moving on to the next free port.
+    The socket is closed before returning, so another process could take the
+    port. The app then moves on to the next free one, which is why the tests
+    read the URL from its output instead of assuming this port.
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+def _empty_path(tmp_path: Path) -> str:
+    """Return a ``PATH`` without programs, so no real browser is found."""
+    directory = tmp_path / "empty"
+    directory.mkdir()
+    return str(directory)
 
 
 def _isolated_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
@@ -56,6 +71,58 @@ def _isolated_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
     env["WEALTH_APP_OPEN_BROWSER"] = "0"
     env.update(overrides)
     return env
+
+
+@contextmanager
+def _running_app(tmp_path: Path, **env: str) -> Iterator[str]:
+    """Run ``python -m finev.app`` and yield the one URL it prints.
+
+    Args:
+        tmp_path: Directory for the app's state and its output.
+        **env: Environment variables to set on top of the isolated ones.
+
+    Yields:
+        The printed URL, once the page behind it answers.
+    """
+    log = tmp_path / "app.log"
+    with log.open("w") as out:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "finev.app"],
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            env=_isolated_env(tmp_path, **env),
+            cwd=Path(__file__).resolve().parents[2],
+        )
+    try:
+        deadline = time.monotonic() + _APP_BOOT_TIMEOUT_S
+        while True:
+            output = log.read_text()
+            assert proc.poll() is None, f"app exited early:\n{output}"
+            assert time.monotonic() < deadline, f"app not ready:\n{output}"
+            urls = re.findall(r"https?://[^\s,]+", output)
+            if urls and output.endswith("\n"):
+                assert len(urls) == 1, output
+                try:
+                    _read_page(urls[0])
+                    break
+                except OSError:
+                    pass
+            time.sleep(0.1)
+        yield urls[0]
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=_APP_SHUTDOWN_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def _read_page(url: str) -> str:
+    """Return the body of the page, which must answer with status 200."""
+    with urllib.request.urlopen(url, timeout=5) as response:
+        assert response.status == 200
+        return str(response.read().decode("utf-8", "replace"))
 
 
 @pytest.mark.e2e
@@ -81,48 +148,17 @@ def test_cli_entrypoint_prints_forecast(tmp_path: Path) -> None:
 @pytest.mark.e2e
 def test_app_entrypoint_serves_the_page(tmp_path: Path) -> None:
     """``python -m finev.app`` (i.e. ``mise run app``) boots and serves ``/``."""
-    port = _free_port()
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "finev.app"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        env=_isolated_env(tmp_path, WEALTH_APP_PORT=str(port)),
-        cwd=Path(__file__).resolve().parents[2],
-    )
-    try:
-        url = f"http://127.0.0.1:{port}/"
-        body: str | None = None
-        deadline = time.monotonic() + _APP_BOOT_TIMEOUT_S
-        while time.monotonic() < deadline:
-            if proc.poll() is not None:
-                output = proc.stdout.read() if proc.stdout else ""
-                pytest.fail(
-                    f"app exited early (code {proc.returncode}):\n{output}"
-                )
-            try:
-                with urllib.request.urlopen(url, timeout=2) as response:
-                    assert response.status == 200
-                    body = response.read().decode("utf-8", "replace")
-                break
-            except urllib.error.URLError, ConnectionError, OSError:
-                time.sleep(0.3)
+    with _running_app(tmp_path, WEALTH_APP_PORT=str(_free_port())) as url:
+        body = _read_page(url)
 
-        assert body is not None, "app server never answered on its port"
-        # A successful 200 means the page builder (build_wealth_page) ran without
-        # raising; the NiceGUI bootstrap and the app title confirm it is our app.
-        assert "nicegui" in body.lower()
-        assert "Financial Escape Velocity" in body
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=_APP_SHUTDOWN_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
+    # A successful 200 means the page builder (build_wealth_page) ran without
+    # raising; the NiceGUI bootstrap and the app title confirm it is our app.
+    assert "nicegui" in body.lower()
+    assert "Financial Escape Velocity" in body
 
 
 @pytest.mark.e2e
+@_needs_linux
 def test_app_opens_its_single_url_when_the_first_port_is_busy(
     tmp_path: Path,
 ) -> None:
@@ -133,39 +169,40 @@ def test_app_opens_its_single_url_when_the_first_port_is_busy(
         f'#!/bin/sh\nprintf "%s\\n" "$1" >> {shlex.quote(str(opened))}\n'
     )
     browser.chmod(0o755)
-    log = tmp_path / "app.log"
-    with socket.create_server(("127.0.0.1", 0)) as busy, log.open("w") as out:
+    with socket.create_server(("127.0.0.1", 0)) as busy:
         busy_port = busy.getsockname()[1]
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "finev.app"],
-            stdout=out,
-            stderr=subprocess.STDOUT,
-            env=_isolated_env(
-                tmp_path,
-                WEALTH_APP_PORT=str(busy_port),
-                WEALTH_APP_OPEN_BROWSER="1",
-                BROWSER=f"{shlex.quote(str(browser))} %s",
-            ),
-            cwd=Path(__file__).resolve().parents[2],
-        )
-        try:
-            deadline = time.monotonic() + _APP_BOOT_TIMEOUT_S
-            while not (opened.exists() and "http" in log.read_text()):
-                assert proc.poll() is None, log.read_text()
-                assert time.monotonic() < deadline, log.read_text()
+        with _running_app(
+            tmp_path,
+            WEALTH_APP_PORT=str(busy_port),
+            WEALTH_APP_OPEN_BROWSER="1",
+            BROWSER=f"{shlex.quote(str(browser))} %s",
+            PATH=_empty_path(tmp_path),
+        ) as url:
+            deadline = time.monotonic() + _BROWSER_TIMEOUT_S
+            while not (opened.exists() and opened.read_text()):
+                assert time.monotonic() < deadline, "browser never opened"
                 time.sleep(0.1)
-            (url,) = re.findall(r"https?://[^\s,]+", log.read_text())
-            with urllib.request.urlopen(url, timeout=5) as response:
-                body = response.read().decode("utf-8", "replace")
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=_APP_SHUTDOWN_TIMEOUT_S)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+            body = _read_page(url)
 
     port = int(url.removeprefix("http://127.0.0.1:"))
     assert busy_port < port < busy_port + 50
     assert opened.read_text().splitlines() == [f"{url}/"]
     assert "Financial Escape Velocity" in body
+
+
+@pytest.mark.e2e
+@_needs_linux
+def test_app_keeps_running_when_no_browser_can_be_opened(
+    tmp_path: Path,
+) -> None:
+    """The page still answers after the attempt to open a browser failed."""
+    with _running_app(
+        tmp_path,
+        WEALTH_APP_PORT=str(_free_port()),
+        WEALTH_APP_OPEN_BROWSER="1",
+        BROWSER="",
+        PATH=_empty_path(tmp_path),
+    ) as url:
+        # NiceGUI makes the attempt within 0.1 s of the port being open.
+        time.sleep(1)
+        assert "Financial Escape Velocity" in _read_page(url)
