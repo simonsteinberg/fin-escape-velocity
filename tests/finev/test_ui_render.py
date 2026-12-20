@@ -600,3 +600,34 @@ def test_page_opens_again_after_the_only_row_was_deleted(
 
     _run_on_page(monkeypatch, tmp_path, delete)
     _run_on_page(monkeypatch, tmp_path, reopen)
+
+
+def test_current_value_edit_updates_the_gains_field_in_place(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = {"name": "A", "current_value": 1_000.0, "unrealized_gains": 800.0}
+    (tmp_path / "state.json").write_text(
+        json.dumps({"assets": [new_asset_row() | row]})
+    )
+
+    def check(page: _WealthPage, _client: Client) -> None:
+        value = _in_row(page, 0, "Current value")
+        gains = _in_row(page, 0, "Unrealized gains")
+        assert isinstance(value, ui.number)
+        assert isinstance(gains, ui.number)
+
+        def enter(amount: float) -> None:
+            value.value = amount
+            for key, listener in value._event_listeners.items():
+                if listener.type == "blur":
+                    value._handle_event({"listener_id": key, "args": {}})
+
+        enter(500)
+        assert (gains.value, gains.max) == (500, 500)
+        enter(2_000)
+        assert (gains.value, gains.max) == (500, 2_000)
+        # The same widgets are still there, so a click is not lost.
+        assert _in_row(page, 0, "Current value") is value
+        assert _in_row(page, 0, "Unrealized gains") is gains
+
+    _run_on_page(monkeypatch, tmp_path, check)
