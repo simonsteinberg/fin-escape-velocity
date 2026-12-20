@@ -557,6 +557,46 @@ def _render_depot_fields(
     return refresh_notes
 
 
+def _render_part_time_income_fields(
+    index: int,
+    row: dict[str, Any],
+    on_field_change: Callable[[int, str, Any], None],
+    t: Callable[[str], str],
+) -> None:
+    """Render the inputs of a part-time income row.
+
+    Args:
+        index: Position of the row (passed back to the callback).
+        row: The asset row data to render.
+        on_field_change: Called as ``(index, field, value)`` when an input
+            changes.
+        t: Translator mapping a catalog key to its localized label.
+    """
+
+    def number(field: str, step: int) -> None:
+        def commit(value: Any) -> None:
+            on_field_change(index, field, value)
+            # An emptied field falls back to its default, so show that.
+            widget.value = row[field]
+
+        widget = _commit_on_enter(
+            ui.number(
+                label=t(f"asset.{field}"),
+                value=row[field],
+                format="%.0f",
+                precision=0,
+                min=0,
+                step=step,
+            ).classes("w-full"),
+            commit,
+        )
+
+    with ui.grid(columns=2).classes("w-full gap-2"):
+        number("job_start_age", 1)
+        number("job_end_age", 1)
+    number("job_monthly_income", 50)
+
+
 def _render_asset_row(
     index: int,
     row: dict[str, Any],
@@ -602,15 +642,21 @@ def _render_asset_row(
                 lambda value: on_field_change(index, "name", value),
             )
             ui.select(
-                options=[item.value for item in AssetType],
+                options={item.value: item.value for item in AssetType}
+                | {
+                    AssetType.PART_TIME_INCOME.value: t(
+                        "asset.type_part_time_income"
+                    )
+                },
                 value=row["type"],
                 label=t("asset.type"),
                 on_change=lambda e, i=index: on_field_change(
                     index, "type", e.value
                 ),
             ).classes(
-                "w-44"
-                if asset_type == AssetType.ALTERSVORSORGEDEPOT
+                "w-32 sm:w-44"
+                if asset_type
+                in (AssetType.ALTERSVORSORGEDEPOT, AssetType.PART_TIME_INCOME)
                 else "w-28"
             )
             _button(
@@ -759,6 +805,8 @@ def _render_asset_row(
             return _render_depot_fields(
                 index, row, on_field_change, t, saver_ages
             )
+        elif asset_type == AssetType.PART_TIME_INCOME:
+            _render_part_time_income_fields(index, row, on_field_change, t)
         elif asset_type == AssetType.VBL_KLASSIK:
             input_mode = str(row.get("vbl_input_mode", "points"))
             with ui.column().classes("w-full gap-2"):

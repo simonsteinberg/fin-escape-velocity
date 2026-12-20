@@ -6,12 +6,14 @@ import json
 
 import pytest
 
+from finev.forecast import forecast_wealth
 from finev.models import (
     AssetType,
     BAVStrategy,
     DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
+    UserProfile,
 )
 from finev.ui_config import ColorScheme
 from finev.ui_state import (
@@ -440,3 +442,76 @@ def test_type_change_keeps_bounds_around_an_unchanged_rate(
     apply_type_change_defaults(row, new_type)
     assert row["annual_gain_rate_pct"] == rate
     assert row["annual_gain_rate_lower_pct"] == 4.0
+
+
+@pytest.mark.spec("JOB-08")
+def test_new_part_time_income_row_is_valid() -> None:
+    row = new_asset_row()
+    apply_type_change_defaults(row, AssetType.PART_TIME_INCOME)
+    row["type"] = AssetType.PART_TIME_INCOME.value
+
+    asset = asset_from_row(row)
+
+    assert (asset.job_start_age, asset.job_end_age) == (60, 67)
+    assert asset.job_monthly_income == 0.0
+    etf = asset_from_row(new_asset_row() | {"name": "ETF"})
+    forecast_wealth(UserProfile(current_age_years=30), [etf, asset])
+
+
+@pytest.mark.spec("JOB-08")
+def test_part_time_income_survives_saving_and_loading() -> None:
+    row = new_asset_row() | {
+        "name": "Tutoring",
+        "type": AssetType.PART_TIME_INCOME.value,
+        "job_start_age": 0,
+        "job_end_age": 64,
+        "job_monthly_income": 850.5,
+    }
+
+    (loaded,) = load_asset_rows(json.loads(json.dumps({"assets": [row]})))
+
+    assert loaded == row
+    asset = asset_from_row(loaded)
+    assert asset.asset_type == AssetType.PART_TIME_INCOME
+    assert (asset.job_start_age, asset.job_end_age) == (0, 64)
+    assert asset.job_monthly_income == 850.5
+    assert asset_from_row(row | {"active": False}).active is False
+
+
+@pytest.mark.spec("JOB-08")
+def test_state_from_before_part_time_income_gives_the_same_assets() -> None:
+    old_rows = [
+        {key: value for key, value in row.items() if key[:4] != "job_"}
+        for row in default_asset_rows()
+    ]
+
+    loaded = load_asset_rows({"assets": old_rows})
+
+    assert [asset_from_row(row) for row in loaded] == [
+        asset_from_row(row) for row in default_asset_rows()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "stored"),
+    [
+        ("job_start_age", 62, 62),
+        ("job_start_age", -3, 0),
+        ("job_start_age", None, 60),
+        ("job_end_age", None, 67),
+        ("job_monthly_income", 750, 750.0),
+        ("job_monthly_income", -5, 0.0),
+        ("job_monthly_income", "", 0.0),
+    ],
+)
+def test_part_time_income_fields_are_coerced(
+    field: str, value: object, stored: float
+) -> None:
+    assert coerce_asset_field(new_asset_row(), field, value) == stored
+
+
+@pytest.mark.parametrize("value", ["much", float("nan")])
+def test_damaged_part_time_income_is_refused(value: object) -> None:
+    row = new_asset_row() | {"job_monthly_income": value}
+    with pytest.raises(ValueError, match=r"assets\.job_monthly_income"):
+        normalize_asset_row(row)
