@@ -2115,10 +2115,10 @@ def test_notgroschen_topup_must_be_covered_after_tax(
 
 
 @pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_topup_never_changes_the_debt(
+def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Leave the debt of every month alone, over random plans."""
+    """Top up in full or not at all, without debt, over random plans."""
     top_up = forecast._apply_notgroschen_topup
     done = skipped = 0
 
@@ -2136,6 +2136,11 @@ def test_notgroschen_topup_never_changes_the_debt(
             assert state == before
         else:
             done += 1
+            ((index, buffer_),) = params.notgroschen_indices
+            real_rate = (1 + buffer_.notgroschen_inflation_rate) / 1.01
+            assert state.balances[index] == pytest.approx(
+                before.balances[index] * real_rate ** (1 / 12), abs=1e-6
+            )
 
     monkeypatch.setattr(forecast, "_apply_notgroschen_topup", checked)
     rng = random.Random(1)

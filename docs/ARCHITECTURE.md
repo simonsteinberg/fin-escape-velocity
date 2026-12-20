@@ -145,12 +145,13 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 9. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
    and cap it.
 
-`_apply_withdrawal`, `_apply_investments` and `_apply_notgroschen_topup` all
-raise money through the same helper, `_draw_from_assets` (gross-up →
-proportional allocation → tax → borrow the shortfall), so a purchase costs
-exactly what a withdrawal of the same size costs. `_repay_debt` and the depot
-contribution after retirement never borrow. They share `_move_out_of_etf_and_cash`,
-which sells through the same `_sell_assets` and books the sale as an internal transfer.
+`_apply_withdrawal` and `_apply_investments` raise money through the same helper,
+`_draw_from_assets` (gross-up → proportional allocation → tax → borrow the
+shortfall), so a purchase costs exactly what a withdrawal of the same size costs.
+`_apply_notgroschen_topup`, `_repay_debt` and the depot contribution after retirement
+never borrow. They sell through the same `_sell_assets` and book the sale as an internal
+transfer: the top-up only if the assets cover it in full after tax, the other two
+through the shared `_move_out_of_etf_and_cash`.
 
 This shape realises the design intent that new per-month adjustments and asset
 types slot in as additional steps/handlers rather than edits to a monolithic loop.
