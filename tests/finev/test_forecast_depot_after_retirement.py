@@ -351,35 +351,31 @@ def test_nothing_is_paid_in_while_there_is_debt() -> None:
     assert _at(df, 62)[NAME] == pytest.approx(150 + 75)
 
 
-@pytest.mark.parametrize(
-    ("price", "pays_in"), [(35_000, True), (41_000, False)]
-)
-@pytest.mark.spec("AVD-08")
-def test_old_debt_blocks_contributions_even_next_to_a_large_etf(
-    price: float, pays_in: bool
-) -> None:
-    def run(on: bool) -> pd.DataFrame:
-        return forecast_wealth(
-            _profile(40, debt_interest_rate=0.08),
-            [
-                _depot(avd_contribute_after_retirement=on),
-                _etf(
-                    20_000, annual_gain_rate=0.06, monthly_contribution=1_500
-                ),
-                _asset(
-                    AssetType.INVESTMENT,
-                    0,
-                    investment_amount=price,
-                    investment_age=41,
-                ),
-            ],
-            WithdrawalPlan(monthly_withdrawal=1_000),
-        )
+@pytest.mark.spec("AVD-08", "DEBT-04")
+def test_repaid_debt_from_before_retirement_does_not_block_contributions() -> (
+    None
+):
+    df = forecast_wealth(
+        _profile(40, debt_interest_rate=0.08),
+        [
+            _depot(),
+            _etf(20_000, annual_gain_rate=0.06, monthly_contribution=1_500),
+            _asset(
+                AssetType.INVESTMENT,
+                0,
+                investment_amount=41_000,
+                investment_age=41,
+            ),
+        ],
+        WithdrawalPlan(monthly_withdrawal=1_000),
+    )
 
-    # Savings never repay debt, so the dearer purchase leaves an overdraft.
-    df = run(True)
-    assert _at(df, 60)["ETF"] > 600_000
-    assert df.equals(run(False)) is not pays_in
+    # The purchase empties the ETF and leaves an overdraft, which the next
+    # contributions repay long before retirement.
+    purchase = _at(df, 41)
+    assert purchase["ETF"] == pytest.approx(0)
+    assert purchase["total"] < purchase[NAME]
+    assert _at(df, 60, 1)[NAME] - _at(df, 60)[NAME] == pytest.approx(150)
 
 
 @pytest.mark.spec("AVD-02")

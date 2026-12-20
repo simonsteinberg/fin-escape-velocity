@@ -129,19 +129,25 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 2. `_apply_contributions` *(pre-retirement)*, then `_settle_depot_year` and
    `_apply_depot_payout` for an Altersvorsorgedepot (both phases), then
    `_apply_withdrawal` *(post-retirement)*. An Altersvorsorgedepot contribution after
-   retirement and its year settlement run after step 4 instead
+   retirement and its year settlement run after step 5 instead
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
-3. `_apply_notgroschen_topup` *(post-retirement)* — keep a protected Cash buffer level.
-4. `_apply_investments` — pay for a purchase due this month and service any
+3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash
+   ([debt.md](specs/debt.md#rules)).
+4. `_apply_notgroschen_topup` *(post-retirement)* — keep a protected Cash buffer level.
+5. `_apply_investments` — pay for a purchase due this month and service any
    financed-investment loan.
-5. `_apply_bav_transfer` — move an in-window slice of each TRANSFER bAV to ETF/Cash.
-6. `_apply_bav_income` — pay out monthly gains from INCOME bAV (freezes its principal).
-7. `_apply_growth` — compound each balance by its monthly rate (skipping frozen assets).
+6. `_apply_bav_transfer` — move an in-window slice of each TRANSFER bAV to ETF/Cash.
+7. `_apply_bav_income` — pay out monthly gains from INCOME bAV (freezes its principal).
+8. `_apply_growth` — compound each balance by its monthly rate (skipping frozen assets).
+9. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
+   and cap it.
 
 `_apply_withdrawal`, `_apply_investments` and `_apply_notgroschen_topup` all
 raise money through the same helper, `_draw_from_assets` (gross-up →
 proportional allocation → tax → borrow the shortfall), so a purchase costs
-exactly what a withdrawal of the same size costs.
+exactly what a withdrawal of the same size costs. `_repay_debt` and the depot
+contribution after retirement never borrow. They share `_move_out_of_etf_and_cash`,
+which sells through the same `_sell_assets` and books the sale as an internal transfer.
 
 This shape realises the design intent that new per-month adjustments and asset
 types slot in as additional steps/handlers rather than edits to a monolithic loop.

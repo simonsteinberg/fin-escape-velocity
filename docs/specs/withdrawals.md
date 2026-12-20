@@ -39,7 +39,9 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    rate; record taxes and net cashflow.
 8. If the assets could not cover the full net target, the unmet remainder is
    **borrowed**: it is added to the running debt and recorded as net cashflow, so
-   total wealth is allowed to go below zero (see [debt.md](debt.md#rules)).
+   total wealth is allowed to go below zero. Debt left from earlier months is repaid
+   after the withdrawal, from what ETF and Cash still hold (see
+   [debt.md](debt.md#rules)).
 
 ## Requirements
 

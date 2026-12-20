@@ -77,19 +77,19 @@ The order within such a month is:
 
 1. inheritance proceeds,
 2. living costs (the withdrawal need),
-3. the Notgroschen top-up,
-4. purchases and loan payments,
-5. the depot contribution,
-6. the year settlement, if a contribution year ends,
-7. bAV transfer and bAV income, growth, debt interest and the insolvency floor.
+3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
+4. the Notgroschen top-up,
+5. purchases and loan payments,
+6. the depot contribution,
+7. the year settlement, if a contribution year ends,
+8. bAV transfer and bAV income, growth, debt interest and the insolvency floor.
 
 The contribution comes after everything the user has to pay, because it is
 voluntary. It also comes after the top-up: the emergency buffer is there for the
 months in which money is short, and the depot is locked. Nothing is paid in while
-there is debt. The forecast does not repay debt from savings, so an overdraft from
-before retirement can block all of these contributions even next to a large ETF;
-the row names this rule. An investment loan that is being repaid does not count as
-debt here. If the ETF and Cash assets cannot cover the contribution, they are sold in
+there is debt; the row names this rule. Because ETF and Cash repay debt first,
+contributions resume in the month in which they cover the rest of it. An investment
+loan that is being repaid does not count as debt here. If the ETF and Cash assets cannot cover the contribution, they are sold in
 full and the depot gets exactly what is left after tax. So a contribution never
 borrows in its own month. It does lock money away, though, which can bring a
 later shortfall forward.

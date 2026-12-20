@@ -1094,16 +1094,11 @@ def _apply_retirement_depot_contribution(
         depot.asset.monthly_contribution_at(contribution_year(months_run)),
         params.config.avd,
     )
-    raised = _sell_assets(
-        params, state, planned, params.etf_indices + params.cash_indices
-    )
+    raised = _move_out_of_etf_and_cash(params, state, planned)
     balance = state.balances[depot.index]
     state.depot_ledger.accept(raised, balance, params.config.avd)
     state.balances[depot.index] = balance + raised
     state.cost_bases[depot.index] += raised
-    # The sale books its proceeds as money leaving the portfolio, but they only
-    # move between the user's own assets, as in a Notgroschen top-up.
-    state.net_cashflow += raised
 
 
 def _settle_depot_year(
@@ -1485,6 +1480,42 @@ def _sell_assets(
     return net_target
 
 
+def _move_out_of_etf_and_cash(
+    params: _EngineParams, state: _MonthlyState, net_target: float
+) -> float:
+    """Raise a net amount from ETF and regular Cash as an internal transfer.
+
+    The sale books its proceeds as money leaving the portfolio. The caller only
+    moves them within the user's own wealth, as in a Notgroschen top-up, so
+    that entry is reversed here. The tax on the sale stays in ``taxes``.
+
+    Returns:
+        The net amount raised: the target, or less if the assets run out.
+    """
+    raised = _sell_assets(
+        params, state, net_target, params.etf_indices + params.cash_indices
+    )
+    state.net_cashflow += raised
+    return raised
+
+
+def _repay_debt(params: _EngineParams, state: _MonthlyState) -> None:
+    """Repay debt from earlier months out of the ETF and Cash assets.
+
+    Goes as far as the money lasts. Borrowing already counted the spending in
+    ``net_cashflow``, so the repayment is an internal transfer.
+    """
+    if state.debt <= 0:
+        return
+    raised = _move_out_of_etf_and_cash(params, state, state.debt)
+    # The sale of a large amount can miss the target by a rounding error. Any
+    # rest would count as debt and block this month's depot contribution.
+    if math.isclose(raised, state.debt):
+        state.debt = 0.0
+    else:
+        state.debt -= raised
+
+
 def _apply_notgroschen_topup(
     params: _EngineParams,
     state: _MonthlyState,
@@ -1714,8 +1745,9 @@ def forecast_wealth(
     """Forecast monthly balances per asset and total.
 
     The monthly timeline is an ordered pipeline of per-month steps (inheritance,
-    contributions or withdrawal, bAV transfer, bAV income, growth); each step is
-    a small pure function operating on the shared :class:`_MonthlyState`.
+    contributions or withdrawal, debt repayment, bAV transfer, bAV income,
+    growth); each step is a small pure function operating on the shared
+    :class:`_MonthlyState`.
 
     Args:
         profile: User profile values for the forecast.
@@ -1769,6 +1801,10 @@ def forecast_wealth(
                 _credit_to_portfolio(params, state, depot_income)
             else:
                 _apply_withdrawal(params, state, age_months, depot_income)
+            # Debt costs interest, so it goes before the voluntary top-up. Debt
+            # caused by a purchase below is repaid from the next month on.
+            _repay_debt(params, state)
+            if age_months >= metadata.retirement_age_months:
                 _apply_notgroschen_topup(params, state, age_months)
             _apply_investments(params, state, age_months)
             if pays_in_late:
