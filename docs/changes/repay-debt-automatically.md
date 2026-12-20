@@ -46,8 +46,8 @@ None.
 
 ## Tasks
 
-- [ ] Update the area specs and the engine steps in `ARCHITECTURE.md`
-- [ ] Write the failing tests for DEBT-04 to DEBT-07
-- [ ] Add the repayment step to the engine
-- [ ] Update the hint on the depot row in both languages
-- [ ] Add the changelog entry
+- [x] Update the area specs and the engine steps in `ARCHITECTURE.md`
+- [x] Write the failing tests for DEBT-04 to DEBT-07
+- [x] Add the repayment step to the engine
+- [x] Update the hint on the depot row in both languages
+- [x] Add the changelog entry
