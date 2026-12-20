@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What happens when the assets cannot cover the withdrawals.
+What happens when the assets cannot cover the withdrawals, and how the debt is repaid.
 
 ## Inputs and defaults
 
@@ -17,9 +17,33 @@ booked as **debt** — a running, non-negative balance held in engine state. Tot
 wealth is the asset sum **minus** this debt, so it may go negative once assets
 are exhausted. Each month any outstanding debt compounds by the monthly
 equivalent of the profile's `debt_interest_rate` (`_apply_debt_interest`). Net
-inheritance proceeds **repay** outstanding debt before the remainder is invested.
+inheritance proceeds **repay** outstanding debt before the remainder is invested, and
+so does other money handed to the user, such as a tax refund or surplus income.
 Debt is not a separate output column; it is reflected only in a reduced (possibly
 negative) `total`.
+
+**Monthly repayment from savings.** Every month, before and in retirement,
+`_repay_debt` repays outstanding debt from the active ETF and regular Cash assets, by
+balance weight and as far as the money goes. There is no switch.
+
+- **Order.** It runs after the month's contributions or living costs, and before the
+  Notgroschen top-up and the purchases and loan payments. Debt that a purchase or a
+  loan payment causes is therefore repaid from the following month on. Money from a
+  bAV transfer also arrives after this step and repays debt one month later.
+- **Never used:** a bAV (even past its retirement age), a Notgroschen and an
+  Altersvorsorgedepot. An investment loan is not overdraft debt and keeps its own
+  repayment plan ([investments.md](investments.md#rules)).
+- **Tax.** The ETF is sold like for a withdrawal (`_sell_assets`): the sale is grossed
+  up, uses the yearly allowance and adds its tax to `taxes`.
+- **Accounting.** Borrowing already put the spending into `net_cashflow`, so a
+  repayment is an internal transfer, like the Notgroschen top-up
+  ([notgroschen.md](notgroschen.md#rules)). It lowers total wealth only by the tax.
+- **Trade-off.** Selling the ETF costs tax now and gives up gains if the ETF earns more
+  than the debt costs.
+
+Example without interest, gains and tax: a debt of 1,200 EUR and contributions of
+500 EUR a month into Cash. The debt is 700 EUR after one month, 200 EUR after two, and
+zero after three, when 300 EUR stay in Cash.
 
 **Privatinsolvenz floor.** As the last step of each month, the debt is capped so that
 total wealth cannot fall below `-PRIVATINSOLVENZ_SCHWELLE_EURO`
@@ -35,7 +59,7 @@ the floor for any span where no rescue follows, including permanently once none 
 
 - **DEBT-01** When withdrawals exhaust the assets, the unmet need is borrowed so total
   wealth can go negative; the debt compounds monthly at the configured annual debt
-  interest rate and is repaid by net inheritance proceeds.
+  interest rate and is repaid by net inheritance proceeds and from savings (DEBT-04).
 - **DEBT-02** Total wealth (excluding any outstanding investment loan, which is secured
   borrowing rather than an overdraft) is floored at the configured Privatinsolvenz
   threshold (`-PRIVATINSOLVENZ_SCHWELLE_EURO`); the capped debt stops compounding, so a
@@ -45,3 +69,17 @@ the floor for any span where no rescue follows, including permanently once none 
   `-PRIVATINSOLVENZ_SCHWELLE_EURO`; a forecast can enter the floor, escape via a later
   inheritance that repays the capped debt, and re-enter it, staying pinned at the floor
   whenever no rescue follows.
+- **DEBT-04** Every month, before and in retirement, outstanding debt is repaid from the
+  active ETF and regular Cash assets by balance weight, as far as they go. This happens
+  after the contributions or living costs and before the Notgroschen top-up, purchases
+  and loan payments, so debt caused by a purchase is repaid from the next month on.
+- **DEBT-05** A repayment never takes money from a bAV (even past its retirement age), a
+  Notgroschen or an Altersvorsorgedepot, and it leaves investment loans to their own
+  repayment plan.
+- **DEBT-06** An ETF sale for a repayment is taxed like any other sale, including the
+  yearly allowance. The repayment does not appear in `net_cashflow`: without growth and
+  interest, total wealth changes in that month only by
+  `net_cashflow + depot_subsidy − taxes`.
+- **DEBT-07** When the savings cover the debt, it is exactly zero afterwards, so a depot
+  contribution after an early retirement resumes in the same month. A forecast that
+  never has debt is not changed by the repayment rule.

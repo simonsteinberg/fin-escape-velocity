@@ -39,7 +39,9 @@ inflation adaption once contributions stop) and `notgroschen_inflation_rate`
   `balance × ((1 + monthly_rate) / (1 + monthly_gain_rate) − 1)`, floored at
   zero, so a buffer already out-earning the requested rate needs nothing. The
   top-up is **discretionary**: it is skipped in any month the remaining
-  withdrawable assets cannot cover it, so buffer upkeep never creates debt.
+  withdrawable assets cannot cover it, so buffer upkeep never creates debt. It comes
+  after the monthly repayment of debt from ETF and Cash ([debt.md](debt.md#rules)),
+  which never uses the buffer.
 - **Accounting.** The top-up is an *extra* draw on top of the month's
   withdrawal, so keeping the buffer level really does cost capital and can
   trigger ETF capital-gains tax. It is not spending, though: the money moves

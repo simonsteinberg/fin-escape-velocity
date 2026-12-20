@@ -19,7 +19,7 @@ areas is in [ARCHITECTURE.md](../ARCHITECTURE.md). New files start from the
 | [Inheritance](inheritance.md) | `INH` | Inheritance events and Erbschaftsteuer. |
 | [Investments (planned purchases)](investments.md) | `INV` | Planned purchases, paid at once or financed by a loan. |
 | [Notgroschen (protected emergency buffer)](notgroschen.md) | `NOTG` | A Cash asset that is kept as an emergency buffer. |
-| [Debt and Privatinsolvenz (negative total wealth)](debt.md) | `DEBT` | What happens when the assets cannot cover the withdrawals. |
+| [Debt and Privatinsolvenz (negative total wealth)](debt.md) | `DEBT` | What happens when the assets cannot cover the withdrawals, and how the debt is repaid. |
 | [Range of the total (worst and best case)](uncertainty.md) | `RANGE` | The worst and best case of the total, and how the web app shows them. |
 | [Web app](web-ui.md) | `UI` | The NiceGUI page: layout, chart, theme, help, disclaimer, languages and CSV export. |
 | [Saved state and settings profiles](saved-state.md) | `SAVE` | What the web app stores on disk: the autosaved working state and the named settings profiles. |
