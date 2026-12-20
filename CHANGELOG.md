@@ -12,6 +12,9 @@ version is retired.
 
 ### Added
 
+- **When can I retire?** above the chart: the earliest retirement age, and the highest
+  monthly withdrawal at your retirement age, at which you never borrow money for living
+  costs. With bounds on the rates you also see the worst and the best case.
 - New asset type **Part-time income**: a monthly income after taxes between a start and
   an end age. The amount is in today's money and rises with inflation. In retirement it
   covers living costs first, and the rest repays debt or is invested. Before retirement

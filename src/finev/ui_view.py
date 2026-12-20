@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
 from typing import Any
@@ -25,7 +26,12 @@ from finev.altersvorsorge import (
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN
 from finev.greet import get_version
-from finev.models import NON_BALANCE_ASSET_TYPES, Asset
+from finev.models import NON_BALANCE_ASSET_TYPES, Asset, UserProfile
+from finev.retirement import (
+    WITHDRAWAL_LIMIT,
+    WITHDRAWAL_STEP,
+    RetirementAnswers,
+)
 
 
 def _static_text(name: str) -> str:
@@ -601,3 +607,72 @@ def add_total_range(
             "z": 1,
         },
     ]
+
+
+@dataclass(frozen=True)
+class RetirementTexts:
+    """The texts of the two answers above the chart.
+
+    Attributes:
+        age: The earliest retirement age.
+        age_note: Its worst and best case and a warning, or an empty string.
+        withdrawal: The highest monthly withdrawal.
+        withdrawal_note: Its worst and best case, or an empty string.
+    """
+
+    age: str
+    age_note: str
+    withdrawal: str
+    withdrawal_note: str
+
+
+def retirement_texts(
+    answers: RetirementAnswers,
+    profile: UserProfile,
+    translate: Callable[[str], str],
+) -> RetirementTexts:
+    """Put the answers of the retirement search into words.
+
+    Args:
+        answers: The answers for the current inputs.
+        profile: The profile the answers belong to.
+        translate: Translator mapping a catalog key to its localized text.
+
+    Returns:
+        The localized texts.
+    """
+
+    def age_text(age: int | None) -> str:
+        if age is None:
+            return translate("retire.no_age").format(end=profile.end_age)
+        if age <= profile.current_age_years:
+            return translate("retire.now").format(age=age)
+        return str(age)
+
+    def amount_text(amount: int) -> str:
+        text = format_currency(amount or WITHDRAWAL_STEP, profile.currency)
+        if amount == 0:
+            return translate("retire.no_withdrawal").format(amount=text)
+        if amount >= WITHDRAWAL_LIMIT:
+            return translate("retire.no_limit").format(amount=text)
+        return text
+
+    def cases_text(worst: str, best: str) -> str:
+        if not answers.has_range:
+            return ""
+        return translate("retire.cases").format(worst=worst, best=best)
+
+    age, withdrawal = answers.age, answers.withdrawal
+    age_notes = [cases_text(age_text(age.worst), age_text(age.best))]
+    if age.fails_again_at is not None:
+        age_notes.append(
+            translate("retire.fails_again").format(age=age.fails_again_at)
+        )
+    return RetirementTexts(
+        age=age_text(age.normal),
+        age_note=" ".join(age_notes).strip(),
+        withdrawal=amount_text(withdrawal.normal),
+        withdrawal_note=cases_text(
+            amount_text(withdrawal.worst), amount_text(withdrawal.best)
+        ),
+    )

@@ -35,6 +35,7 @@ they stay unit-testable without rendering a page.
 | `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants) |
 | `forecast.py` | Core calculation engine — deterministic monthly projection using the above models; returns a pandas DataFrame |
 | `uncertainty.py` | Pure worst/best case range of the total: reruns the forecast at the ends of the user's rate bounds |
+| `retirement.py` | Pure search for the earliest retirement age and the highest withdrawal without borrowing for living costs; a generator that pauses after every engine run |
 | `pension.py` | Pure DRV state-pension estimate helpers (display-only figures); no I/O, no UI |
 | `altersvorsorge.py` | Pure Altersvorsorgedepot rules (allowances, tax refund, payout instalment, taxable part of a payout); sources in `docs/sources/altersvorsorgedepot.md` |
 | `ui_state.py` | Pure UI state: defaults, JSON persistence, coercion, row normalization, and row→`Asset` conversion; no NiceGUI dependency |

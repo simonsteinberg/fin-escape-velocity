@@ -103,7 +103,8 @@ def test_depot_groups_rank_below_the_panel_titles(
     depot = {"type": "Altersvorsorgedepot", "avd_payout_option": payout}
     page = _build(monkeypatch, tmp_path, {"assets": [new_asset_row() | depot]})
 
-    groups = _with_class(page, "fev-subheading")
+    # The last one belongs to the chart.
+    *groups, _ = _with_class(page, "fev-subheading")
     assert [getattr(group, "text", None) for group in groups] == [
         "State subsidy",
         "Payout phase",
