@@ -42,7 +42,11 @@ def test_etf_withdrawal_applies_tax_on_gains() -> None: ...
 
 `mise run spec-check` compares the specs with the markers. Older requirements
 without a test are on the list in [untested.md](untested.md), which may only get
-shorter.
+shorter. The same file names the parts of tested requirements that no marked test
+covers.
+
+Write a requirement as `- **TAX-01** text` under `## Requirements`. Bold type is for
+that place only: elsewhere in a spec, write the ID without it.
 
 To find the tests of a requirement, search `tests/` for its ID.
 

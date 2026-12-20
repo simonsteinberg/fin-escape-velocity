@@ -20,7 +20,7 @@ INDEX = """# Area specs
 """
 FEES = """# Fees
 
-- **FEE-99** stands outside the section.
+- FEE-99 stands outside the section.
 
 ## Requirements
 
@@ -91,8 +91,7 @@ def test_a_complete_repository_passes(tmp_path: Path) -> None:
         ),
         pytest.param(
             {"dues": DUES + "- **DUE-01** Again.\n"},
-            "docs/specs/dues.md:4: DUE-01 is already defined in "
-            "docs/specs/dues.md:3",
+            "docs/specs/dues.md:4: DUE-01 is already in docs/specs/dues.md:3",
             id="ID defined twice",
         ),
         pytest.param(
@@ -118,6 +117,32 @@ def test_a_complete_repository_passes(tmp_path: Path) -> None:
             {"dues": DUES + "- DUE-02 without bold type.\n"},
             "docs/specs/dues.md:4: list item is not written as",
             id="requirement that cannot be read",
+        ),
+        pytest.param(
+            {"dues": DUES.replace("## R", "### R")},
+            "docs/specs/dues.md: no requirement found under",
+            id="spec without requirements",
+        ),
+        pytest.param(
+            {"dues": DUES + "\n**DUE-02** A paragraph.\n"},
+            "docs/specs/dues.md:5: DUE-02 is in bold but was not read",
+            id="requirement that is not a list item",
+        ),
+        pytest.param(
+            {"dues": DUES + "  - **DUE-02** An indented item.\n"},
+            "docs/specs/dues.md:4: DUE-02 is in bold but was not read",
+            id="requirement in a nested list",
+        ),
+        pytest.param(
+            {"dues": DUES + "\n## Notes\n\n- **DUE-02** Elsewhere.\n"},
+            "docs/specs/dues.md:7: DUE-02 is in bold but was not read",
+            id="requirement under another heading",
+        ),
+        pytest.param(
+            {"untested": UNTESTED + "- **FEE-02** Again.\n"},
+            "docs/specs/untested.md:4: FEE-02 is already in "
+            "docs/specs/untested.md:3",
+            id="ID listed twice",
         ),
         pytest.param(
             {"untested": UNTESTED + "- **FEE-01**\n"},
@@ -181,6 +206,18 @@ def test_malformed_markers_are_reported(source: str, expected: str) -> None:
     assert len(parsed.problems) == 1
     assert parsed.problems[0].startswith("test_a.py:1: ")
     assert expected in parsed.problems[0]
+
+
+def test_both_names_of_test_files_are_read(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, untested="", tests=TESTS)
+    (repo / "tests/fees_test.py").write_text(
+        TESTS.replace('"DUE-01"', '"FEE-02"'), encoding="utf-8"
+    )
+
+    problems, summary = spec_check.check(repo)
+
+    assert problems == []
+    assert summary.startswith("3 requirements: 3 with a test, 0 on the list")
 
 
 def test_a_comment_or_a_string_is_not_a_marker() -> None:

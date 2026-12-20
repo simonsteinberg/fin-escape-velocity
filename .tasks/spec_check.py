@@ -1,7 +1,9 @@
 """Check that every requirement in ``docs/specs`` has a test or is listed.
 
 A test names the requirements it checks with ``@pytest.mark.spec("TAX-01")``.
-The markers are read from the source of the tests, without running them.
+The markers are read from the source of the tests, without running them. So a
+marker also counts on a test that pytest skips or never collects, such as one
+nested in a function or replaced by a later test of the same name.
 Requirements without a test stand in ``docs/specs/untested.md``.
 """
 
@@ -10,17 +12,19 @@ from __future__ import annotations
 import ast
 import re
 import sys
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 SPEC_DIR = Path("docs/specs")
 INDEX_FILE = "README.md"
+TEST_FILES = ("test_*.py", "*_test.py")
 UNTESTED_FILE = "untested.md"
 REQUIREMENTS_HEADING = "## Requirements"
 UNTESTED_HEADING = "## Requirements without a test"
 
 _INDEX_ROW = re.compile(r"\| \[[^\]]+\]\(([^)/#]+\.md)\) \| `([A-Z]+)` \|")
+_BOLD_ID = re.compile(r"\*\*([A-Z]+-\d+)\b")
 _ENTRY = re.compile(r"- \*\*([A-Z]+-\d{2,})\*\* \S")
 
 
@@ -103,6 +107,35 @@ def parse_entries(text: str, file: str, heading: str) -> Parsed:
     return Parsed(tuple(references), tuple(problems))
 
 
+def parse_spec(text: str, file: str) -> Parsed:
+    """Return the requirements of an area spec.
+
+    Args:
+        text: Markdown text of the spec.
+        file: Path to name in messages.
+
+    Returns:
+        The IDs, and a problem for a spec without a requirement and for each
+        bold ID that does not start an item under the requirements heading.
+    """
+    parsed = parse_entries(text, file, REQUIREMENTS_HEADING)
+    problems = list(parsed.problems)
+    if not parsed.references:
+        problems.append(
+            f"{file}: no requirement found under '{REQUIREMENTS_HEADING}'"
+        )
+    read = {(ref.line, ref.spec_id) for ref in parsed.references}
+    problems += [
+        f"{file}:{number}: {spec_id} is in bold but was not read as a "
+        f"requirement. Write it as '- **{spec_id}** text' under "
+        f"'{REQUIREMENTS_HEADING}', or without bold type to refer to it"
+        for number, line in enumerate(text.splitlines(), start=1)
+        for spec_id in _BOLD_ID.findall(line)
+        if (number, spec_id) not in read
+    ]
+    return Parsed(parsed.references, tuple(problems))
+
+
 def _is_spec_mark(node: ast.AST) -> bool:
     """Return whether a node is ``pytest.mark.spec`` or ``mark.spec``."""
     if not (isinstance(node, ast.Attribute) and node.attr == "spec"):
@@ -174,7 +207,7 @@ def parse_markers(source: str, file: str) -> Parsed:
 
 
 def definition_problems(
-    definitions: Iterable[Reference],
+    definitions: Sequence[Reference],
     index: Mapping[str, str],
     spec_files: Iterable[str],
 ) -> list[str]:
@@ -199,7 +232,6 @@ def definition_problems(
         f"{index_file}: the table names {name}, which does not exist"
         for name in sorted(index.keys() - names)
     ]
-    first: dict[str, Reference] = {}
     for ref in definitions:
         prefix = index.get(Path(ref.file).name)
         if prefix is not None and ref.spec_id.rsplit("-", 1)[0] != prefix:
@@ -207,12 +239,19 @@ def definition_problems(
                 f"{ref.place}: {ref.spec_id} does not have the prefix "
                 f"{prefix} of this file"
             )
-        if ref.spec_id in first:
+    return [*problems, *duplicate_problems(definitions)]
+
+
+def duplicate_problems(references: Iterable[Reference]) -> list[str]:
+    """Return a message per ID that stands in more than one place."""
+    first: dict[str, Reference] = {}
+    problems: list[str] = []
+    for ref in references:
+        earlier = first.setdefault(ref.spec_id, ref)
+        if earlier is not ref:
             problems.append(
-                f"{ref.place}: {ref.spec_id} is already defined in "
-                f"{first[ref.spec_id].place}"
+                f"{ref.place}: {ref.spec_id} is already in {earlier.place}"
             )
-        first.setdefault(ref.spec_id, ref)
     return problems
 
 
@@ -271,10 +310,8 @@ def check(root: Path) -> tuple[list[str], str]:
     )
     index = parse_index((folder / INDEX_FILE).read_text(encoding="utf-8"))
     specs = merge(
-        parse_entries(
-            (folder / name).read_text(encoding="utf-8"),
-            f"{SPEC_DIR}/{name}",
-            REQUIREMENTS_HEADING,
+        parse_spec(
+            (folder / name).read_text(encoding="utf-8"), f"{SPEC_DIR}/{name}"
         )
         for name in names
     )
@@ -288,22 +325,28 @@ def check(root: Path) -> tuple[list[str], str]:
             path.read_text(encoding="utf-8"),
             path.relative_to(root).as_posix(),
         )
-        for path in sorted((root / "tests").rglob("test_*.py"))
+        for path in sorted(
+            path
+            for pattern in TEST_FILES
+            for path in (root / "tests").rglob(pattern)
+        )
     )
     problems = [
         *specs.problems,
         *untested.problems,
         *markers.problems,
+        *duplicate_problems(untested.references),
         *definition_problems(specs.references, index, names),
         *coverage_problems(
             specs.references, markers.references, untested.references
         ),
     ]
     defined = {ref.spec_id for ref in specs.references}
+    listed = {ref.spec_id for ref in untested.references}
     tested = defined & {ref.spec_id for ref in markers.references}
     summary = (
         f"{len(defined)} requirements: {len(tested)} with a test, "
-        f"{len(untested.references)} on the list in "
+        f"{len(listed)} on the list in "
         f"{SPEC_DIR}/{UNTESTED_FILE}"
     )
     return problems, summary
