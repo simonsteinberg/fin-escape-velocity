@@ -330,7 +330,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "adjustment or an asset's annual gain. The worst case assumes the "
             "lowest gain of every asset, the lowest pension adjustment and "
             "the highest inflation, all at once and for the whole time; the "
-            "best case assumes the opposite. A missing bound counts as your "
+            "best case assumes the opposite. A part-time income rises with "
+            "inflation, so with one both cases are also tried with the "
+            "other inflation bound. A missing bound counts as your "
             "normal rate. The range says nothing about how likely a result "
             "is."
         ),
@@ -688,7 +690,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "schlechteste Fall nimmt die niedrigste Rendite jedes "
             "Vermögenswerts, die niedrigste Rentenanpassung und die höchste "
             "Inflation an, alles zugleich und über die ganze Zeit; der beste "
-            "Fall das Gegenteil. Für eine fehlende Grenze gilt dein normaler "
+            "Fall das Gegenteil. Ein Teilzeiteinkommen steigt mit der "
+            "Inflation. Gibt es eines, werden beide Fälle auch mit der "
+            "jeweils anderen Inflationsgrenze gerechnet. Für eine fehlende Grenze gilt dein normaler "
             "Wert. Die Spanne sagt nichts darüber, wie wahrscheinlich ein "
             "Ergebnis ist."
         ),

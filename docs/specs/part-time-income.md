@@ -65,8 +65,10 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
 - **JOB-01** A part-time income is paid from the month the start age is reached until the
   month before the end age is reached. If the start age is at or below the current age, it
   is paid from month 1. A period outside the plan has no effect.
-- **JOB-02** The amount is in today's money and rises with the average inflation rate like
-  the withdrawal target. In the range of the total, each case uses its own inflation rate.
+- **JOB-02** The amount is in today's money and rises with the average inflation rate
+  like the withdrawal target. In the range of the total, each case uses its own
+  inflation rate, and both ends of the inflation are tried
+  ([uncertainty.md](uncertainty.md#calculation)).
 - **JOB-03** In retirement the income covers the living costs that the net pensions leave
   open, before an Altersvorsorgedepot payout and the assets do. What is left repays debt,
   then goes to the ETF assets by balance weight, or to Cash if there is no ETF.

@@ -25,20 +25,21 @@ with every bounded rate at its end at once:
 | Unfavourable | lower bound | lower bound | **upper** bound, because withdrawals grow with it |
 | Favourable | upper bound | upper bound | **lower** bound |
 
-A missing bound keeps the normal rate, so bounds can be one-sided. The result is a
-worst and a best case within the user's own bounds. It is not a confidence interval
-and says nothing about how likely a result is.
+With a part-time income, two more cases are run (see below). A missing bound keeps the
+normal rate, so bounds can be one-sided. The result is a worst and a best case within
+the user's own bounds. It is not a confidence interval and says nothing about how likely
+a result is.
 
 - **The forecast is unchanged.** `forecast_wealth` validates the bounds but never
   uses them; its frame has the same columns and values with and without them. A run
-  is skipped when its rates equal the normal ones, so a forecast without bounds
+  is skipped when its rates equal those of an earlier run, so a forecast without bounds
   costs nothing extra.
 - **The range always contains the forecast.** The edges are, month by month, the
-  lowest and the highest total of three runs: the forecast and the two cases. This
+  lowest and the highest total of all runs: the forecast and the cases. This
   matters because a better rate does not raise the total in every plan. Example: an
   inheritance is split across the ETFs by balance, so a better rate for a weak ETF
   draws money away from a stronger one, and the favourable run can end below the
-  forecast. Only these three runs are compared. Where the total does not move in one
+  forecast. Only these runs are compared. Where the total does not move in one
   direction with a rate, a mix of rates inside the bounds can lie slightly outside
   the range.
 - **Validation.** Lower bound ≤ rate ≤ upper bound, and both bounds > −100%. Without
@@ -49,12 +50,14 @@ and says nothing about how likely a result is.
 - **Type changes.** When a row gets another type and its gain rate moves to the new
   type's default, its bounds are dropped, because they belonged to the old rate.
 - **Part-time income** ([part-time-income.md](part-time-income.md#rules)) rises with the
-  inflation rate of each case, like the withdrawals. While it is higher than the living
-  costs that the pensions leave open, high inflation raises the total. The edges still
-  contain the forecast, because they are the extremes of the three runs.
+  inflation rate of each case, like the withdrawals. Before retirement, and while it is
+  higher than the living costs that the pensions leave open, high inflation raises the
+  total. So if an active income above 0 € exists, the two cases are also run with the
+  inflation ends exchanged (lowest gains with the lowest inflation, highest gains with
+  the highest), and the edges are the extremes of all five runs.
 - **What stays fixed.** The retirement adaption of a Notgroschen
   ([notgroschen.md](notgroschen.md#rules)) is a rate of its own, not the average
-  inflation rate. It has no bounds and is the same in all three runs. Contributions,
+  inflation rate. It has no bounds and is the same in all runs. Contributions,
   their adaption, loan and debt interest, tax rates and the salary increase also keep
   their values.
 
@@ -106,3 +109,6 @@ the labels stay readable. The chart title has a help icon that explains the area
 - **RANGE-04** States and profiles saved before the bounds existed load with no bounds
   and unchanged results. A rate outside its bounds is refused with a message that names
   it.
+- **RANGE-05** With a part-time income, the range also contains the lowest gains with the
+  lowest inflation and the highest gains with the highest inflation. Without one, or with
+  an inactive one, the range is the same as before.
