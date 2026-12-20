@@ -18,7 +18,9 @@ mise run app
 ```
 It prints one URL, http://127.0.0.1:8081 or the next free port, and opens it in
 your default browser (on WSL, the Windows one). The app is reachable only from this
-computer, not from other devices on your network. To override the starting port:
+computer, not from other devices on your network. On WSL 2, Windows reaches it through
+localhost forwarding, which is on by default: if the page does not load, check that
+`.wslconfig` does not set `localhostForwarding=false`. To override the starting port:
 ```bash
 WEALTH_APP_PORT=8090 mise run app
 ```
