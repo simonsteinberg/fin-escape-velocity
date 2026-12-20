@@ -23,17 +23,19 @@ the output columns.
 ### Assets (`Asset`)
 
 Each asset row carries a name, a type (`ETF`, `bAV`, `Cash`, `Inheritance`,
-`VBLklassik`, `Investment`, `Altersvorsorgedepot`), a current value, an optional annual
-gain-rate override, a monthly contribution, an annual **contribution adaption**
-(`monthly_contribution_growth_rate`, [contributions.md](contributions.md#rules)), and an
-`active` toggle. ETF/Cash/bAV also carry *unrealized gains* in the UI, which is
-converted to an `initial_cost_basis = current_value − unrealized_gains`.
+`VBLklassik`, `Investment`, `Altersvorsorgedepot`, `Part-time income`), a current value,
+an optional annual gain-rate override, a monthly contribution, an annual **contribution
+adaption** (`monthly_contribution_growth_rate`,
+[contributions.md](contributions.md#rules)), and an `active` toggle. ETF/Cash/bAV also
+carry *unrealized gains* in the UI, which is converted to an `initial_cost_basis =
+current_value − unrealized_gains`.
 
 The extra fields of each asset type are in the specs for
 [Notgroschen](notgroschen.md#inputs-and-defaults), [bAV](bav.md#inputs-and-defaults),
 [VBLklassik](vblklassik.md#inputs-and-defaults),
 [inheritance](inheritance.md#inputs-and-defaults),
-[investments](investments.md#inputs-and-defaults) and
+[investments](investments.md#inputs-and-defaults),
+[part-time income](part-time-income.md#inputs-and-defaults) and
 [Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The bounds on the
 gain rate are in [uncertainty.md](uncertainty.md#inputs-and-defaults).
 
@@ -48,6 +50,7 @@ gain rate are in [uncertainty.md](uncertainty.md#inputs-and-defaults).
 | VBLklassik | 0.0% (no running balance; income annuity) |
 | Investment | 0.0% (no running balance; a purchase, not a holding) |
 | Altersvorsorgedepot | 6.0% (invested in funds, like an ETF) |
+| Part-time income | 0.0% (no running balance; income) |
 
 Defaults are configurable per-asset in the UI; the type default is used when no
 override is given.
@@ -81,10 +84,10 @@ persisted cache, so it can be re-activated to compare scenarios.
 |---|---|
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
-| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. |
+| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. Of a part-time income in retirement only the part beyond the living costs appears ([part-time-income.md](part-time-income.md#rules)). |
 | `taxes` | Total tax deducted that month (ETF + bAV + inheritance + Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
 | `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). Only present while such a depot is active, so other scenarios keep their columns. |
-| *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik and investments hold no balance and have no column. |
+| *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik, investments and part-time income hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan ([investments.md](investments.md#rules)). The debt part is floored at the Privatinsolvenz threshold ([debt.md](debt.md#rules)); a running investment loan can take the reported total below it. |
 
 The range of the total ([uncertainty.md](uncertainty.md#rules)) is a separate frame with

@@ -2,6 +2,8 @@
 
 The range is not a probability statement. It reruns the deterministic forecast
 with every bounded rate at its unfavourable and at its favourable end at once.
+A part-time income rises with inflation, so with one the inflation ends are
+also tried the other way round.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from finev.forecast import forecast_wealth
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
     Asset,
+    AssetType,
     StatePension,
     UserProfile,
     WithdrawalPlan,
@@ -87,6 +90,7 @@ def _profile_for(profile: UserProfile, case: _Case) -> UserProfile:
     """Return the profile at one end of its inflation bounds.
 
     High inflation is the unfavourable end, because withdrawals follow it.
+    A part-time income follows it, too; see ``_cases_for``.
     """
     rate = _pick(
         case,
@@ -103,8 +107,38 @@ def _profile_for(profile: UserProfile, case: _Case) -> UserProfile:
     )
 
 
-def _inputs_for(inputs: _Inputs, case: _Case) -> _Inputs:
-    """Return the forecast inputs of a case."""
+def _cases_for(assets: list[Asset]) -> list[tuple[_Case, _Case]]:
+    """Return the cases to run, each as (gains and pension, inflation).
+
+    While a part-time income is higher than the living costs that are open,
+    high inflation raises the total. Which end is worse then depends on the
+    month, so both ends of the inflation are run with both ends of the rest.
+    """
+    cases = [
+        (_Case.UNFAVOURABLE, _Case.UNFAVOURABLE),
+        (_Case.FAVOURABLE, _Case.FAVOURABLE),
+    ]
+    if any(
+        asset.asset_type == AssetType.PART_TIME_INCOME
+        and asset.active
+        and asset.job_monthly_income > 0
+        for asset in assets
+    ):
+        cases += [
+            (_Case.UNFAVOURABLE, _Case.FAVOURABLE),
+            (_Case.FAVOURABLE, _Case.UNFAVOURABLE),
+        ]
+    return cases
+
+
+def _inputs_for(inputs: _Inputs, case: _Case, inflation: _Case) -> _Inputs:
+    """Return the forecast inputs of a case.
+
+    Args:
+        inputs: Profile, assets and withdrawal plan with their bounds.
+        case: End of the bounds for the gains and the pension adjustment.
+        inflation: End of the bounds for the inflation.
+    """
     profile, assets, withdrawal = inputs
     pension = withdrawal.state_pension
     if pension is not None:
@@ -112,7 +146,7 @@ def _inputs_for(inputs: _Inputs, case: _Case) -> _Inputs:
             withdrawal, state_pension=_pension_for(pension, case)
         )
     return (
-        _profile_for(profile, case),
+        _profile_for(profile, inflation),
         [_asset_for(asset, case) for asset in assets],
         withdrawal,
     )
@@ -126,8 +160,8 @@ def total_range(
 ) -> pd.DataFrame | None:
     """Return the worst and best case of the total for every month.
 
-    Each edge is the lowest or highest total of three runs: the base forecast
-    and the two cases. Taking the extremes matters where a better rate lowers
+    Each edge is the lowest or highest total of all runs: the base forecast
+    and the two cases, or four with a part-time income. Taking the extremes matters where a better rate lowers
     the total: an inheritance is split across the ETFs by balance, so a better
     rate for a weak ETF draws money away from a stronger one. The range must
     contain the base forecast in such a case, too.
@@ -143,11 +177,12 @@ def total_range(
         ``base``, or ``None`` when no bound moves a rate.
     """
     inputs = (profile, list(assets), withdrawal or WithdrawalPlan())
-    normal = _inputs_for(inputs, _Case.NORMAL)
+    done = [_inputs_for(inputs, _Case.NORMAL, _Case.NORMAL)]
     totals = [base["total"]]
-    for case in (_Case.UNFAVOURABLE, _Case.FAVOURABLE):
-        case_inputs = _inputs_for(inputs, case)
-        if case_inputs != normal:
+    for case, inflation in _cases_for(inputs[1]):
+        case_inputs = _inputs_for(inputs, case, inflation)
+        if case_inputs not in done:
+            done.append(case_inputs)
             totals.append(forecast_wealth(*case_inputs)["total"])
     if len(totals) == 1:
         return None

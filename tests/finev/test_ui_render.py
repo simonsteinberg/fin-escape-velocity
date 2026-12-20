@@ -83,6 +83,11 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
         (AssetType.INHERITANCE, ["Gross amount", "Age at receipt"]),
         (AssetType.VBL_KLASSIK, ["Input", "Pension start age"]),
         (AssetType.INVESTMENT, ["Purchase price", "Age at purchase"]),
+        pytest.param(
+            AssetType.PART_TIME_INCOME,
+            ["Start age", "End age", "Monthly income after taxes"],
+            marks=pytest.mark.spec("JOB-08"),
+        ),
         (
             AssetType.ALTERSVORSORGEDEPOT,
             [
@@ -364,6 +369,7 @@ def _values_after_blur(build_ui: Callable[[], None]) -> dict[str, Any]:
         {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
         {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "euro"},
         {"type": AssetType.INVESTMENT.value, "investment_kind": "long_term"},
+        {"type": AssetType.PART_TIME_INCOME.value},
         {
             "type": AssetType.ALTERSVORSORGEDEPOT.value,
             "avd_payout_option": "lump_sum",

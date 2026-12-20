@@ -357,8 +357,8 @@ def asset_value_columns(assets: Iterable[Asset]) -> list[str]:
         assets: Assets in the forecast.
 
     Returns:
-        Per-asset balance column names (excluding INHERITANCE, VBLklassik and
-        INVESTMENT, which hold no running balance) followed by ``"total"``.
+        Per-asset balance column names (excluding the types that hold no
+        running balance) followed by ``"total"``.
     """
     return [
         asset.name

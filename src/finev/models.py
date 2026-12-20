@@ -16,6 +16,7 @@ class AssetType(StrEnum):
     VBL_KLASSIK = "VBLklassik"
     INVESTMENT = "Investment"
     ALTERSVORSORGEDEPOT = "Altersvorsorgedepot"
+    PART_TIME_INCOME = "Part-time income"
 
 
 class BAVStrategy(StrEnum):
@@ -81,11 +82,16 @@ class InheritanceRelationship(StrEnum):
 #: Asset types that carry no running balance. They never appear as a balance
 #: column, take no contributions and are skipped by growth and withdrawal;
 #: their effect on the forecast is event- or income-based instead (an
-#: inheritance credit, a VBLklassik pension, an investment that draws money out
-#: of the portfolio). The engine, the chart/table columns and the CLI all key
-#: off this one set.
+#: inheritance credit, a VBLklassik pension, a part-time income, an investment
+#: that draws money out of the portfolio). The engine, the chart/table
+#: columns and the CLI all key off this one set.
 NON_BALANCE_ASSET_TYPES: frozenset[AssetType] = frozenset(
-    {AssetType.INHERITANCE, AssetType.VBL_KLASSIK, AssetType.INVESTMENT}
+    {
+        AssetType.INHERITANCE,
+        AssetType.VBL_KLASSIK,
+        AssetType.INVESTMENT,
+        AssetType.PART_TIME_INCOME,
+    }
 )
 
 DEFAULT_ANNUAL_GAIN_RATES: dict[AssetType, float] = {
@@ -103,6 +109,8 @@ DEFAULT_ANNUAL_GAIN_RATES: dict[AssetType, float] = {
     AssetType.INVESTMENT: 0.0,
     # The depot is invested in funds without a guarantee, like an ETF.
     AssetType.ALTERSVORSORGEDEPOT: 0.06,
+    # Income without a running balance, so again only a placeholder rate.
+    AssetType.PART_TIME_INCOME: 0.0,
 }
 
 
@@ -219,6 +227,13 @@ class Asset:
             the configured default is used when omitted.
         avd_lump_sum_tax_rate: Optional flat tax rate on the one-time payment;
             the configured default is used when omitted.
+        job_monthly_income: Monthly income after taxes, in today's euros; it
+            rises with the average inflation rate (PART_TIME_INCOME only,
+            like all ``job_*`` fields).
+        job_start_age: Age (years) at which the income begins. An age at or
+            below the current age means that it is already running.
+        job_end_age: Age (years) at which the income ends; the last payment
+            falls in the month before.
         annual_gain_rate_lower: Optional lower bound of the annual gain rate,
             for asset types with a running balance. It only widens the range
             of the total (see :mod:`finev.uncertainty`).
@@ -263,6 +278,9 @@ class Asset:
     avd_payout_end_age: int = 85
     avd_payout_tax_rate: float | None = None
     avd_lump_sum_tax_rate: float | None = None
+    job_monthly_income: float = 0.0
+    job_start_age: int = 60
+    job_end_age: int = 67
     annual_gain_rate_lower: float | None = None
     annual_gain_rate_upper: float | None = None
 

@@ -77,8 +77,9 @@ def build_default_assets() -> list[Asset]:
 def balance_asset_names(assets: Iterable[Asset]) -> list[str]:
     """Return the names of the assets that carry a printable balance.
 
-    Inheritance, VBLklassik and investment assets hold no running balance and
-    therefore no forecast column, so they are left out of the summary table.
+    Inheritance, VBLklassik, investment and part-time income assets hold no
+    running balance and therefore no forecast column, so they are left out of
+    the summary table.
 
     Args:
         assets: Assets in the scenario.
