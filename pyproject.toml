@@ -33,6 +33,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".tasks"]
 markers = [
     "spec(*ids): requirements in docs/specs that the test checks, such as TAX-01",
     "e2e: end-to-end tests that launch the CLI/app entry points as subprocesses",
@@ -70,7 +71,7 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.15"
-files = ["src"]
+files = ["src", ".tasks/spec_check.py"]
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unused_configs = true

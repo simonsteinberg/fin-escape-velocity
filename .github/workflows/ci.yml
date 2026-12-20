@@ -34,6 +34,9 @@ jobs:
       - name: Type check
         run: mise run typecheck
 
+      - name: Spec check
+        run: mise run spec-check
+
       - name: Unit tests
         run: mise run test
 

@@ -10,6 +10,12 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- `mise run spec-check`, also part of `mise run check` and CI: every requirement in
+  `docs/specs/` needs a test marked with its ID, or a place on the list in
+  `docs/specs/untested.md`.
+
 ### Changed
 
 - Split the design document into `docs/ARCHITECTURE.md` and one spec per area in
