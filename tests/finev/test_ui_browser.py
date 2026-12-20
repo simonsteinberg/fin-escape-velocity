@@ -85,6 +85,7 @@ def app_url(tmp_path: Path) -> Iterator[str]:
         "WEALTH_APP_PORT": str(port),
         "WEALTH_APP_STATE_PATH": str(tmp_path / "state.json"),
         "WEALTH_APP_PROFILES_DIR": str(tmp_path / "profiles"),
+        "WEALTH_APP_OPEN_BROWSER": "0",
     }
     # NiceGUI switches to its screen-test mode when this is set.
     env.pop("PYTEST_CURRENT_TEST", None)

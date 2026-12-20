@@ -10,6 +10,8 @@ typing the two ``mise`` commands.
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -32,7 +34,7 @@ def _free_port() -> int:
     """Reserve a currently-free localhost TCP port and return its number.
 
     The socket is closed before returning, so there is a small race window; the
-    app entry point tolerates it by retrying the next port on ``EADDRINUSE``.
+    app entry point tolerates it by moving on to the next free port.
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -43,7 +45,7 @@ def _isolated_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
     """Copy the environment and point persisted state at a temp directory.
 
     Keeps the subprocess from touching the repo's real autosave cache or
-    profiles directory.
+    profiles directory, and from opening a browser.
     """
     env = os.environ.copy()
     # NiceGUI's ui.run switches to screen-test mode when PYTEST_CURRENT_TEST is
@@ -51,6 +53,7 @@ def _isolated_env(tmp_path: Path, **overrides: str) -> dict[str, str]:
     env.pop("PYTEST_CURRENT_TEST", None)
     env["WEALTH_APP_STATE_PATH"] = str(tmp_path / "state.json")
     env["WEALTH_APP_PROFILES_DIR"] = str(tmp_path / "profiles")
+    env["WEALTH_APP_OPEN_BROWSER"] = "0"
     env.update(overrides)
     return env
 
@@ -117,3 +120,52 @@ def test_app_entrypoint_serves_the_page(tmp_path: Path) -> None:
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+
+
+@pytest.mark.e2e
+def test_app_opens_its_single_url_when_the_first_port_is_busy(
+    tmp_path: Path,
+) -> None:
+    """The one printed URL is the new instance, and the browser opens it."""
+    opened = tmp_path / "opened.txt"
+    browser = tmp_path / "browser.sh"
+    browser.write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$1" >> {shlex.quote(str(opened))}\n'
+    )
+    browser.chmod(0o755)
+    log = tmp_path / "app.log"
+    with socket.create_server(("127.0.0.1", 0)) as busy, log.open("w") as out:
+        busy_port = busy.getsockname()[1]
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "finev.app"],
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            env=_isolated_env(
+                tmp_path,
+                WEALTH_APP_PORT=str(busy_port),
+                WEALTH_APP_OPEN_BROWSER="1",
+                BROWSER=f"{shlex.quote(str(browser))} %s",
+            ),
+            cwd=Path(__file__).resolve().parents[2],
+        )
+        try:
+            deadline = time.monotonic() + _APP_BOOT_TIMEOUT_S
+            while not (opened.exists() and "http" in log.read_text()):
+                assert proc.poll() is None, log.read_text()
+                assert time.monotonic() < deadline, log.read_text()
+                time.sleep(0.1)
+            (url,) = re.findall(r"https?://[^\s,]+", log.read_text())
+            with urllib.request.urlopen(url, timeout=5) as response:
+                body = response.read().decode("utf-8", "replace")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=_APP_SHUTDOWN_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+    port = int(url.removeprefix("http://127.0.0.1:"))
+    assert busy_port < port < busy_port + 50
+    assert opened.read_text().splitlines() == [f"{url}/"]
+    assert "Financial Escape Velocity" in body
