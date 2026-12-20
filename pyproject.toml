@@ -34,6 +34,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".tasks"]
+strict_markers = true
 markers = [
     "spec(*ids): requirements in docs/specs that the test checks, such as TAX-01",
     "e2e: end-to-end tests that launch the CLI/app entry points as subprocesses",
