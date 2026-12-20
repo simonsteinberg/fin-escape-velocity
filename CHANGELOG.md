@@ -39,6 +39,9 @@ version is retired.
 
 - `mise run app` moves on to the next free port when its first one is in use. It used to
   stop with "address already in use".
+- Keeping the Notgroschen at its inflation-adjusted level no longer causes debt when
+  the other assets cover the top-up before tax but not after it. The top-up is now
+  skipped in such a month.
 
 ## [0.7.0] - 2026-12-20
 

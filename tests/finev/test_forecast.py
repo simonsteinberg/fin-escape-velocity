@@ -1,8 +1,11 @@
+import random
+from copy import deepcopy
 from dataclasses import replace
 
 import pandas as pd
 import pytest
 
+from finev import forecast
 from finev.config import get_config
 from finev.forecast import forecast_wealth
 from finev.models import (
@@ -2044,6 +2047,141 @@ def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
     assert result.loc[3, "taxes"] > 0
     assert result.loc[3, "net_cashflow"] == pytest.approx(-1_000.0)
     assert result.loc[3, "total"] < 500_000.0 + 15_000.0 - 3 * 1_000.0
+
+
+# A 200,000 EUR buffer topped up by exactly 1% a month needs 2,000 EUR net.
+# Every euro in the ETFs below is a gain, 70% of it is taxable, the yearly
+# allowance is 1,000 EUR and the tax rate is 26.375%.
+@pytest.mark.spec("NOTG-01", "NOTG-02", "NOTG-03")
+@pytest.mark.parametrize(
+    ("etf_values", "cash_value", "gross"),
+    [
+        # 2,100 EUR exceeds the 2,000 EUR, but nets only 1,976.04 EUR.
+        pytest.param([2_100.0], 0.0, None, id="etf-short-after-tax"),
+        pytest.param([1_400.0, 700.0], 0.0, None, id="two-etfs-short"),
+        # (2,000 - 0.26375 * 1,000) / (1 - 0.26375 * 0.7) = 2,129.39
+        pytest.param([2_129.38], 0.0, None, id="etf-just-not-enough"),
+        pytest.param([2_129.40], 0.0, 2_129.388, id="etf-just-enough"),
+        pytest.param([1_419.60, 709.80], 0.0, 2_129.388, id="two-etfs-enough"),
+        # Cash is untaxed, so the taxable share of the sale is 60%:
+        # 1,736.25 / (1 - 0.26375 * 0.6) = 2,062.67
+        pytest.param([1_800.0], 300.0, 2_062.667, id="etf-and-cash-enough"),
+        pytest.param([0.0], 2_000.01, 2_000.0, id="cash-just-enough"),
+        pytest.param([0.0], 1_999.99, None, id="cash-just-not-enough"),
+    ],
+)
+def test_notgroschen_topup_must_be_covered_after_tax(
+    etf_values: list[float], cash_value: float, gross: float | None
+) -> None:
+    """Top up in full if the sale covers it after tax, else not at all."""
+    profile = UserProfile(
+        current_age_years=67,
+        retirement_age=67,
+        end_age=68,
+        average_inflation_rate=0.0,
+    )
+    etfs = [
+        Asset(
+            name=f"ETF {number}",
+            asset_type=AssetType.ETF,
+            current_value=value,
+            initial_cost_basis=0.0,
+            annual_gain_rate=0.0,
+        )
+        for number, value in enumerate(etf_values)
+    ]
+    cash = Asset("Cash", AssetType.CASH, cash_value, annual_gain_rate=0.0)
+    buffer_ = Asset(
+        name="Notgroschen",
+        asset_type=AssetType.CASH,
+        current_value=200_000.0,
+        annual_gain_rate=0.0,
+        notgroschen=True,
+        notgroschen_keep_inflation=True,
+        notgroschen_inflation_rate=1.01**12 - 1,
+    )
+
+    month = forecast_wealth(profile, [*etfs, cash, buffer_]).loc[1]
+
+    available = sum(etf_values) + cash_value
+    top_up = 0.0 if gross is None else 2_000.0
+    sold = gross or 0.0
+    assert month["Notgroschen"] == pytest.approx(200_000.0 + top_up)
+    assert month["taxes"] == pytest.approx(sold - top_up, abs=1e-3)
+    assert month["net_cashflow"] == pytest.approx(0.0, abs=1e-6)
+    # Anything below the sum of the assets would be debt.
+    assets_left = 200_000.0 + top_up + available - sold
+    assert month["total"] == pytest.approx(assets_left, abs=1e-3)
+
+
+@pytest.mark.spec("NOTG-01", "NOTG-02")
+def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Top up in full or not at all, without debt, over random plans."""
+    top_up = forecast._apply_notgroschen_topup
+    done = skipped = 0
+
+    def checked(
+        params: forecast._EngineParams,
+        state: forecast._MonthlyState,
+        age_months: int,
+    ) -> None:
+        nonlocal done, skipped
+        before = deepcopy(state)
+        top_up(params, state, age_months)
+        assert state.debt == before.debt
+        if state.balances == before.balances:
+            skipped += 1
+            assert state == before
+        else:
+            done += 1
+            ((index, buffer_),) = params.notgroschen_indices
+            real_rate = (1 + buffer_.notgroschen_inflation_rate) / 1.01
+            assert state.balances[index] == pytest.approx(
+                before.balances[index] * real_rate ** (1 / 12), abs=1e-6
+            )
+
+    monkeypatch.setattr(forecast, "_apply_notgroschen_topup", checked)
+    rng = random.Random(1)
+    for _ in range(100):
+        profile = UserProfile(
+            current_age_years=66,
+            retirement_age=67,
+            end_age=75,
+            debt_interest_rate=rng.choice([0.0, 0.08]),
+        )
+        sources = [
+            Asset(
+                name=f"Source {number}",
+                asset_type=asset_type,
+                current_value=rng.uniform(0.0, 30_000.0),
+                initial_cost_basis=rng.choice([None, 0.0, 10_000.0]),
+                annual_gain_rate=rng.uniform(0.0, 0.08),
+                bav_retirement_age=68,
+                bav_strategy=rng.choice(list(BAVStrategy)),
+            )
+            for number, asset_type in enumerate(
+                [AssetType.ETF, AssetType.ETF, AssetType.CASH, AssetType.BAV]
+            )
+            if number == 0 or rng.random() < 0.5
+        ]
+        buffer_ = Asset(
+            name="Notgroschen",
+            asset_type=AssetType.CASH,
+            current_value=rng.uniform(5_000.0, 200_000.0),
+            annual_gain_rate=0.01,
+            notgroschen=True,
+            notgroschen_keep_inflation=True,
+            notgroschen_inflation_rate=rng.uniform(0.02, 0.12),
+        )
+        # A bAV transfer needs an ETF and a regular Cash asset as targets.
+        cash = Asset("Cash", AssetType.CASH, 0.0, annual_gain_rate=0.0)
+        plan = WithdrawalPlan(monthly_withdrawal=rng.choice([0.0, 500.0]))
+        forecast_wealth(profile, [*sources, cash, buffer_], plan)
+
+    assert done > 100
+    assert skipped > 100
 
 
 @pytest.mark.spec("PENS-01", "PENS-05")
