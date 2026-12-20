@@ -34,9 +34,11 @@ combined net pension is **invested** rather than dropped: it is added to both th
 balance and cost basis of a single target asset and recorded as positive net cashflow.
 The target is the active ETF with the **highest annual gain rate**, or — when no ETF
 exists — the highest-rate active Cash asset; ties resolve to the lowest index and the
-target is fixed for the whole run. With no ETF or Cash asset the income is dropped. From
-retirement onward the pensions instead offset the withdrawal target
-([withdrawals.md](withdrawals.md#rules) step 2), so they are never counted twice.
+target is fixed for the whole run. With no ETF or Cash asset the pension is dropped. A
+part-time income before retirement goes to the same target, and it is refused without
+one ([part-time-income.md](part-time-income.md#rules)). From retirement onward the
+pensions instead offset the withdrawal target ([withdrawals.md](withdrawals.md#rules)
+step 2), so they are never counted twice.
 
 ## Requirements
 

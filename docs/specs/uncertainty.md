@@ -48,6 +48,10 @@ and says nothing about how likely a result is.
   checked.
 - **Type changes.** When a row gets another type and its gain rate moves to the new
   type's default, its bounds are dropped, because they belonged to the old rate.
+- **Part-time income** ([part-time-income.md](part-time-income.md#rules)) rises with the
+  inflation rate of each case, like the withdrawals. While it is higher than the living
+  costs that the pensions leave open, high inflation raises the total. The edges still
+  contain the forecast, because they are the extremes of the three runs.
 - **What stays fixed.** The retirement adaption of a Notgroschen
   ([notgroschen.md](notgroschen.md#rules)) is a rate of its own, not the average
   inflation rate. It has no bounds and is the same in all three runs. Contributions,
