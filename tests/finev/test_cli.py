@@ -35,6 +35,7 @@ def test_default_scenario_builders_are_consistent() -> None:
     assert withdrawal.monthly_withdrawal == 3000.0
 
 
+@pytest.mark.spec("FCST-01", "FCST-05")
 def test_summarize_yearly_has_one_row_per_age_year() -> None:
     profile = build_default_profile()
     assets = build_default_assets()

@@ -52,7 +52,7 @@ def _range(
     return result["lower"].tolist(), result["upper"].tolist()
 
 
-@pytest.mark.spec("RANGE-02")
+@pytest.mark.spec("RANGE-02", "FCST-01")
 def test_single_etf_follows_compound_interest() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=67)
     etf = Asset(

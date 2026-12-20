@@ -1,3 +1,6 @@
+from dataclasses import replace
+
+import pandas as pd
 import pytest
 
 from finev.config import get_config
@@ -53,6 +56,72 @@ def test_contributions_applied_before_retirement() -> None:
 
     assert result.loc[1, "ETF"] == pytest.approx(110.0)
     assert result.loc[1, "net_cashflow"] == pytest.approx(10.0)
+
+
+@pytest.mark.spec("CONT-01", "CONT-03")
+def test_contribution_earns_the_gain_of_its_own_month() -> None:
+    """Add the contribution first and let the whole balance grow after it."""
+    profile = UserProfile(current_age_years=30, retirement_age=40, end_age=41)
+    cash = Asset(
+        name="Cash",
+        asset_type=AssetType.CASH,
+        current_value=1_000.0,
+        annual_gain_rate=0.12,
+        monthly_contribution=100.0,
+    )
+
+    result = forecast_wealth(profile, [cash])
+
+    growth = 1.12 ** (1 / 12)
+    first = (1_000.0 + 100.0) * growth
+    assert result.loc[1, "Cash"] == pytest.approx(first)
+    assert result.loc[2, "Cash"] == pytest.approx((first + 100.0) * growth)
+
+
+@pytest.mark.spec("FCST-03", "FCST-07")
+@pytest.mark.parametrize(
+    "values",
+    [{"current_value": 5_000.0}, {"monthly_contribution": 100.0}],
+    ids=["balance", "contributions"],
+)
+def test_inactive_asset_is_left_out(values: dict[str, float]) -> None:
+    """Count neither the balance nor the contributions of an inactive asset."""
+    profile = UserProfile(current_age_years=30, retirement_age=40, end_age=41)
+    cash = Asset("Cash", AssetType.CASH, 1_000.0, annual_gain_rate=0.0)
+    off = replace(
+        Asset("Off", AssetType.ETF, 0.0, annual_gain_rate=0.0, active=False),
+        **values,
+    )
+
+    result = forecast_wealth(profile, [cash, off])
+
+    assert (result["Off"] == 0.0).all()
+    assert (result["total"] == 1_000.0).all()
+    assert (result["net_cashflow"] == 0.0).all()
+
+
+@pytest.mark.spec("FCST-07")
+def test_inactive_asset_receives_no_transfer() -> None:
+    """Move a bAV into the active ETF only and keep the inactive column."""
+    profile = UserProfile(current_age_years=66, retirement_age=67, end_age=69)
+    bav = Asset(
+        "bAV",
+        AssetType.BAV,
+        12_000.0,
+        bav_strategy=BAVStrategy.TRANSFER,
+        bav_retirement_age=67,
+        bav_transfer_etf_ratio=1.0,
+    )
+    etf = Asset("ETF", AssetType.ETF, 0.0)
+    off = Asset("Off", AssetType.ETF, 0.0, active=False)
+
+    result = forecast_wealth(profile, [bav, off, etf])
+
+    assert result["ETF"].iloc[-1] > 0
+    assert (result["Off"] == 0.0).all()
+    pd.testing.assert_frame_equal(
+        result.drop(columns="Off"), forecast_wealth(profile, [bav, etf])
+    )
 
 
 @pytest.mark.spec("WDR-01")
@@ -243,6 +312,37 @@ def test_privatinsolvenz_floors_total_wealth() -> None:
 
 
 @pytest.mark.spec("DEBT-02", "DEBT-03")
+def test_insolvency_floor_leaves_out_an_investment_loan() -> None:
+    """Cap the debt at the floor and subtract the running loan on top."""
+    floor = get_config().insolvency.schwelle_euro
+    profile = UserProfile(
+        current_age_years=67,
+        retirement_age=67,
+        end_age=72,
+        average_inflation_rate=0.0,
+    )
+    cash = Asset("Cash", AssetType.CASH, 0.0, annual_gain_rate=0.0)
+    house = Asset(
+        "House",
+        AssetType.INVESTMENT,
+        0.0,
+        investment_kind=InvestmentKind.LONG_TERM,
+        investment_amount=300_000.0,
+        investment_age=68,
+        investment_interest_rate=0.0,
+        investment_monthly_payment=1_000.0,
+    )
+
+    result = forecast_wealth(
+        profile, [cash, house], WithdrawalPlan(monthly_withdrawal=5_000.0)
+    )
+
+    # The loan starts in month 12, and 36 payments follow until month 48.
+    loan = 300_000.0 - 36 * 1_000.0
+    assert result.loc[48, "total"] == pytest.approx(-floor - loan)
+
+
+@pytest.mark.spec("DEBT-02", "DEBT-03", "INH-01")
 def test_inheritance_lets_forecast_escape_privatinsolvenz() -> None:
     """A later inheritance repays the capped debt and lifts wealth back green."""
     floor = get_config().insolvency.schwelle_euro
@@ -290,7 +390,39 @@ def test_inheritance_lets_forecast_escape_privatinsolvenz() -> None:
     assert (result["total"] >= -floor - 1e-6).all()
 
 
-@pytest.mark.spec("WDR-02", "WDR-05")
+@pytest.mark.spec("WDR-04", "WDR-05")
+def test_etf_withdrawal_is_inflated_before_the_gross_up() -> None:
+    """Net the inflated target, although the tax allowance does not inflate."""
+    profile = UserProfile(
+        current_age_years=40,
+        retirement_age=41,
+        end_age=42,
+        average_inflation_rate=0.12,
+    )
+    etf = Asset(
+        name="ETF",
+        asset_type=AssetType.ETF,
+        current_value=200_000.0,
+        initial_cost_basis=100_000.0,
+        annual_gain_rate=0.0,
+    )
+
+    result = forecast_wealth(
+        profile, [etf], WithdrawalPlan(monthly_withdrawal=10_000.0)
+    )
+
+    config = get_config()
+    taxable_share = 0.5 * config.etf.taxable_share
+    tax_rate = config.capital_gains_tax_rate
+    allowance = config.etf.steuerfreibetrag_euro
+    net = 10_000.0 * 1.12
+    gross = (net - tax_rate * allowance) / (1 - tax_rate * taxable_share)
+    assert result.loc[12, "ETF"] == pytest.approx(200_000.0 - gross)
+    assert result.loc[12, "taxes"] == pytest.approx(gross - net)
+    assert result.loc[12, "net_cashflow"] == pytest.approx(-net)
+
+
+@pytest.mark.spec("WDR-02", "WDR-03")
 def test_withdrawal_inflates_with_average_rate() -> None:
     """Increase withdrawal target using average inflation rate."""
     profile = UserProfile(

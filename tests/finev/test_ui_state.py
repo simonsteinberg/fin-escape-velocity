@@ -364,6 +364,18 @@ def test_states_without_bounds_load_without_bounds() -> None:
     assert bounds == [None, None]
 
 
+@pytest.mark.spec("FCST-03", "FCST-07")
+def test_inactive_row_keeps_its_values_for_the_reactivation() -> None:
+    row = default_asset_rows()[0] | {"current_value": 5_000.0}
+    off = row | {"active": False}
+
+    (loaded,) = load_asset_rows(json.loads(json.dumps({"assets": [off]})))
+
+    assert loaded == off
+    assert not asset_from_row(loaded).active
+    assert asset_from_row(loaded | {"active": True}) == asset_from_row(row)
+
+
 @pytest.mark.spec("RANGE-01")
 def test_bounds_round_trip_through_json() -> None:
     state = {

@@ -268,6 +268,18 @@ def test_bav_transfer_requires_target_assets() -> None:
 
 
 @pytest.mark.spec("FCST-04", "PENS-02")
+@pytest.mark.parametrize("start_age", [62, 68])
+def test_pension_start_outside_63_to_67_is_rejected(start_age: int) -> None:
+    pension = StatePension(
+        current_monthly_amount=1_000.0,
+        monthly_growth_per_working_year=0.0,
+        start_age=start_age,
+    )
+    with pytest.raises(ValueError, match="between 63 and 67"):
+        _validate_withdrawal(WithdrawalPlan(state_pension=pension))
+
+
+@pytest.mark.spec("FCST-04", "PENS-02")
 def test_validate_withdrawal_rejects_invalid_inputs() -> None:
     with pytest.raises(
         ValueError, match="Monthly withdrawal must be non-negative"

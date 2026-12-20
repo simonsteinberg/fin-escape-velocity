@@ -38,16 +38,15 @@ def test_translate_unknown_language_falls_back_to_english() -> None:
 
 
 @pytest.mark.spec("UI-01", "UI-04")
-def test_translate_missing_key_falls_back_to_english_then_key() -> None:
+def test_translate_missing_key_falls_back_to_english_then_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # A key missing from German but present in English uses the English value.
-    de_only = dict(TRANSLATIONS["de"])
-    # Sanity: the key exists in English.
-    assert "nav.about" in TRANSLATIONS["en"]
+    monkeypatch.delitem(TRANSLATIONS["de"], "nav.file")
+    assert translate("nav.file", "de") == "File"
     # A key absent from every catalog returns the raw key unchanged.
     assert translate("does.not.exist", "en") == "does.not.exist"
     assert translate("does.not.exist", "de") == "does.not.exist"
-    # Guard against accidental mutation of the module catalog.
-    assert TRANSLATIONS["de"] == de_only
 
 
 @pytest.mark.spec("UI-01")
