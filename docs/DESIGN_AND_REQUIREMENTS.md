@@ -929,9 +929,12 @@ by an `!important` stylesheet rule (`_help_tip_css`, keyed on the
 inline `max-width` (95vw) that would otherwise override a plain inline style.
 
 The current working state is autosaved to a local JSON cache
-(`.cache/finev/wealth_state.json`, or `WEALTH_APP_STATE_PATH`). If this file is
-damaged (not a JSON object, or a value of the wrong type), the app starts with
-the default values and says so. It first renames the file to
+(`.cache/finev/wealth_state.json`, or `WEALTH_APP_STATE_PATH`) after every
+successful forecast. Deleting an asset is saved even when the remaining inputs
+are invalid, so the deleted row does not return on reload.
+
+If this file is damaged (not a JSON object, or a value of the wrong type), the
+app starts with the default values and says so. It first renames the file to
 `wealth_state.damaged.json` in the same folder, because the next autosave would
 replace it. Later damaged files get a number (`wealth_state.damaged-2.json` and
 so on), so no kept file is ever replaced. The message stays until the user closes

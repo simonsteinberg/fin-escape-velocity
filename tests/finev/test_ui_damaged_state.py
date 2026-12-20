@@ -241,6 +241,7 @@ def _use_every_save(page: _WealthPage) -> None:
     page.set_language("de")
     page.reset_state()
     page.add_asset_row()
+    page.remove_asset_row(0)
 
 
 def test_damaged_autosave_that_cannot_be_renamed_is_never_overwritten(

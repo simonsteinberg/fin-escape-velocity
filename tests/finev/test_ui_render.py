@@ -492,3 +492,142 @@ def test_a_rate_outside_its_bounds_is_reported_by_asset(
         "Asset 'World' annual gain rate (6%) is above its upper bound (5%); "
         "change the bound or the rate"
     ]
+
+
+def _click(element: ui.element) -> None:
+    """Dispatch a click the way NiceGUI does for a browser message."""
+    (listener_id,) = (
+        key
+        for key, listener in element._event_listeners.items()
+        if listener.type == "click"
+    )
+    element._handle_event({"listener_id": listener_id, "args": {}})
+
+
+def _in_row(page: _WealthPage, row: int, label: str) -> ui.element:
+    """Return the widget of one asset row by its label or accessible name."""
+    (element,) = (
+        element
+        for element in list(page.assets_container)[row].descendants()
+        if label
+        in (element._props.get("label"), element._props.get("aria-label"))
+    )
+    return element
+
+
+def _set_type(page: _WealthPage) -> None:
+    _in_row(page, 2, "Type").value = "ETF"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("act", "names"),
+    [
+        (
+            lambda page: _click(_in_row(page, 2, "Delete asset")),
+            ["Same", "Same", "Other"],
+        ),
+        (
+            lambda page: _click(_in_row(page, 2, "Include in forecast")),
+            ["Same", "Same", "Extra", "Other"],
+        ),
+        (_set_type, ["Same", "Same", "Extra", "Other"]),
+    ],
+    ids=["delete", "toggle", "type"],
+)
+def test_error_is_shown_after_a_row_action_removed_its_own_widget(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    act: Callable[[_WealthPage], None],
+    names: list[str],
+) -> None:
+    rows = [
+        new_asset_row() | {"name": name, "type": AssetType.CASH.value}
+        for name in ("Same", "Same", "Extra", "Other")
+    ]
+    (tmp_path / "state.json").write_text(json.dumps({"assets": rows}))
+
+    def check(page: _WealthPage, client: Client) -> None:
+        client.outbox.messages.clear()
+        act(page)
+        assert [
+            data["message"]
+            for _target, kind, data in client.outbox.messages
+            if kind == "notify"
+        ] == ["Duplicate asset name: Same"]
+        assert [row["name"] for row in page.asset_rows] == names
+
+    _run_on_page(monkeypatch, tmp_path, check)
+
+
+def test_deleted_row_is_saved_while_the_remaining_inputs_are_invalid(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state_path = tmp_path / "state.json"
+    rows = [
+        new_asset_row() | {"name": name} for name in ("Same", "Same", "Extra")
+    ]
+    state_path.write_text(json.dumps({"assets": rows}))
+
+    def check(page: _WealthPage, _client: Client) -> None:
+        _click(_in_row(page, 2, "Delete asset"))
+        saved = json.loads(state_path.read_text())["assets"]
+        assert [row["name"] for row in saved] == ["Same", "Same"]
+
+    _run_on_page(monkeypatch, tmp_path, check)
+
+
+def test_page_opens_again_after_the_only_row_was_deleted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state_path = tmp_path / "state.json"
+    state_path.write_text(json.dumps({"assets": [new_asset_row()]}))
+
+    def delete(page: _WealthPage, _client: Client) -> None:
+        _click(_in_row(page, 0, "Delete asset"))
+        assert json.loads(state_path.read_text())["assets"] == []
+
+    def reopen(page: _WealthPage, client: Client) -> None:
+        assert list(page.assets_container) == []
+        assert [
+            data["message"]
+            for _target, kind, data in client.outbox.messages
+            if kind == "notify"
+        ] == ["At least one asset is required"]
+        page.add_asset_row()
+        assert len(list(page.assets_container)) == 1
+        saved = json.loads(state_path.read_text())["assets"]
+        assert [row["name"] for row in saved] == ["New asset"]
+
+    _run_on_page(monkeypatch, tmp_path, delete)
+    _run_on_page(monkeypatch, tmp_path, reopen)
+
+
+def test_current_value_edit_updates_the_gains_field_in_place(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = {"name": "A", "current_value": 1_000.0, "unrealized_gains": 800.0}
+    (tmp_path / "state.json").write_text(
+        json.dumps({"assets": [new_asset_row() | row]})
+    )
+
+    def check(page: _WealthPage, _client: Client) -> None:
+        value = _in_row(page, 0, "Current value")
+        gains = _in_row(page, 0, "Unrealized gains")
+        assert isinstance(value, ui.number)
+        assert isinstance(gains, ui.number)
+
+        def enter(amount: float) -> None:
+            value.value = amount
+            for key, listener in value._event_listeners.items():
+                if listener.type == "blur":
+                    value._handle_event({"listener_id": key, "args": {}})
+
+        enter(500)
+        assert (gains.value, gains.max) == (500, 500)
+        enter(2_000)
+        assert (gains.value, gains.max) == (500, 2_000)
+        # The same widgets are still there, so a click is not lost.
+        assert _in_row(page, 0, "Current value") is value
+        assert _in_row(page, 0, "Unrealized gains") is gains
+
+    _run_on_page(monkeypatch, tmp_path, check)

@@ -67,9 +67,7 @@ def page(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> _WealthPage:
     monkeypatch.setattr(
         controller,
         "run_immediate",
-        lambda rebuild_assets=False: recorder.calls.append(
-            ("immediate", rebuild_assets)
-        ),
+        lambda: recorder.calls.append("immediate"),
     )
     monkeypatch.setattr(
         controller, "run_forecast", lambda: recorder.calls.append("forecast")
@@ -95,10 +93,10 @@ def test_simple_field_edit_reruns_without_rerender(
     # Enter/blur, so there is nothing to debounce) without rebuilding the rows.
     page.update_asset_row(0, "monthly_contribution", 999)
     assert page.asset_rows[0]["monthly_contribution"] == 999
-    assert _calls(page) == [("immediate", False)]
+    assert _calls(page) == ["immediate"]
 
 
-def test_current_value_edit_clamps_gains_and_rebuilds(
+def test_current_value_edit_clamps_gains_without_rebuilding(
     page: _WealthPage,
 ) -> None:
     page.asset_rows[0]["unrealized_gains"] = 80_000.0
@@ -106,8 +104,8 @@ def test_current_value_edit_clamps_gains_and_rebuilds(
     assert page.asset_rows[0]["current_value"] == 5_000
     # Unrealized gains cannot exceed the new current value.
     assert page.asset_rows[0]["unrealized_gains"] == 5_000
-    # current_value commit rebuilds the rows (to re-clamp the gains field).
-    assert _calls(page) == [("immediate", True)]
+    # The row updates its gains field itself, so nothing is rebuilt.
+    assert _calls(page) == ["immediate"]
 
 
 class _OnWidget:
@@ -146,7 +144,7 @@ def test_commit_profile_edit_reruns_immediately(page: _WealthPage) -> None:
     # Committing a profile/withdrawal text field re-runs the forecast now,
     # without rebuilding the asset rows.
     page._commit_profile_edit("ignored")
-    assert _calls(page) == [("immediate", False)]
+    assert _calls(page) == ["immediate"]
 
 
 def test_cycle_color_scheme_advances_persists_and_updates_widgets(
@@ -196,7 +194,7 @@ def test_type_change_rerenders_and_updates_default_rate(
     assert page.asset_rows[0]["annual_gain_rate_pct"] == default_gain_pct(
         AssetType.CASH
     )
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
 def test_change_to_vbl_fills_defaults_and_rerenders(
@@ -206,7 +204,7 @@ def test_change_to_vbl_fills_defaults_and_rerenders(
     assert page.asset_rows[0]["type"] == AssetType.VBL_KLASSIK.value
     assert page.asset_rows[0]["vbl_input_mode"] == "points"
     assert page.asset_rows[0]["vbl_start_age"] == 67
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
 def test_toggle_vbl_still_working_rerenders(page: _WealthPage) -> None:
@@ -216,16 +214,16 @@ def test_toggle_vbl_still_working_rerenders(page: _WealthPage) -> None:
     # Both the type change and the checkbox toggle force a rerender.
     assert _calls(page) == [
         "render",
-        ("immediate", False),
+        "immediate",
         "render",
-        ("immediate", False),
+        "immediate",
     ]
 
 
 def test_invalid_enum_value_is_coerced(page: _WealthPage) -> None:
     page.update_asset_row(0, "bav_strategy", "bogus")
     assert page.asset_rows[0]["bav_strategy"] == BAVStrategy.TRANSFER.value
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
 def test_add_asset_row_appends_and_refreshes(page: _WealthPage) -> None:
@@ -233,10 +231,15 @@ def test_add_asset_row_appends_and_refreshes(page: _WealthPage) -> None:
     page.add_asset_row()
     assert len(page.asset_rows) == before + 1
     assert page.asset_rows[-1]["name"] == "New asset"
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
-def test_remove_asset_row_drops_and_refreshes(page: _WealthPage) -> None:
+def test_remove_asset_row_drops_saves_and_refreshes(
+    page: _WealthPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        page, "_save_state", lambda: _calls(page).append("save")
+    )
     before = len(page.asset_rows)
     page.remove_asset_row(1)
     assert len(page.asset_rows) == before - 1
@@ -245,7 +248,7 @@ def test_remove_asset_row_drops_and_refreshes(page: _WealthPage) -> None:
         "Inheritance",
         "Car",
     ]
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["save", "render", "immediate"]
 
 
 def test_build_assets_converts_every_row(page: _WealthPage) -> None:
@@ -413,7 +416,7 @@ def test_load_profile_applies_saved_state(
         "Car",
     ]
     assert "render" in _calls(page)
-    assert ("immediate", False) in _calls(page)
+    assert "immediate" in _calls(page)
     assert notifications[-1] == ("Loaded profile 'wife'.", "positive")
 
 
@@ -656,7 +659,7 @@ def test_change_to_investment_fills_defaults_and_rerenders(
     assert page.asset_rows[0]["type"] == AssetType.INVESTMENT.value
     assert page.asset_rows[0]["investment_kind"] == "one_time"
     assert page.asset_rows[0]["investment_age"] == 67
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
 def test_investment_kind_change_rerenders_row(page: _WealthPage) -> None:
@@ -665,20 +668,20 @@ def test_investment_kind_change_rerenders_row(page: _WealthPage) -> None:
     page.update_asset_row(0, "type", AssetType.INVESTMENT.value)
     page.update_asset_row(0, "investment_kind", "long_term")
     assert page.asset_rows[0]["investment_kind"] == "long_term"
-    assert _calls(page)[-2:] == ["render", ("immediate", False)]
+    assert _calls(page)[-2:] == ["render", "immediate"]
 
 
 def test_notgroschen_toggle_rerenders_row(page: _WealthPage) -> None:
     # Row 1 is the Cash buffer in the default scenario.
     page.update_asset_row(1, "notgroschen", True)
     assert page.asset_rows[1]["notgroschen"] is True
-    assert _calls(page) == ["render", ("immediate", False)]
+    assert _calls(page) == ["render", "immediate"]
 
 
 def test_contribution_growth_edit_only_reforecasts(page: _WealthPage) -> None:
     page.update_asset_row(0, "monthly_contribution_growth_pct", 2.5)
     assert page.asset_rows[0]["monthly_contribution_growth_pct"] == 2.5
-    assert _calls(page) == [("immediate", False)]
+    assert _calls(page) == ["immediate"]
 
 
 def test_salary_growth_reaches_the_state_pension(page: _WealthPage) -> None:
@@ -712,4 +715,4 @@ def test_depot_payout_option_rerenders_its_fields(page: _WealthPage) -> None:
     page.update_asset_row(0, "avd_payout_option", "lump_sum")
 
     assert page.asset_rows[0]["avd_payout_option"] == "lump_sum"
-    assert page.calls == ["render", ("immediate", False)]  # type: ignore[attr-defined]
+    assert page.calls == ["render", "immediate"]  # type: ignore[attr-defined]

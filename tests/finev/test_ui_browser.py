@@ -770,3 +770,18 @@ def test_rate_moved_outside_its_bounds_shows_an_error(
     expect(page.locator(".q-notification").first).to_contain_text(
         "Asset 'World' annual gain rate (9%) is above its upper bound (7%)"
     )
+
+
+def test_delete_click_right_after_a_value_edit_is_not_lost(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    rows = [new_asset_row() | {"name": name} for name in ("A", "B")]
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", {"assets": rows}
+    )
+    page.get_by_label("Current value").first.fill("5000")
+    # The press ends the edit. Hold it like a person does, so that the server
+    # answers before the release.
+    page.get_by_role("button", name="Delete asset").first.click(delay=150)
+    expect(page.locator(".fev-asset")).to_have_count(1)
+    expect(page.get_by_label("Name", exact=True)).to_have_value("B")

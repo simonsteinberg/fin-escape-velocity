@@ -78,6 +78,11 @@ version is retired.
 - Deleting all assets and reloading no longer keeps the app from opening, and
   profiles without assets can be loaded.
 - Ages, amounts or rates too large for the forecast show an error message.
+- Deleting or changing an asset while another input is invalid, for example two
+  assets with the same name, shows the error message instead of only logging an
+  internal error. The deleted asset no longer returns on reload.
+- Clicking a button in an asset row, such as "Delete asset", right after typing a
+  current value now works with the first click. Before, the click was lost.
 
 ## [0.6.2] - 2026-12-19
 

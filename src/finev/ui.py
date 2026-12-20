@@ -842,6 +842,14 @@ def _render_asset_row(
                         ),
                     )
         else:
+
+            def commit_current_value(value: Any) -> None:
+                on_field_change(index, "current_value", value)
+                # Update in place: rebuilding the rows here would lose a click
+                # on a row button that ended this edit.
+                gains.max = float(row["current_value"] or 0)
+                gains.value = row["unrealized_gains"]
+
             with ui.grid(columns=2).classes("w-full gap-2"):
                 _commit_on_enter(
                     ui.number(
@@ -852,11 +860,9 @@ def _render_asset_row(
                         min=0,
                         step=10000,
                     ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "current_value", value
-                    ),
+                    commit_current_value,
                 )
-                _commit_on_enter(
+                gains = _commit_on_enter(
                     ui.number(
                         label=t("asset.unrealized_gains"),
                         value=row.get("unrealized_gains") or 0,
@@ -1192,20 +1198,17 @@ class _WealthPage:
             self.suppress_cache_save = False
 
     # ── Forecast runs ───────────────────────
-    def run_immediate(self, rebuild_assets: bool = False) -> None:
-        """Re-run the forecast now, optionally rebuilding the asset rows.
+    def run_immediate(self) -> None:
+        """Re-run the forecast now.
 
         Text inputs commit on Enter/blur (see :func:`_commit_on_enter`) and
         other controls fire discrete events, so every refresh is a deliberate,
         one-off action — there is nothing to debounce.
-
-        Args:
-            rebuild_assets: Re-render the asset rows before forecasting (needed
-                when a change alters which row widgets are shown).
         """
-        if rebuild_assets:
-            self.render_asset_rows()
-        self.run_forecast()
+        # An event handler runs in the slot of its widget. Rebuilding the rows
+        # deletes that slot, so report errors from one that still exists.
+        with self.assets_container:
+            self.run_forecast()
 
     def _commit_profile_edit(self, _value: Any) -> None:
         """Re-run the forecast when a profile/withdrawal text field commits.
@@ -1262,14 +1265,16 @@ class _WealthPage:
             self.render_asset_rows()
             self.run_immediate()
             return
-        if field == "current_value":
-            self.run_immediate(rebuild_assets=True)
-            return
         self.run_immediate()
 
     def remove_asset_row(self, index: int) -> None:
-        """Remove an asset row from the list."""
+        """Remove an asset row from the list and save the removal.
+
+        The forecast saves only valid inputs, so without the explicit save a
+        deleted row would return on reload while another input is invalid.
+        """
         self.asset_rows.pop(index)
+        self._save_state()
         self.render_asset_rows()
         self.run_immediate()
 
