@@ -32,6 +32,12 @@ version is retired.
   never used, and investment loans keep their own repayment plan. **Existing forecasts
   with debt show other numbers.** Forecasts that never have debt stay the same.
 
+### Fixed
+
+- Keeping the Notgroschen at its inflation-adjusted level no longer causes debt when
+  the other assets cover the top-up before tax but not after it. The top-up is now
+  skipped in such a month.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

@@ -38,8 +38,9 @@ inflation adaption once contributions stop) and `notgroschen_inflation_rate`
   `balance × (1 + monthly rate)` after its own growth — i.e. the top-up is
   `balance × ((1 + monthly_rate) / (1 + monthly_gain_rate) − 1)`, floored at
   zero, so a buffer already out-earning the requested rate needs nothing. The
-  top-up is **discretionary**: it is skipped in any month the remaining
-  withdrawable assets cannot cover it, so buffer upkeep never creates debt. It comes
+  top-up is **discretionary**: it is made in full or, in any month the remaining
+  withdrawable assets cannot cover it after the tax on their sale, skipped. It
+  therefore never borrows. It comes
   after the monthly repayment of debt from ETF and Cash ([debt.md](debt.md#rules)),
   which never uses the buffer.
 - **Accounting.** The top-up is an *extra* draw on top of the month's
@@ -55,7 +56,7 @@ inflation adaption once contributions stop) and `notgroschen_inflation_rate`
   an allocation target, and contributed to normally before retirement. A second toggle
   chooses what happens in retirement: leave the buffer alone, or keep its inflation
   adaption at a user-defined annual rate funded from the other assets (skipped in months
-  they cannot cover it).
+  they cannot cover it after tax).
 - **NOTG-02** A Notgroschen keeps its balance through retirement withdrawals (the need
   becomes debt once the other assets are exhausted), is refused as a bAV transfer
   target, still accepts pre-retirement contributions, stays flat while its retirement
