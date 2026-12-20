@@ -109,8 +109,9 @@ mise run setup-repo -- workflow_engine
 - `app.py`: NiceGUI server entrypoint.
 
 Engineering conventions are documented in
-[CLAUDE.md](CLAUDE.md); the system design and requirements are in
-[docs/DESIGN_AND_REQUIREMENTS.md](docs/DESIGN_AND_REQUIREMENTS.md).
+[CLAUDE.md](CLAUDE.md); the system design is in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the rules and requirements of
+each area are in [docs/specs/](docs/specs/README.md).
 
 ## Quality checks
 

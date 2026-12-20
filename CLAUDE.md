@@ -2,9 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> **Design and requirements:** see [docs/DESIGN_AND_REQUIREMENTS.md](docs/DESIGN_AND_REQUIREMENTS.md)
-> for what the system does and the requirements it satisfies. It is the canonical
-> spec — **keep it current** (see [Keeping the design doc current](#keeping-the-design-doc-current)).
+> **Design and requirements:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
+> the system design and [docs/specs/](docs/specs/README.md) for what the system does
+> and the requirements it satisfies, one file per area. They are the canonical
+> spec: **keep them current** (see [Keeping the specs current](#keeping-the-specs-current)).
 
 ## What this project is
 
@@ -15,6 +16,9 @@ A German personal-finance forecasting tool: a NiceGUI web app (and CLI) that pro
 - Application/business logic: `src/finev/`
 - Agentic projects (isolated): `.agents/<subproject>/` — each with its own `pyproject.toml`, `mise.toml`, and `src/` tree
 - Tests: `tests/finev/`
+- Docs: `docs/ARCHITECTURE.md` (overview, modules, engine), `docs/specs/` (rules and
+  requirements per area, with an index of areas and IDs), `docs/changes/` (one short
+  change spec per feature), `docs/templates/` (templates for both)
 - Project metadata and tool config: `pyproject.toml`, `mise.toml`
 
 ## Architecture
@@ -46,21 +50,23 @@ they stay unit-testable without rendering a page.
 
 `config.json` is the authoritative source for all German tax constants. When tax rules change, update it — not the Python code.
 
-## Keeping the design doc current
+## Keeping the specs current
 
-[docs/DESIGN_AND_REQUIREMENTS.md](docs/DESIGN_AND_REQUIREMENTS.md) is the canonical
-description of what the system does and the requirements it satisfies. Treat it as
-part of the deliverable, not as after-the-fact documentation:
+The area specs in [docs/specs/](docs/specs/README.md) and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) are the canonical description of what
+the system does and the requirements it satisfies. Treat them as part of the
+deliverable, not as after-the-fact documentation:
 
-- When a change in a session alters something the doc covers — behaviour, a
+- When a change in a session alters something they cover — behaviour, a
   forecast/tax rule, a model or enum, the module architecture, a default, an
   input/output, a configuration key, or a functional requirement / acceptance
-  criterion — **update the doc in the same change**, so it never drifts from the code.
-- Update it proactively when you judge it relevant; you do not need to be asked.
+  criterion — **update the area spec (or `ARCHITECTURE.md`) in the same
+  change**, so it never drifts from the code.
+- Update them proactively when you judge it relevant; you do not need to be asked.
 - A pull request that changes design- or requirement-relevant behaviour without
-  updating this doc is incomplete.
+  updating these files is incomplete.
 - Keep edits scoped: change the sections the work actually affects, and keep the
-  doc consistent with `config.json`, `models.py`, and the engine.
+  docs consistent with `config.json`, `models.py`, and the engine.
 - If a change makes a requirement obsolete, remove or amend it rather than leaving
   a stale entry.
 
