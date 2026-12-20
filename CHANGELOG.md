@@ -22,6 +22,9 @@ version is retired.
 
 ### Changed
 
+- `mise run app` prints a single URL and opens it in the default browser, on WSL the
+  Windows one. Set `WEALTH_APP_OPEN_BROWSER=0` to start without a browser. The app now
+  listens on `127.0.0.1` only, so other devices on the network can no longer reach it.
 - Split the design document into `docs/ARCHITECTURE.md` and one spec per area in
   `docs/specs/`, without changing any rule. Every requirement has a new stable ID;
   `docs/specs/README.md` maps the old numbers to the new ones. Templates for
@@ -34,6 +37,8 @@ version is retired.
 
 ### Fixed
 
+- `mise run app` moves on to the next free port when its first one is in use. It used to
+  stop with "address already in use".
 - Keeping the Notgroschen at its inflation-adjusted level no longer causes debt when
   the other assets cover the top-up before tax but not after it. The top-up is now
   skipped in such a month.

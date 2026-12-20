@@ -112,7 +112,7 @@ contain no domain math.
 | [`ui_view.py`](../src/finev/ui_view.py) | Presentation helpers: currency formatting, chart/table option shaping, yearly display frame, version label text, and loaders for the bundled `static/` files (favicon, `theme.css`, `frame.js`). No NiceGUI dependency. | ✅ |
 | [`ui_config.py`](../src/finev/ui_config.py) | Loads and validates `ui_config.json` (layout max width, color scheme) into a frozen typed dataclass; maps the scheme to NiceGUI's dark-mode value and the width to a CSS declaration, and provides the navbar toggle's cycle/icon helpers. No NiceGUI dependency. | ✅ |
 | [`ui.py`](../src/finev/ui.py) | NiceGUI page. The `_WealthPage` controller holds widget refs + state and binds event handlers as methods; `build_wealth_page()` is the thin entry point. | ❌ (presentation) |
-| [`app.py`](../src/finev/app.py) | NiceGUI server launcher; auto-selects a free port in 8081–8130; honours `WEALTH_APP_PORT`. | ❌ (I/O) |
+| [`app.py`](../src/finev/app.py) | NiceGUI server launcher on `127.0.0.1`; auto-selects a free port in 8081–8130 and opens the browser; honours `WEALTH_APP_PORT` and `WEALTH_APP_OPEN_BROWSER`. | ❌ (I/O) |
 | [`cli.py`](../src/finev/cli.py) | Console entry point: builds a default scenario, prints a yearly summary table. | ❌ (I/O) |
 
 `config.json` is the authoritative source for all German tax constants. When a
