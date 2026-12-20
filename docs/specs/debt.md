@@ -38,8 +38,6 @@ balance weight and as far as the money goes. There is no switch.
 - **Accounting.** Borrowing already put the spending into `net_cashflow`, so a
   repayment is an internal transfer, like the Notgroschen top-up
   ([notgroschen.md](notgroschen.md#rules)). It lowers total wealth only by the tax.
-- **Trade-off.** Selling the ETF costs tax now and gives up gains if the ETF earns more
-  than the debt costs.
 
 Example without interest, gains and tax: a debt of 1,200 EUR and contributions of
 500 EUR a month into Cash. The debt is 700 EUR after one month, 200 EUR after two, and
@@ -54,6 +52,18 @@ pinned at the floor while insolvent, yet a later inheritance large enough to rep
 capped debt can lift the forecast back into the green. A forecast may therefore enter
 Privatinsolvenz, escape via an inheritance, and re-enter it later; the total stays at
 the floor for any span where no rescue follows, including permanently once none can.
+
+## Decisions
+
+- **Trade-off.** Selling the ETF costs tax now and gives up gains if the ETF earns more
+  than the debt costs. In return the plan stops paying interest, and the rule is easy to
+  explain.
+- **Rejected: a switch.** It is one more input, and carrying debt next to savings is
+  rarely wanted.
+- **Rejected: repay only when the debt rate is above the gain rate.** It is harder to
+  explain, and the gain is uncertain while the debt interest is not.
+- **Order.** The repayment comes before the Notgroschen top-up and before purchases,
+  because debt is expensive and the top-up is voluntary.
 
 ## Requirements
 

@@ -60,6 +60,16 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
 | The income earns no extra state pension points, even if contributions are paid from it. | The pension is too low, so the forecast is too low. |
 | The tax refund of an Altersvorsorgedepot keeps using the entered marginal tax rate ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). | The refund is too high if the real rate during the part-time work is lower than the entered one, and too low if it is higher. |
 
+## Decisions
+
+- **Income after taxes.** The user has to work out the tax, for example with a payslip.
+- **Rejected: a separate tax rate.** It is one more input, and the tax depends on other
+  income, which the app does not know.
+- **Rejected: an own annual raise.** The amount rises with inflation like the withdrawal
+  target, so it keeps its real value. That is easy to explain.
+- **Refusal without an ETF or regular Cash asset.** The plan is refused even if the living
+  costs would always use up the income, in return for one simple rule.
+
 ## Requirements
 
 - **JOB-01** A part-time income is paid from the month the start age is reached until the

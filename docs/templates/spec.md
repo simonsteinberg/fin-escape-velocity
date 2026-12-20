@@ -25,6 +25,14 @@ How the result is calculated: formulas, order of steps, special cases.
 > `balance = balance − fee`, after the growth step. The balance never falls
 > below zero.
 
+## Decisions
+
+Optional. One line per decision: what was rejected and why, so that nobody proposes
+it again.
+
+> - **Rejected: a fee that depends on the balance.** It needs a second input, and the
+>   flat fee is easier to explain.
+
 ## Requirements
 
 One testable statement per ID. Take the next free number and never reuse one.
