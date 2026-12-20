@@ -77,9 +77,8 @@ the floor for any span where no rescue follows, including permanently once none 
   Notgroschen or an Altersvorsorgedepot, and it leaves investment loans to their own
   repayment plan.
 - **DEBT-06** An ETF sale for a repayment is taxed like any other sale, including the
-  yearly allowance. The repayment does not appear in `net_cashflow`: without growth and
-  interest, total wealth changes in that month only by
-  `net_cashflow + depot_subsidy − taxes`.
+  yearly allowance. The repayment does not appear in `net_cashflow` and lowers total
+  wealth only by the tax on the sale.
 - **DEBT-07** When the savings cover the debt, it is exactly zero afterwards, so a depot
   contribution after an early retirement resumes in the same month. A forecast that
   never has debt is not changed by the repayment rule.

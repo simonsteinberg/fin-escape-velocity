@@ -319,6 +319,58 @@ def test_debt_goes_before_the_buffer_top_up() -> None:
     assert df["Buffer"].iloc[36] == df["Buffer"].iloc[35]
 
 
+@pytest.mark.spec("DEBT-04")
+def test_debt_goes_before_a_loan_payment() -> None:
+    # Cash saves 500 a month and repays debt with it. The payment of 100 is
+    # borrowed until the bAV can be used in month 24, and then comes from it.
+    df = forecast_wealth(
+        _profile(),
+        [
+            _asset(AssetType.CASH, saving=500),
+            _asset(
+                AssetType.BAV,
+                10_000,
+                bav_strategy=BAVStrategy.INCOME,
+                bav_retirement_age=52,
+            ),
+            _purchase(12_000, age=51, name="Car"),
+            _purchase(
+                10_000,
+                age=51,
+                name="House",
+                investment_kind=InvestmentKind.LONG_TERM,
+                investment_interest_rate=0.0,
+                investment_monthly_payment=100,
+            ),
+        ],
+    )
+
+    # Month 12 borrows 6,000. Twelve months repay 500 each, and eleven
+    # payments were borrowed. Paying the loan first would take less than 100
+    # from the bAV, because Cash would still hold its 500.
+    loan = 10_000 - 12 * 100
+    assert df["bAV"].iloc[24] == pytest.approx(9_900)
+    assert df["Cash"].iloc[24] == 0
+    assert df["total"].iloc[24] == pytest.approx(9_900 - 1_100 - loan)
+
+
+@pytest.mark.spec("DEBT-04", "DEBT-07")
+def test_a_small_rest_of_the_debt_stays() -> None:
+    # Twelve months save 11,988, so the purchase borrows 1,000. The next
+    # month repays 999 of it.
+    df = forecast_wealth(
+        _profile(),
+        [
+            _asset(AssetType.CASH, saving=999),
+            _purchase(12_988, age=51),
+        ],
+    )
+
+    assert df["total"].iloc[12] == pytest.approx(-1_000)
+    assert df["total"].iloc[13] == pytest.approx(-1)
+    assert df["total"].iloc[14] == pytest.approx(998)
+
+
 @pytest.mark.spec("DEBT-04", "DEBT-06")
 def test_living_costs_go_before_the_debt() -> None:
     # Cash is empty after month 12, and the need of 100 is borrowed until the
