@@ -5,7 +5,7 @@ canonical reference for the scheme, the tooling, and the day-to-day workflows â€
 including how to **retire a version** that turns out to have a security bug.
 
 The operational checklist (the short "what command do I run") lives in
-[CLAUDE.md](../CLAUDE.md#versioning-and-releases); this file is the "why" and the
+[CLAUDE.md](../CLAUDE.md#versioning); this file is the "why" and the
 full detail.
 
 ---
