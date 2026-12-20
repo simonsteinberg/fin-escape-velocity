@@ -298,13 +298,15 @@ def test_income_has_no_column_and_an_inactive_one_no_effect() -> None:
     plan = WithdrawalPlan(monthly_withdrawal=1_000)
     without = forecast_wealth(_profile(), [_cash()], plan)
     active = forecast_wealth(_profile(), [_cash(), _job(500, 60, 65)], plan)
-    # A hidden row never blocks the forecast, whatever it contains.
-    inactive = forecast_wealth(
-        _profile(), [_cash(), _job(500, 65, 60, active=False)], plan
-    )
 
     assert list(active.columns) == list(without.columns)
-    pd.testing.assert_frame_equal(inactive, without)
+    assert active["total"].iloc[-1] > without["total"].iloc[-1]
+    # The second hidden row is invalid, but never blocks the forecast.
+    for start, end in ((60, 65), (65, 60)):
+        hidden = _job(500, start, end, active=False)
+        pd.testing.assert_frame_equal(
+            forecast_wealth(_profile(), [_cash(), hidden], plan), without
+        )
 
 
 @pytest.mark.spec("JOB-06")
@@ -368,3 +370,7 @@ def test_income_without_an_asset_to_receive_it_is_refused(
     forecast_wealth(_profile(), [other, _job(0, 60, 65)])
     forecast_wealth(_profile(), [other, _job(100, 40, 60)])
     forecast_wealth(_profile(), [other, _job(100, 66, 70)])
+    # The income ends in month 1, the first one that could pay it.
+    forecast_wealth(
+        _profile(current_age_months=11), [other, _job(100, 50, 61)]
+    )
