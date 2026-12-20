@@ -76,6 +76,7 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
     return row.iloc[0]
 
 
+@pytest.mark.spec("AVD-07")
 def test_switch_off_gives_the_result_from_before_the_feature() -> None:
     # The figures were computed with the engine before the switch existed.
     df = forecast_wealth(
@@ -123,6 +124,7 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
 
 
 @pytest.mark.parametrize("retirement_age", [65, 67])
+@pytest.mark.spec("AVD-07")
 def test_switch_changes_nothing_without_an_early_retirement(
     retirement_age: int,
 ) -> None:
@@ -139,6 +141,7 @@ def test_switch_changes_nothing_without_an_early_retirement(
     pd.testing.assert_frame_equal(run(True), run(False), check_exact=True)
 
 
+@pytest.mark.spec("AVD-02", "AVD-08")
 def test_contributions_run_from_cash_until_the_payout_starts() -> None:
     df = forecast_wealth(_profile(), [_depot(), _cash(50_000)])
 
@@ -155,6 +158,7 @@ def test_contributions_run_from_cash_until_the_payout_starts() -> None:
 
 
 @pytest.mark.parametrize("payout_start", [65, 70])
+@pytest.mark.spec("AVD-08")
 def test_contributions_follow_the_chosen_payout_start(
     payout_start: int,
 ) -> None:
@@ -169,6 +173,7 @@ def test_contributions_follow_the_chosen_payout_start(
     )
 
 
+@pytest.mark.spec("AVD-08")
 def test_retirement_inside_a_contribution_year_keeps_the_year_whole() -> None:
     # Retirement comes in month 7, so the year has six payments from income
     # and six from Cash. Allowance, refund and adaption see one year.
@@ -195,6 +200,7 @@ def test_retirement_inside_a_contribution_year_keeps_the_year_whole() -> None:
     assert df[NAME].iloc[13] - df[NAME].iloc[12] == pytest.approx(165)
 
 
+@pytest.mark.spec("AVD-01")
 def test_yearly_maximum_holds_across_the_retirement() -> None:
     df = forecast_wealth(
         _profile(59, current_age_months=5),
@@ -211,6 +217,7 @@ def test_yearly_maximum_holds_across_the_retirement() -> None:
     assert df["Cash"].iloc[12] - df["Cash"].iloc[24] == pytest.approx(6_840)
 
 
+@pytest.mark.spec("AVD-02", "AVD-08")
 def test_etf_sale_for_a_contribution_is_taxed_like_any_other() -> None:
     config = get_config()
     df = forecast_wealth(
@@ -235,6 +242,7 @@ def test_etf_sale_for_a_contribution_is_taxed_like_any_other() -> None:
     assert row["net_cashflow"] == pytest.approx(0)
 
 
+@pytest.mark.spec("AVD-02", "AVD-08")
 def test_only_etf_and_regular_cash_are_sold() -> None:
     bav = _asset(
         AssetType.BAV,
@@ -258,6 +266,7 @@ def test_only_etf_and_regular_cash_are_sold() -> None:
     assert (df["total"] >= 0).all()
 
 
+@pytest.mark.spec("AVD-02", "AVD-08")
 def test_living_costs_come_first_and_the_rest_is_paid_in() -> None:
     df = forecast_wealth(
         _profile(),
@@ -275,6 +284,7 @@ def test_living_costs_come_first_and_the_rest_is_paid_in() -> None:
     assert df["total"].iloc[3] == pytest.approx(200 - 900)
 
 
+@pytest.mark.spec("AVD-08")
 def test_partial_contribution_is_what_the_sale_brings_after_tax() -> None:
     config = get_config()
     df = forecast_wealth(
@@ -290,6 +300,7 @@ def test_partial_contribution_is_what_the_sale_brings_after_tax() -> None:
     assert df["taxes"].iloc[1:5].sum() == pytest.approx(taxable * rate)
 
 
+@pytest.mark.spec("AVD-02")
 def test_purchase_and_loan_payment_go_before_the_contribution() -> None:
     def purchase(kind: InvestmentKind, **fields: Any) -> Asset:
         return _asset(
@@ -318,6 +329,7 @@ def test_purchase_and_loan_payment_go_before_the_contribution() -> None:
     assert df[NAME].iloc[13] - df[NAME].iloc[12] == pytest.approx(40)
 
 
+@pytest.mark.spec("AVD-02", "AVD-08")
 def test_nothing_is_paid_in_while_there_is_debt() -> None:
     inheritance = Asset(
         name="Gift",
@@ -342,6 +354,7 @@ def test_nothing_is_paid_in_while_there_is_debt() -> None:
 @pytest.mark.parametrize(
     ("price", "pays_in"), [(35_000, True), (41_000, False)]
 )
+@pytest.mark.spec("AVD-08")
 def test_old_debt_blocks_contributions_even_next_to_a_large_etf(
     price: float, pays_in: bool
 ) -> None:
@@ -369,6 +382,7 @@ def test_old_debt_blocks_contributions_even_next_to_a_large_etf(
     assert df.equals(run(False)) is not pays_in
 
 
+@pytest.mark.spec("AVD-02")
 def test_buffer_top_up_goes_before_the_contribution() -> None:
     df = forecast_wealth(
         _profile(), [_depot(), _buffer(100_000, rate=0.02), _cash(200)]
@@ -380,6 +394,7 @@ def test_buffer_top_up_goes_before_the_contribution() -> None:
     assert df["total"].iloc[1] == pytest.approx(100_200)
 
 
+@pytest.mark.spec("DEBT-03")
 def test_contributions_never_bring_the_total_below_the_floor() -> None:
     floor = get_config().insolvency.schwelle_euro
     df = forecast_wealth(
@@ -394,6 +409,7 @@ def test_contributions_never_bring_the_total_below_the_floor() -> None:
 @pytest.mark.parametrize("need", [0, 700, 2_500])
 @pytest.mark.parametrize("months", [0, 5])
 @pytest.mark.parametrize("option", list(DepotPayoutOption))
+@pytest.mark.spec("AVD-05")
 def test_money_is_conserved(
     need: float, months: int, option: DepotPayoutOption
 ) -> None:
@@ -440,6 +456,7 @@ def test_money_is_conserved(
         ([0, 0], [0.5, 0.5]),
     ],
 )
+@pytest.mark.spec("AVD-09")
 def test_one_time_payment_is_invested_in_the_etf_in_the_same_month(
     retirement_age: int, etf_values: list[float], shares: list[float]
 ) -> None:
@@ -473,6 +490,7 @@ def test_one_time_payment_is_invested_in_the_etf_in_the_same_month(
     assert row["Cash"] == previous["Cash"]
 
 
+@pytest.mark.spec("AVD-09")
 def test_one_time_payment_in_retirement_repays_debt_first() -> None:
     df = forecast_wealth(
         _profile(66),

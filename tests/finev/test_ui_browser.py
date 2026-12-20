@@ -132,6 +132,7 @@ def _assert_chart_matches_scheme(page: Page, dark: bool) -> None:
     assert colors["actual"] == colors["expected"]
 
 
+@pytest.mark.spec("UI-02", "UI-05")
 def test_chart_follows_auto_toggle_and_os_changes(
     browser: Browser, app_url: str
 ) -> None:
@@ -188,6 +189,7 @@ def test_quasar_controls_and_focus_ring_use_the_brand_color(
     assert colors["ringStyle"] == "solid"
 
 
+@pytest.mark.spec("UI-02", "UI-05")
 def test_rail_scrolls_its_own_frame_and_marks_the_section(
     browser: Browser, app_url: str
 ) -> None:
@@ -277,6 +279,7 @@ def test_total_column_casts_a_shadow_only_over_hidden_columns(
 
 
 @pytest.mark.parametrize("width", [1600, 390])
+@pytest.mark.spec("UI-03", "UI-06")
 def test_disclaimer_is_visible_and_follows_the_language(
     browser: Browser, app_url: str, width: int
 ) -> None:
@@ -387,6 +390,7 @@ def test_depot_row_fits_the_layout(
 
 
 @pytest.mark.parametrize("width", [1280, 900, 390])
+@pytest.mark.spec("UI-02", "UI-05")
 def test_narrow_window_keeps_everything_reachable(
     browser: Browser, app_url: str, width: int
 ) -> None:
@@ -417,6 +421,7 @@ def test_narrow_window_keeps_everything_reachable(
     assert page.evaluate("document.documentElement.scrollWidth") <= width
 
 
+@pytest.mark.spec("UI-05")
 def test_page_is_quiet_and_stays_local(browser: Browser, app_url: str) -> None:
     context = browser.new_context()
     page = context.new_page()
@@ -519,6 +524,7 @@ def _select(page: Page, action: str, name: str) -> None:
 
 
 @pytest.mark.parametrize("log_scale", [False, True])
+@pytest.mark.spec("RANGE-01", "RANGE-03")
 def test_range_is_a_borderless_area_behind_the_lines(
     browser: Browser, app_url: str, tmp_path: Path, log_scale: bool
 ) -> None:
@@ -608,6 +614,7 @@ def test_range_edge_follows_the_total_line_exactly(
     assert gap < 0.5
 
 
+@pytest.mark.spec("RANGE-03")
 def test_hiding_the_total_hides_its_range_until_it_returns(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
@@ -645,6 +652,7 @@ def test_hiding_the_total_hides_its_range_until_it_returns(
     assert [area["fill"] for area in light["areas"]] == [light["tokens"][1]]
 
 
+@pytest.mark.spec("RANGE-03")
 def test_range_comes_and_goes_without_disturbing_the_lines(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
@@ -722,6 +730,7 @@ def test_profile_with_as_many_series_keeps_the_series_order(
     ("language", "joint"), [("en", " to "), ("de", " bis ")]
 )
 @pytest.mark.parametrize("width", [1600, 900])
+@pytest.mark.spec("RANGE-01")
 def test_tooltip_lists_the_range_with_the_total(
     browser: Browser,
     app_url: str,
@@ -758,6 +767,7 @@ def test_tooltip_lists_the_range_with_the_total(
     assert tip["x"] + tip["width"] <= box["x"] + box["width"] + 1
 
 
+@pytest.mark.spec("RANGE-04")
 def test_rate_moved_outside_its_bounds_shows_an_error(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:

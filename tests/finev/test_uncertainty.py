@@ -52,6 +52,7 @@ def _range(
     return result["lower"].tolist(), result["upper"].tolist()
 
 
+@pytest.mark.spec("RANGE-02")
 def test_single_etf_follows_compound_interest() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=67)
     etf = Asset(
@@ -70,6 +71,7 @@ def test_single_etf_follows_compound_interest() -> None:
         assert upper[years * 12] == pytest.approx(100_000 * 1.08**years)
 
 
+@pytest.mark.spec("RANGE-02")
 def test_unfavourable_case_combines_low_returns_and_high_inflation() -> None:
     pension = StatePension(
         current_monthly_amount=500.0,
@@ -105,6 +107,7 @@ def test_unfavourable_case_combines_low_returns_and_high_inflation() -> None:
 
 
 @pytest.mark.parametrize("side", ["lower", "upper"])
+@pytest.mark.spec("RANGE-02")
 def test_one_sided_bound_leaves_the_other_edge_on_the_base_line(
     side: str,
 ) -> None:
@@ -123,6 +126,7 @@ def test_one_sided_bound_leaves_the_other_edge_on_the_base_line(
 @pytest.mark.parametrize(
     ("side", "opposite"), [("lower", "upper"), ("upper", "lower")]
 )
+@pytest.mark.spec("RANGE-02")
 def test_one_sided_inflation_bound_moves_the_opposite_edge(
     side: str, opposite: str
 ) -> None:
@@ -174,6 +178,7 @@ def test_bounds_without_effect_are_ignored(asset: Asset) -> None:
     assert total_range(base, PROFILE, assets, PLAN) is None
 
 
+@pytest.mark.spec("RANGE-03")
 def test_bounds_do_not_change_the_base_forecast() -> None:
     bounded = _etf(annual_gain_rate_lower=0.0, annual_gain_rate_upper=0.1)
     profile = replace(
@@ -288,6 +293,7 @@ def test_range_follows_depot_contributions_after_retirement() -> None:
     assert (lower, upper) != _range(PROFILE, [etf, off], plan)
 
 
+@pytest.mark.spec("RANGE-02")
 def test_base_line_is_always_inside_the_range() -> None:
     rng = random.Random(1)
     for _ in range(150):

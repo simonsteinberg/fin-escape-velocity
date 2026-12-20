@@ -286,6 +286,7 @@ def test_asset_from_row_maps_bav_ratio_pct() -> None:
     assert asset.bav_transfer_etf_ratio == pytest.approx(0.75)
 
 
+@pytest.mark.spec("VBL-01", "VBL-02")
 def test_asset_from_row_vbl_points_to_pension() -> None:
     asset = _asset_from_row(
         {
@@ -307,6 +308,7 @@ def test_asset_from_row_vbl_points_to_pension() -> None:
     assert asset.vbl_start_age == 67
 
 
+@pytest.mark.spec("VBL-01")
 def test_asset_from_row_vbl_euro_mode_and_no_growth_when_not_working() -> None:
     asset = _asset_from_row(
         {
@@ -402,6 +404,7 @@ def test_asset_from_row_maps_contribution_growth_pct() -> None:
     assert asset.monthly_contribution_growth_rate == pytest.approx(0.025)
 
 
+@pytest.mark.spec("CONT-02")
 def test_normalize_asset_row_defaults_contribution_growth_to_zero() -> None:
     # A row cached before the field existed must load as a flat contribution.
     normalized = _normalize_asset_row(
@@ -454,6 +457,7 @@ def test_asset_from_row_zeroes_inactive_investment() -> None:
     assert asset.investment_amount == pytest.approx(0.0)
 
 
+@pytest.mark.spec("INV-02")
 def test_investment_has_no_value_column() -> None:
     assets = [
         _asset_from_row(

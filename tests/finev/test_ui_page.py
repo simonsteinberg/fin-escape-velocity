@@ -364,6 +364,7 @@ def notifications(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
     return records
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_save_profile_persists_snapshot_and_refreshes_select(
     page: _WealthPage,
     monkeypatch: pytest.MonkeyPatch,
@@ -381,6 +382,7 @@ def test_save_profile_persists_snapshot_and_refreshes_select(
     assert notifications[-1] == ("Saved profile 'my-wife'.", "positive")
 
 
+@pytest.mark.spec("SAVE-02")
 def test_save_profile_rejects_blank_name(
     page: _WealthPage, notifications: list[tuple[str, Any]]
 ) -> None:
@@ -393,6 +395,7 @@ def test_save_profile_rejects_blank_name(
     assert notifications[-1][1] == "warning"
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_load_profile_applies_saved_state(
     page: _WealthPage, notifications: list[tuple[str, Any]]
 ) -> None:
@@ -420,6 +423,7 @@ def test_load_profile_applies_saved_state(
     assert notifications[-1] == ("Loaded profile 'wife'.", "positive")
 
 
+@pytest.mark.spec("RANGE-01")
 def test_rate_bounds_survive_a_named_profile_and_a_reset(
     page: _WealthPage,
     notifications: list[tuple[str, Any]],
@@ -447,6 +451,7 @@ def test_rate_bounds_survive_a_named_profile_and_a_reset(
     assert page.asset_rows[0]["annual_gain_rate_lower_pct"] == 4.0
 
 
+@pytest.mark.spec("RANGE-01")
 def test_rate_bounds_reach_the_engine_as_fractions(page: _WealthPage) -> None:
     _wire_valid_profile(page)
     page.average_inflation_rate_lower.value = 0.0
@@ -476,6 +481,7 @@ def test_load_profile_without_selection_warns(
     assert notifications[-1][1] == "warning"
 
 
+@pytest.mark.spec("SAVE-01", "SAVE-02")
 def test_delete_profile_removes_and_refreshes(
     page: _WealthPage, notifications: list[tuple[str, Any]]
 ) -> None:
@@ -502,6 +508,7 @@ class _FakeDialog:
         self.opened += 1
 
 
+@pytest.mark.spec("SAVE-01")
 def test_open_file_dialog_refreshes_options_and_opens(
     page: _WealthPage,
 ) -> None:
@@ -586,11 +593,13 @@ def test_export_forecast_csv_notifies_on_invalid_inputs(
     assert notifications[-1][1] == "negative"
 
 
+@pytest.mark.spec("UI-01", "UI-04")
 def test_controller_defaults_to_english(page: _WealthPage) -> None:
     assert page.language == "en"
     assert page.t("nav.file") == "File"
 
 
+@pytest.mark.spec("UI-01", "UI-04")
 def test_set_language_switches_translator_persists_and_reloads(
     page: _WealthPage,
     tmp_path: Path,
@@ -613,6 +622,7 @@ def test_set_language_switches_translator_persists_and_reloads(
     assert persisted["language"] == "de"
 
 
+@pytest.mark.spec("UI-04")
 def test_set_language_to_current_is_a_noop(
     page: _WealthPage, monkeypatch: pytest.MonkeyPatch
 ) -> None:

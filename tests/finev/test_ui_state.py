@@ -34,6 +34,7 @@ from finev.ui_state import (
 )
 
 
+@pytest.mark.spec("UI-01", "UI-04")
 def test_load_language_defaults_to_english_without_cache() -> None:
     assert load_language(None) == "en"
     assert load_language({}) == "en"
@@ -77,6 +78,7 @@ def test_load_color_scheme_ignores_unknown_value() -> None:
     )
 
 
+@pytest.mark.spec("UI-01")
 def test_load_language_reads_persisted_value() -> None:
     assert load_language({"language": "de"}) == "de"
 
@@ -176,6 +178,7 @@ def test_coerce_passes_through_unhandled_field() -> None:
     assert coerce_asset_field({}, "name", "My ETF") == "My ETF"
 
 
+@pytest.mark.spec("CONT-02")
 def test_new_asset_row_has_flat_contribution_by_default() -> None:
     assert new_asset_row()["monthly_contribution_growth_pct"] == 0.0
 
@@ -186,6 +189,7 @@ def test_type_change_seeds_contribution_growth() -> None:
     assert row["monthly_contribution_growth_pct"] == 0.0
 
 
+@pytest.mark.spec("CONT-04")
 def test_coerce_contribution_growth_accepts_negative_above_floor() -> None:
     assert (
         coerce_asset_field({}, "monthly_contribution_growth_pct", -2.5) == -2.5
@@ -244,6 +248,7 @@ def test_coerce_notgroschen_fields() -> None:
     )
 
 
+@pytest.mark.spec("AVD-06")
 def test_rows_saved_before_the_depot_existed_load_unchanged() -> None:
     old = [
         {
@@ -299,6 +304,7 @@ def test_depot_row_round_trips_into_an_asset() -> None:
     assert asset.avd_contribute_after_retirement is True
 
 
+@pytest.mark.spec("AVD-07")
 def test_depot_row_saved_before_the_switch_loads_as_off() -> None:
     row = new_asset_row() | {"type": AssetType.ALTERSVORSORGEDEPOT.value}
     del row["avd_contribute_after_retirement"]
@@ -328,12 +334,14 @@ def test_depot_row_saved_before_the_switch_loads_as_off() -> None:
         ("avd_contribute_after_retirement", 7, False),
     ],
 )
+@pytest.mark.spec("AVD-07", "FCST-04")
 def test_depot_fields_are_clamped_to_the_legal_limits(
     field: str, value: object, expected: object
 ) -> None:
     assert coerce_asset_field(new_asset_row(), field, value) == expected
 
 
+@pytest.mark.spec("RANGE-04")
 def test_states_without_bounds_load_without_bounds() -> None:
     row = new_asset_row()
     del row["annual_gain_rate_lower_pct"], row["annual_gain_rate_upper_pct"]
@@ -356,6 +364,7 @@ def test_states_without_bounds_load_without_bounds() -> None:
     assert bounds == [None, None]
 
 
+@pytest.mark.spec("RANGE-01")
 def test_bounds_round_trip_through_json() -> None:
     state = {
         "assets": [

@@ -55,6 +55,7 @@ def _texts(element: Element) -> list[str]:
     ]
 
 
+@pytest.mark.spec("UI-02")
 def test_rail_links_every_section_in_page_order(
     elements: list[Element],
 ) -> None:
@@ -113,6 +114,7 @@ def test_depot_groups_rank_below_the_panel_titles(
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("UI-03", "UI-06")
 def test_disclaimer_is_shown_with_the_forecast_and_in_about(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, language: str
 ) -> None:

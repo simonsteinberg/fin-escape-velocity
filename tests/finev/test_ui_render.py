@@ -407,6 +407,7 @@ def test_page_number_inputs_store_the_value_they_display(
 
 
 @pytest.mark.parametrize("asset_type", list(AssetType))
+@pytest.mark.spec("RANGE-01")
 def test_only_types_with_a_gain_input_have_bounds(
     asset_type: AssetType,
 ) -> None:
@@ -457,6 +458,7 @@ def _forecast_outputs(
     )
 
 
+@pytest.mark.spec("RANGE-01", "RANGE-03")
 def test_bounds_add_a_range_and_leave_the_rest_unchanged(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -481,6 +483,7 @@ def test_bounds_add_a_range_and_leave_the_rest_unchanged(
     assert range_summary.startswith(f"{summary} (range: ")
 
 
+@pytest.mark.spec("RANGE-04")
 def test_a_rate_outside_its_bounds_is_reported_by_asset(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

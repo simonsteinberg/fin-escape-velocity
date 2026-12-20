@@ -39,6 +39,7 @@ RULES = get_config().avd
         (6_840, 540),
     ],
 )
+@pytest.mark.spec("AVD-03")
 def test_grundzulage_tiers(contribution: float, expected: float) -> None:
     assert grundzulage(contribution, RULES) == pytest.approx(expected)
 
@@ -55,6 +56,7 @@ def test_grundzulage_tiers(contribution: float, expected: float) -> None:
         (1_800, 0, 0),
     ],
 )
+@pytest.mark.spec("AVD-01")
 def test_kinderzulage(
     contribution: float, children: int, expected: float
 ) -> None:
@@ -63,6 +65,7 @@ def test_kinderzulage(
     )
 
 
+@pytest.mark.spec("AVD-03")
 def test_tax_refund_matches_the_published_broker_example() -> None:
     # Scalable Capital: 1,800 EUR paid, 540 EUR allowance, 42% plus 5.5% Soli
     # gives "up to 497 EUR" back.
@@ -72,6 +75,7 @@ def test_tax_refund_matches_the_published_broker_example() -> None:
     assert round(refund) == 497
 
 
+@pytest.mark.spec("AVD-01")
 def test_tax_refund_is_never_negative_and_ignores_the_excess() -> None:
     assert tax_refund(1_800, 540, 0.0, RULES) == 0
     assert tax_refund(1_800, 540, 0.2, RULES) == 0
@@ -111,6 +115,7 @@ def _depot(**overrides: Any) -> Asset:
     )
 
 
+@pytest.mark.spec("AVD-03")
 def test_ledger_grants_the_bonus_once() -> None:
     ledger = DepotLedger.open_for(_depot())
     bonuses = []
@@ -122,6 +127,7 @@ def test_ledger_grants_the_bonus_once() -> None:
     assert bonuses == [200, 0]
 
 
+@pytest.mark.spec("AVD-01")
 def test_ledger_stops_at_the_contract_maximum() -> None:
     ledger = DepotLedger(bonus_open=False)
 
@@ -241,6 +247,7 @@ def _config_with(tmp_path: Path, **overrides: object) -> Path:
         {"AVD_AUSZAHLUNGSPLAN_ENDE_MIN_ALTER": 85.5},
     ],
 )
+@pytest.mark.spec("FCST-04")
 def test_invalid_config_is_rejected(
     tmp_path: Path, overrides: dict[str, object]
 ) -> None:

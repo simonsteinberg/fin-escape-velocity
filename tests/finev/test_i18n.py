@@ -14,6 +14,7 @@ from finev.i18n import (
 )
 
 
+@pytest.mark.spec("UI-01", "UI-04")
 def test_default_language_is_english() -> None:
     assert DEFAULT_LANGUAGE == "en"
 
@@ -24,6 +25,7 @@ def test_available_languages_lists_default_first() -> None:
     assert set(languages) == {"en", "de"}
 
 
+@pytest.mark.spec("UI-04")
 def test_translate_returns_language_specific_string() -> None:
     assert translate("nav.file", "en") == "File"
     assert translate("nav.file", "de") == "Datei"
@@ -35,6 +37,7 @@ def test_translate_unknown_language_falls_back_to_english() -> None:
     assert translate("nav.file", "") == "File"
 
 
+@pytest.mark.spec("UI-01", "UI-04")
 def test_translate_missing_key_falls_back_to_english_then_key() -> None:
     # A key missing from German but present in English uses the English value.
     de_only = dict(TRANSLATIONS["de"])
@@ -47,6 +50,7 @@ def test_translate_missing_key_falls_back_to_english_then_key() -> None:
     assert TRANSLATIONS["de"] == de_only
 
 
+@pytest.mark.spec("UI-01")
 def test_german_catalog_covers_every_english_key() -> None:
     # Every English key must have a German translation so nothing silently
     # falls back to English in the German UI.
@@ -109,6 +113,7 @@ def test_panel_help_keys_are_translated(key: str) -> None:
         assert text.strip(), f"empty {language} panel help for {key}"
 
 
+@pytest.mark.spec("UI-03")
 def test_disclaimer_texts_exist_in_both_languages() -> None:
     notice_en = translate("disclaimer.notice", "en")
     notice_de = translate("disclaimer.notice", "de")

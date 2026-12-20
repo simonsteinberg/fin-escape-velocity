@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 
 import pandas as pd
+import pytest
 
 from finev.forecast import forecast_wealth
 from finev.models import (
@@ -36,6 +37,7 @@ def _signature(df: pd.DataFrame) -> tuple[str, int]:
     return digest[:16], len(df)
 
 
+@pytest.mark.spec("FCST-05")
 def test_golden_default_scenario() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=100)
     assets = [

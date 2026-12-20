@@ -15,6 +15,7 @@ from finev.models import (
 )
 
 
+@pytest.mark.spec("FCST-01", "FCST-02", "FCST-06")
 def test_default_rate_used_for_missing_rate() -> None:
     """Use the default annual rate when none is provided."""
     profile = UserProfile(current_age_years=30, retirement_age=30, end_age=31)
@@ -36,6 +37,7 @@ def test_default_rate_used_for_missing_rate() -> None:
     assert result.loc[1, "ETF"] == pytest.approx(expected)
 
 
+@pytest.mark.spec("CONT-01")
 def test_contributions_applied_before_retirement() -> None:
     """Apply contributions before retirement and stop afterward."""
     profile = UserProfile(current_age_years=30, retirement_age=31, end_age=31)
@@ -53,6 +55,7 @@ def test_contributions_applied_before_retirement() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(10.0)
 
 
+@pytest.mark.spec("WDR-01")
 def test_withdrawal_proportional_after_retirement() -> None:
     """Withdraw proportionally across assets after retirement."""
     profile = UserProfile(
@@ -88,6 +91,7 @@ def test_withdrawal_proportional_after_retirement() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-100.0)
 
 
+@pytest.mark.spec("WDR-01", "WDR-03", "DEBT-01")
 def test_withdrawal_exceeding_total_goes_into_debt() -> None:
     """Drain balances to zero and book the unmet need as negative wealth."""
     profile = UserProfile(
@@ -127,6 +131,7 @@ def test_withdrawal_exceeding_total_goes_into_debt() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-40.0)
 
 
+@pytest.mark.spec("DEBT-01", "WDR-03")
 def test_debt_accrues_interest_each_month() -> None:
     """Negative wealth compounds at the configured annual debt interest rate."""
     profile = UserProfile(
@@ -161,6 +166,7 @@ def test_debt_accrues_interest_each_month() -> None:
     assert result.loc[2, "total"] == pytest.approx(-debt_month_2)
 
 
+@pytest.mark.spec("DEBT-01")
 def test_inheritance_repays_outstanding_debt() -> None:
     """Net inheritance proceeds pay down debt before being invested."""
     profile = UserProfile(
@@ -203,6 +209,7 @@ def test_inheritance_repays_outstanding_debt() -> None:
     assert result.loc[inheritance_month, "total"] == pytest.approx(38_000.0)
 
 
+@pytest.mark.spec("DEBT-02", "DEBT-03", "WDR-03")
 def test_privatinsolvenz_floors_total_wealth() -> None:
     """Total wealth never falls below the configured insolvency floor."""
     floor = get_config().insolvency.schwelle_euro
@@ -235,6 +242,7 @@ def test_privatinsolvenz_floors_total_wealth() -> None:
     assert result["total"].iloc[-1] == pytest.approx(-floor)
 
 
+@pytest.mark.spec("DEBT-02", "DEBT-03")
 def test_inheritance_lets_forecast_escape_privatinsolvenz() -> None:
     """A later inheritance repays the capped debt and lifts wealth back green."""
     floor = get_config().insolvency.schwelle_euro
@@ -282,6 +290,7 @@ def test_inheritance_lets_forecast_escape_privatinsolvenz() -> None:
     assert (result["total"] >= -floor - 1e-6).all()
 
 
+@pytest.mark.spec("WDR-02", "WDR-05")
 def test_withdrawal_inflates_with_average_rate() -> None:
     """Increase withdrawal target using average inflation rate."""
     profile = UserProfile(
@@ -312,6 +321,7 @@ def test_withdrawal_inflates_with_average_rate() -> None:
     assert result.loc[12, "taxes"] == pytest.approx(0.0)
 
 
+@pytest.mark.spec("TAX-01", "TAX-02")
 def test_etf_withdrawal_uses_allowance_before_taxes() -> None:
     """Use the ETF allowance before applying taxes."""
     profile = UserProfile(
@@ -341,6 +351,7 @@ def test_etf_withdrawal_uses_allowance_before_taxes() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-1_000.0)
 
 
+@pytest.mark.spec("TAX-01", "TAX-02", "WDR-04")
 def test_etf_withdrawal_applies_tax_on_gains() -> None:
     """Apply ETF taxes based on the gains portion of the withdrawal."""
     profile = UserProfile(
@@ -385,6 +396,7 @@ def test_etf_withdrawal_applies_tax_on_gains() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-20_000.0)
 
 
+@pytest.mark.spec("TAX-02")
 def test_non_etf_withdrawal_has_no_tax() -> None:
     """Do not apply taxes to non-ETF withdrawals."""
     profile = UserProfile(
@@ -410,6 +422,7 @@ def test_non_etf_withdrawal_has_no_tax() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-500.0)
 
 
+@pytest.mark.spec("BAV-01", "BAV-02")
 def test_bav_transfer_moves_balance_to_targets_and_taxes_gains() -> None:
     profile = UserProfile(
         current_age_years=67,
@@ -472,6 +485,7 @@ def test_bav_transfer_moves_balance_to_targets_and_taxes_gains() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(-expected_tax)
 
 
+@pytest.mark.spec("BAV-02", "FCST-02", "FCST-06")
 def test_bav_income_grows_before_withdraw_start_age() -> None:
     """bAV INCOME balance compounds at annual_gain_rate before bav_retirement_age."""
     profile = UserProfile(
@@ -504,6 +518,7 @@ def test_bav_income_grows_before_withdraw_start_age() -> None:
     assert result.loc[1, "taxes"] == pytest.approx(0.0)
 
 
+@pytest.mark.spec("BAV-01", "BAV-02")
 def test_bav_income_pays_from_withdraw_start_age() -> None:
     """bAV INCOME pays monthly gains and freezes balance once withdraw start age is reached."""
     profile = UserProfile(
@@ -539,6 +554,7 @@ def test_bav_income_pays_from_withdraw_start_age() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(expected_net)
 
 
+@pytest.mark.spec("BAV-01", "BAV-02")
 def test_bav_income_pays_monthly_gains_after_retirement() -> None:
     profile = UserProfile(
         current_age_years=67,
@@ -571,6 +587,7 @@ def test_bav_income_pays_monthly_gains_after_retirement() -> None:
     assert result.loc[1, "net_cashflow"] == pytest.approx(expected_net)
 
 
+@pytest.mark.spec("PENS-01", "PENS-02", "PENS-03")
 def test_state_pension_reduces_withdrawal_from_start_age() -> None:
     profile = UserProfile(
         current_age_years=40,
@@ -615,6 +632,7 @@ def test_state_pension_reduces_withdrawal_from_start_age() -> None:
     )
 
 
+@pytest.mark.spec("PENS-01", "PENS-02")
 def test_state_pension_applies_early_retirement_reduction() -> None:
     profile = UserProfile(
         current_age_years=60,
@@ -659,6 +677,7 @@ def test_state_pension_applies_early_retirement_reduction() -> None:
     )
 
 
+@pytest.mark.spec("PENS-01", "PENS-03")
 def test_state_pension_grows_with_adjustment_rate_not_inflation() -> None:
     """The pension grows at its own adjustment rate, independent of inflation.
 
@@ -822,6 +841,7 @@ def test_pre_retirement_state_pension_falls_back_to_cash_without_etf() -> None:
     assert result.loc[gap_month, "Cash_low"] == pytest.approx(0.0)
 
 
+@pytest.mark.spec("PENS-03")
 def test_pre_retirement_state_pension_accrues_working_years_progressively() -> (
     None
 ):
@@ -913,6 +933,7 @@ def test_state_pension_starting_at_retirement_has_no_gap_injection() -> None:
 # ── Inheritance tests ─────────────────────────────────────────────────────────
 
 
+@pytest.mark.spec("INH-01", "INH-02")
 def test_inheritance_below_freibetrag_is_tax_free() -> None:
     """Net inheritance equals gross when amount is within the Freibetrag."""
     profile = UserProfile(
@@ -949,6 +970,7 @@ def test_inheritance_below_freibetrag_is_tax_free() -> None:
     assert "Inheritance" not in result.columns
 
 
+@pytest.mark.spec("INH-01", "INH-02")
 def test_inheritance_above_freibetrag_applies_correct_rate() -> None:
     """Tax is applied to the taxable portion above the Freibetrag."""
     profile = UserProfile(
@@ -987,6 +1009,7 @@ def test_inheritance_above_freibetrag_applies_correct_rate() -> None:
     )
 
 
+@pytest.mark.spec("INH-01", "INH-02")
 def test_inheritance_klasse_iii_applies_higher_rate() -> None:
     """Klasse III applies a higher rate than Klasse I for the same gross amount."""
     profile = UserProfile(
@@ -1022,6 +1045,7 @@ def test_inheritance_klasse_iii_applies_higher_rate() -> None:
     assert result.loc[injection_month, "taxes"] == pytest.approx(expected_tax)
 
 
+@pytest.mark.spec("INH-02", "FCST-03")
 def test_inactive_inheritance_is_not_injected() -> None:
     """An inactive inheritance asset contributes nothing to the portfolio."""
     profile = UserProfile(
@@ -1091,6 +1115,7 @@ def _vbl_setup(
     return profile, [cash, vbl], WithdrawalPlan(monthly_withdrawal=3_000.0)
 
 
+@pytest.mark.spec("VBL-01", "VBL-02")
 def test_vbl_holds_no_balance_column() -> None:
     """A VBLklassik asset is income-only and produces no balance column."""
     profile, assets, withdrawal = _vbl_setup()
@@ -1101,6 +1126,7 @@ def test_vbl_holds_no_balance_column() -> None:
     assert "Cash" in result.columns
 
 
+@pytest.mark.spec("VBL-01", "VBL-02")
 def test_vbl_reduces_withdrawal_from_start_age_income_taxed() -> None:
     """VBL pays from its start age, income-taxed, offsetting withdrawals."""
     profile, assets, withdrawal = _vbl_setup(vbl_monthly_pension=1_000.0)
@@ -1117,6 +1143,7 @@ def test_vbl_reduces_withdrawal_from_start_age_income_taxed() -> None:
     )
 
 
+@pytest.mark.spec("VBL-01", "VBL-02")
 def test_vbl_still_working_growth_accrues_over_working_years() -> None:
     """Growth-per-working-year adds to the pension over the working window."""
     # 2 working years (age 40 -> retirement 42) at €4 extra per year.
@@ -1137,6 +1164,7 @@ def test_vbl_still_working_growth_accrues_over_working_years() -> None:
     )
 
 
+@pytest.mark.spec("VBL-01", "VBL-02")
 def test_vbl_is_not_inflation_compensated() -> None:
     """Unlike the DRV pension, the VBL pension stays nominal under inflation."""
     profile, assets, withdrawal = _vbl_setup(
@@ -1155,6 +1183,7 @@ def test_vbl_is_not_inflation_compensated() -> None:
     assert result.loc[start, "net_cashflow"] == pytest.approx(-expected)
 
 
+@pytest.mark.spec("VBL-02")
 def test_vbl_does_not_offset_before_start_age() -> None:
     """A VBL start age after retirement leaves early withdrawals unoffset."""
     profile, assets, withdrawal = _vbl_setup(vbl_start_age=67)
@@ -1229,6 +1258,7 @@ def test_pre_retirement_vbl_pension_invested_in_highest_rate_etf() -> None:
     assert result.loc[gap_month, "ETF_low"] == pytest.approx(0.0)
 
 
+@pytest.mark.spec("CONT-02", "CONT-04")
 def test_contribution_adaption_steps_once_per_year() -> None:
     """Adapt the monthly contribution at each forecast anniversary."""
     profile = UserProfile(current_age_years=30, retirement_age=33, end_age=33)
@@ -1256,6 +1286,7 @@ def test_contribution_adaption_steps_once_per_year() -> None:
     assert result.loc[36, "ETF"] == pytest.approx(expected)
 
 
+@pytest.mark.spec("CONT-02", "CONT-04")
 def test_contribution_adaption_defaults_to_flat_contribution() -> None:
     """Leave contributions unchanged when no adaption is configured."""
     profile = UserProfile(current_age_years=30, retirement_age=32, end_age=32)
@@ -1274,6 +1305,7 @@ def test_contribution_adaption_defaults_to_flat_contribution() -> None:
     assert result.loc[24, "ETF"] == pytest.approx(2_300.0)
 
 
+@pytest.mark.spec("CONT-02", "CONT-04")
 def test_negative_contribution_adaption_shrinks_contribution() -> None:
     """Shrink the contribution yearly for a negative adaption rate."""
     profile = UserProfile(current_age_years=30, retirement_age=32, end_age=32)
@@ -1292,6 +1324,7 @@ def test_negative_contribution_adaption_shrinks_contribution() -> None:
     assert result.loc[12, "net_cashflow"] == pytest.approx(75.0)
 
 
+@pytest.mark.spec("CONT-02", "CONT-04")
 def test_contribution_never_turns_negative_before_retirement() -> None:
     """Never pay out of an asset via a shrinking contribution."""
     profile = UserProfile(current_age_years=30, retirement_age=60, end_age=60)
@@ -1313,6 +1346,7 @@ def test_contribution_never_turns_negative_before_retirement() -> None:
     assert result["ETF"].is_monotonic_increasing
 
 
+@pytest.mark.spec("CONT-01", "CONT-03")
 def test_contribution_adaption_stops_at_retirement() -> None:
     """Stop adapted contributions at retirement like flat ones."""
     profile = UserProfile(current_age_years=30, retirement_age=31, end_age=32)
@@ -1337,6 +1371,7 @@ def test_contribution_adaption_stops_at_retirement() -> None:
     assert result.loc[24, "ETF"] == pytest.approx(1_100.0)
 
 
+@pytest.mark.spec("INV-01", "INV-02")
 def test_one_time_investment_draws_from_assets_once() -> None:
     """Pay a one-time purchase from the assets in its month only."""
     profile = UserProfile(current_age_years=50, retirement_age=60, end_age=61)
@@ -1369,6 +1404,7 @@ def test_one_time_investment_draws_from_assets_once() -> None:
     assert "Car" not in result.columns
 
 
+@pytest.mark.spec("INV-01", "INV-02")
 def test_one_time_investment_beyond_assets_becomes_debt() -> None:
     """Borrow the part of a purchase the assets cannot cover."""
     profile = UserProfile(
@@ -1399,6 +1435,7 @@ def test_one_time_investment_beyond_assets_becomes_debt() -> None:
     assert result.loc[purchase_month, "total"] == pytest.approx(-4_000.0)
 
 
+@pytest.mark.spec("INV-01", "INV-02")
 def test_financed_investment_amortizes_and_stops() -> None:
     """Draw the loan, service it monthly, and stop once it is repaid."""
     profile = UserProfile(current_age_years=50, retirement_age=60, end_age=61)
@@ -1436,6 +1473,7 @@ def test_financed_investment_amortizes_and_stops() -> None:
     assert result.loc[purchase_month + 20, "Cash"] == pytest.approx(90_000.0)
 
 
+@pytest.mark.spec("INV-01", "INV-02")
 def test_financed_investment_interest_costs_wealth() -> None:
     """Charge interest on the outstanding loan balance."""
     profile = UserProfile(current_age_years=50, retirement_age=60, end_age=61)
@@ -1473,6 +1511,7 @@ def test_financed_investment_interest_costs_wealth() -> None:
     )
 
 
+@pytest.mark.spec("INV-02", "FCST-03")
 def test_investment_ignored_when_inactive() -> None:
     """Skip a deactivated purchase entirely."""
     profile = UserProfile(current_age_years=50, retirement_age=60, end_age=61)
@@ -1497,6 +1536,7 @@ def test_investment_ignored_when_inactive() -> None:
     assert result.loc[(55 - 50) * 12, "Cash"] == pytest.approx(50_000.0)
 
 
+@pytest.mark.spec("INV-02")
 def test_financed_investment_payment_continues_after_retirement() -> None:
     """Keep servicing a loan that outlives the retirement date."""
     profile = UserProfile(current_age_years=60, retirement_age=62, end_age=63)
@@ -1534,6 +1574,7 @@ def test_financed_investment_payment_continues_after_retirement() -> None:
     )
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_is_never_withdrawn_from() -> None:
     """Draw retirement withdrawals from the ETF and leave the buffer alone."""
     profile = UserProfile(
@@ -1569,6 +1610,7 @@ def test_notgroschen_is_never_withdrawn_from() -> None:
     assert result.loc[1, "ETF"] == pytest.approx(99_000.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_survives_exhausted_assets_as_debt() -> None:
     """Borrow rather than raid the buffer once the other assets run out."""
     profile = UserProfile(
@@ -1606,6 +1648,7 @@ def test_notgroschen_survives_exhausted_assets_as_debt() -> None:
     assert result.loc[2, "total"] == pytest.approx(19_000.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_topup_holds_its_real_value() -> None:
     """Top the buffer up out of the other assets at the configured rate."""
     profile = UserProfile(
@@ -1648,6 +1691,7 @@ def test_notgroschen_topup_holds_its_real_value() -> None:
     assert result.loc[1, "total"] == pytest.approx(120_000.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_topup_skipped_without_the_tick_box() -> None:
     """Leave the buffer flat unless the adaption is explicitly kept on."""
     profile = UserProfile(
@@ -1684,6 +1728,7 @@ def test_notgroschen_topup_skipped_without_the_tick_box() -> None:
     assert result.loc[1, "ETF"] == pytest.approx(100_000.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_topup_skipped_when_unaffordable() -> None:
     """Never borrow to top the buffer up."""
     profile = UserProfile(
@@ -1721,6 +1766,7 @@ def test_notgroschen_topup_skipped_when_unaffordable() -> None:
     assert result.loc[1, "total"] == pytest.approx(20_000.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_takes_contributions_before_retirement() -> None:
     """Pay into the buffer normally while still working."""
     profile = UserProfile(
@@ -1747,6 +1793,7 @@ def test_notgroschen_takes_contributions_before_retirement() -> None:
     assert result.loc[12, "Notgroschen"] == pytest.approx(1_000.0 + 11 * 100.0)
 
 
+@pytest.mark.spec("NOTG-01", "NOTG-02")
 def test_notgroschen_is_not_a_bav_transfer_target() -> None:
     """Refuse to park a bAV transfer in the untouchable buffer."""
     profile = UserProfile(current_age_years=60, retirement_age=67, end_age=68)
@@ -1779,6 +1826,7 @@ def test_notgroschen_is_not_a_bav_transfer_target() -> None:
         forecast_wealth(profile=profile, assets=[etf, bav, buffer_])
 
 
+@pytest.mark.spec("NOTG-03")
 def test_notgroschen_topup_is_not_counted_as_spending() -> None:
     """Book the buffer top-up as a transfer, not as money spent."""
     profile = UserProfile(
@@ -1821,6 +1869,7 @@ def test_notgroschen_topup_is_not_counted_as_spending() -> None:
     assert result.loc[1, "total"] == pytest.approx(514_000.0)
 
 
+@pytest.mark.spec("NOTG-03")
 def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
     """Charge ETF capital-gains tax on the top-up draw, and nothing else."""
     profile = UserProfile(
@@ -1865,6 +1914,7 @@ def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
     assert result.loc[3, "total"] < 500_000.0 + 15_000.0 - 3 * 1_000.0
 
 
+@pytest.mark.spec("PENS-01", "PENS-05")
 def test_salary_growth_raises_the_accrued_state_pension() -> None:
     """Earn more pension in later working years as the salary grows."""
     profile = UserProfile(
@@ -1904,6 +1954,7 @@ def test_salary_growth_raises_the_accrued_state_pension() -> None:
     assert total_at_end(0.0) > total_at_end(-0.02)
 
 
+@pytest.mark.spec("PENS-05")
 def test_salary_growth_accrues_progressively_over_working_years() -> None:
     """Grow the accrued pension year by year, not in one jump."""
     profile = UserProfile(

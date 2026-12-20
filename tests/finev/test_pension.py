@@ -80,6 +80,7 @@ def test_accrued_pension_growth_is_linear_without_salary_growth() -> None:
     assert accrued_pension_growth(30.0, 0.05, -3) == pytest.approx(0.0)
 
 
+@pytest.mark.spec("PENS-05")
 def test_accrued_pension_growth_compounds_with_the_salary() -> None:
     # Each working year earns in proportion to that year's salary, so ten
     # years at +2% a year are worth more than ten flat years.
@@ -91,6 +92,7 @@ def test_accrued_pension_growth_compounds_with_the_salary() -> None:
     assert accrued_pension_growth(30.0, -0.02, 10) < flat
 
 
+@pytest.mark.spec("PENS-05")
 def test_estimate_pension_at_start_uses_the_salary_growth() -> None:
     without = estimate_pension_at_start(
         current_monthly_amount=350.0,

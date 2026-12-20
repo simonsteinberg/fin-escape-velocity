@@ -81,6 +81,7 @@ def _valid_asset(**overrides: float | str | AssetType | None) -> Asset:
         ),
     ],
 )
+@pytest.mark.spec("FCST-04")
 def test_validate_profile_rejects_invalid_inputs(
     profile: UserProfile, message: str
 ) -> None:
@@ -88,11 +89,13 @@ def test_validate_profile_rejects_invalid_inputs(
         _validate_profile(profile)
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_empty_assets() -> None:
     with pytest.raises(ValueError, match="At least one asset is required"):
         forecast_wealth(profile=_valid_profile(), assets=[])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_blank_name() -> None:
     asset = _valid_asset(name="   ")
 
@@ -100,6 +103,7 @@ def test_validate_assets_rejects_blank_name() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_duplicate_names_case_insensitive() -> None:
     assets = [_valid_asset(name="Cash"), _valid_asset(name="cash")]
 
@@ -107,6 +111,7 @@ def test_validate_assets_rejects_duplicate_names_case_insensitive() -> None:
         _validate_assets(assets)
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_current_value() -> None:
     asset = _valid_asset(current_value=-1.0)
 
@@ -114,6 +119,7 @@ def test_validate_assets_rejects_negative_current_value() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_monthly_contribution() -> None:
     asset = _valid_asset(monthly_contribution=-10.0)
 
@@ -123,6 +129,7 @@ def test_validate_assets_rejects_negative_monthly_contribution() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_invalid_gain_rate() -> None:
     asset = _valid_asset(annual_gain_rate=-1.0)
 
@@ -132,6 +139,7 @@ def test_validate_assets_rejects_invalid_gain_rate() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_cost_basis() -> None:
     asset = _valid_asset(initial_cost_basis=-1.0)
 
@@ -139,6 +147,7 @@ def test_validate_assets_rejects_negative_cost_basis() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_bav_retirement_age() -> None:
     asset = _valid_asset(
         asset_type=AssetType.BAV,
@@ -151,6 +160,7 @@ def test_validate_assets_rejects_negative_bav_retirement_age() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_invalid_bav_transfer_ratio() -> None:
     asset = _valid_asset(
         asset_type=AssetType.BAV,
@@ -164,6 +174,7 @@ def test_validate_assets_rejects_invalid_bav_transfer_ratio() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_vbl_pension() -> None:
     asset = _valid_asset(
         asset_type=AssetType.VBL_KLASSIK,
@@ -177,6 +188,7 @@ def test_validate_assets_rejects_negative_vbl_pension() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_vbl_growth() -> None:
     asset = _valid_asset(
         asset_type=AssetType.VBL_KLASSIK,
@@ -190,6 +202,7 @@ def test_validate_assets_rejects_negative_vbl_growth() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_vbl_start_age() -> None:
     asset = _valid_asset(
         asset_type=AssetType.VBL_KLASSIK,
@@ -201,6 +214,7 @@ def test_validate_assets_rejects_negative_vbl_start_age() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_invalid_vbl_tax_rate() -> None:
     asset = _valid_asset(
         asset_type=AssetType.VBL_KLASSIK,
@@ -227,6 +241,7 @@ def test_validate_assets_accepts_vbl_without_balance() -> None:
     assert _validate_assets([asset]) == [asset]
 
 
+@pytest.mark.spec("FCST-04")
 def test_bav_transfer_requires_target_assets() -> None:
     profile = _valid_profile()
     assets = [
@@ -252,6 +267,7 @@ def test_bav_transfer_requires_target_assets() -> None:
         forecast_wealth(profile=profile, assets=assets)
 
 
+@pytest.mark.spec("FCST-04", "PENS-02")
 def test_validate_withdrawal_rejects_invalid_inputs() -> None:
     with pytest.raises(
         ValueError, match="Monthly withdrawal must be non-negative"
@@ -322,6 +338,7 @@ def test_validate_withdrawal_rejects_invalid_inputs() -> None:
         )
 
 
+@pytest.mark.spec("WDR-03", "DEBT-01")
 def test_forecast_handles_withdrawal_when_balances_are_zero() -> None:
     profile = UserProfile(
         current_age_years=67,
@@ -352,6 +369,7 @@ def test_forecast_handles_withdrawal_when_balances_are_zero() -> None:
     assert result.loc[1, "total"] < 0.0
 
 
+@pytest.mark.spec("FCST-04", "CONT-04")
 def test_validate_assets_rejects_contribution_growth_at_minus_100_pct() -> (
     None
 ):
@@ -382,6 +400,7 @@ def test_validate_assets_accepts_serviceable_loan() -> None:
     assert _validate_assets([_investment_asset()]) == [_investment_asset()]
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_investment_amount() -> None:
     asset = _investment_asset(investment_amount=-1.0)
 
@@ -391,6 +410,7 @@ def test_validate_assets_rejects_negative_investment_amount() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_negative_investment_age() -> None:
     asset = _investment_asset(investment_age=-1)
 
@@ -400,6 +420,7 @@ def test_validate_assets_rejects_negative_investment_age() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04", "INV-01")
 def test_validate_assets_rejects_loan_without_payment() -> None:
     asset = _investment_asset(investment_monthly_payment=0.0)
 
@@ -409,6 +430,7 @@ def test_validate_assets_rejects_loan_without_payment() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04", "INV-01")
 def test_validate_assets_rejects_payment_below_first_interest() -> None:
     # 500k at 3% costs ~1 233 in interest in month one, so 1 000 a month never
     # repays the loan.
@@ -433,6 +455,7 @@ def test_validate_assets_ignores_loan_terms_for_one_time_purchase() -> None:
     assert _validate_assets([asset]) == [asset]
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_notgroschen_on_non_cash_asset() -> None:
     asset = _valid_asset(notgroschen=True)
 
@@ -442,6 +465,7 @@ def test_validate_assets_rejects_notgroschen_on_non_cash_asset() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_assets_rejects_notgroschen_rate_at_minus_100_pct() -> None:
     asset = _valid_asset(
         asset_type=AssetType.CASH,
@@ -455,6 +479,7 @@ def test_validate_assets_rejects_notgroschen_rate_at_minus_100_pct() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.spec("FCST-04")
 def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
     withdrawal = WithdrawalPlan(
         monthly_withdrawal=1000.0,
@@ -496,6 +521,7 @@ def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
         ),
     ],
 )
+@pytest.mark.spec("FCST-04", "RANGE-04")
 def test_validate_assets_rejects_bounds_around_another_rate(
     bounds: dict[str, float | None], message: str
 ) -> None:
@@ -514,6 +540,7 @@ def test_validate_assets_accepts_bounds_at_the_rate_itself() -> None:
     )
 
 
+@pytest.mark.spec("FCST-04", "RANGE-04")
 def test_validate_profile_rejects_inflation_outside_its_bounds() -> None:
     profile = UserProfile(
         current_age_years=30,
@@ -524,6 +551,7 @@ def test_validate_profile_rejects_inflation_outside_its_bounds() -> None:
         _validate_profile(profile)
 
 
+@pytest.mark.spec("FCST-04", "RANGE-04")
 def test_validate_withdrawal_rejects_adjustment_outside_its_bounds() -> None:
     pension = StatePension(adjustment_rate=0.0, adjustment_rate_lower=0.01)
     with pytest.raises(
