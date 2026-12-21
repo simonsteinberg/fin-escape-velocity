@@ -115,7 +115,7 @@ contain no domain math.
 | [`ui_view.py`](../src/finev/ui_view.py) | Presentation helpers: currency formatting, chart/table option shaping, yearly display frame, version label text, and loaders for the bundled `static/` files (favicon, `theme.css`, `frame.js`). No NiceGUI dependency. | ✅ |
 | [`ui_config.py`](../src/finev/ui_config.py) | Loads and validates `ui_config.json` (layout max width, color scheme) into a frozen typed dataclass; maps the scheme to NiceGUI's dark-mode value and the width to a CSS declaration, and provides the navbar toggle's cycle/icon helpers. No NiceGUI dependency. | ✅ |
 | [`ui.py`](../src/finev/ui.py) | NiceGUI page. The `_WealthPage` controller holds widget refs + state and binds event handlers as methods; `build_wealth_page()` is the thin entry point. | ❌ (presentation) |
-| [`app.py`](../src/finev/app.py) | NiceGUI server launcher; auto-selects a free port in 8081–8130; honours `WEALTH_APP_PORT`. | ❌ (I/O) |
+| [`app.py`](../src/finev/app.py) | NiceGUI server launcher on `127.0.0.1`; auto-selects a free port in 8081–8130 and opens the browser; honours `WEALTH_APP_PORT` and `WEALTH_APP_OPEN_BROWSER`. | ❌ (I/O) |
 | [`cli.py`](../src/finev/cli.py) | Console entry point: builds a default scenario, prints a yearly summary table. | ❌ (I/O) |
 
 `config.json` is the authoritative source for all German tax constants. When a
@@ -148,12 +148,13 @@ functions over a shared mutable `_MonthlyState`, parameterised by an immutable
 9. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
    and cap it.
 
-`_apply_withdrawal`, `_apply_investments` and `_apply_notgroschen_topup` all
-raise money through the same helper, `_draw_from_assets` (gross-up →
-proportional allocation → tax → borrow the shortfall), so a purchase costs
-exactly what a withdrawal of the same size costs. `_repay_debt` and the depot
-contribution after retirement never borrow. They share `_move_out_of_etf_and_cash`,
-which sells through the same `_sell_assets` and books the sale as an internal transfer.
+`_apply_withdrawal` and `_apply_investments` raise money through the same helper,
+`_draw_from_assets` (gross-up → proportional allocation → tax → borrow the
+shortfall), so a purchase costs exactly what a withdrawal of the same size costs.
+`_apply_notgroschen_topup`, `_repay_debt` and the depot contribution after retirement
+never borrow. They sell through the same `_sell_assets` and book the sale as an internal
+transfer: the top-up only if the assets cover it in full after tax, the other two
+through the shared `_move_out_of_etf_and_cash`.
 
 This shape realises the design intent that new per-month adjustments and asset
 types slot in as additional steps/handlers rather than edits to a monolithic loop.
