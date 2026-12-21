@@ -22,7 +22,7 @@ files start from the [spec template](../templates/spec.md).
 | [Investments (planned purchases)](investments.md) | `INV` | Planned purchases, paid at once or financed by a loan. |
 | [Notgroschen (protected emergency buffer)](notgroschen.md) | `NOTG` | A Cash asset that is kept as an emergency buffer. |
 | [Debt and Privatinsolvenz (negative total wealth)](debt.md) | `DEBT` | What happens when the assets cannot cover the withdrawals, and how the debt is repaid. |
-| [Scenario of the total](uncertainty.md) | `SCEN` | One scenario with a slider per rate, and how the web app shows its total. |
+| [Scenario of the total](uncertainty.md) | `SCEN` | One scenario with a slider per number input, and how the web app shows its total. |
 | [When can I retire?](retirement-finder.md) | `RET` | The earliest retirement age and the highest withdrawal without borrowing for living costs. |
 | [Web app](web-ui.md) | `UI` | The NiceGUI page: layout, chart, theme, help, disclaimer, languages and CSV export. |
 | [Saved state and settings profiles](saved-state.md) | `SAVE` | What the web app stores on disk: the autosaved working state and the named settings profiles. |

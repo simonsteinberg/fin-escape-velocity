@@ -17,7 +17,6 @@ the output columns.
 | End age | 100 | Must be ≥ retirement age and > current age. |
 | Currency | `EUR` | Display label only; no FX. |
 | Average inflation rate | 2% (UI) / 0.02 (model) | Annual; inflates withdrawal targets. Must be > −100%. |
-| Slider of the inflation rate | 0 | From −1 to +1; only for the scenario of the total ([uncertainty.md](uncertainty.md#rules)). |
 | Debt interest rate | 8% (UI) / 0.08 (model) | Annual rate charged on negative total wealth (debt); compounds monthly. Must be ≥ 0. |
 
 ### Assets (`Asset`)
@@ -36,8 +35,8 @@ The extra fields of each asset type are in the specs for
 [inheritance](inheritance.md#inputs-and-defaults),
 [investments](investments.md#inputs-and-defaults),
 [part-time income](part-time-income.md#inputs-and-defaults) and
-[Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The slider of the
-gain rate is in [uncertainty.md](uncertainty.md#inputs-and-defaults).
+[Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The scenario
+sliders of these inputs are in [uncertainty.md](uncertainty.md#inputs-and-defaults).
 
 #### Default annual gain rates (`models.DEFAULT_ANNUAL_GAIN_RATES`)
 
