@@ -985,7 +985,7 @@ def test_the_bubble_shows_the_scenario_rate(
 @pytest.mark.spec("SCEN-07")
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 @pytest.mark.parametrize("language", ["en", "de"])
-def test_a_click_on_zero_resets_the_slider(
+def test_a_click_on_the_reset_label_resets_the_slider(
     browser: Browser,
     app_url: str,
     tmp_path: Path,
@@ -1012,10 +1012,12 @@ def test_a_click_on_zero_resets_the_slider(
     cell, slider = _inflation_slider(page, t)
     expect(slider).to_have_attribute("aria-valuenow", "0.5")
     name = t("rate.reset").format(rate=t("profile.inflation"))
-    zero = page.get_by_role("button", name=name)
-    expect(zero).to_have_text("0")
-    expect(zero).to_have_attribute("title", name)
-    expect(zero).to_have_css("cursor", "pointer")
+    button = page.get_by_role("button", name=name)
+    expect(button).to_have_text(t("rate.reset_label"))
+    # Label in name: voice control finds the button by what it shows.
+    assert t("rate.reset_label").lower() in name.lower()
+    expect(button).to_have_attribute("title", name)
+    expect(button).to_have_css("cursor", "pointer")
 
     def saved() -> Any:
         state = json.loads(state_path.read_text())
@@ -1024,9 +1026,9 @@ def test_a_click_on_zero_resets_the_slider(
     # Off center: a press that only moved the slider would miss 0. The top
     # pixel row borders the track, so stay just below it.
     if touch:
-        zero.tap(position={"x": 2, "y": 5})
+        button.tap(position={"x": 2, "y": 5})
     else:
-        zero.click(position={"x": 2, "y": 5})
+        button.click(position={"x": 2, "y": 5})
 
     expect(slider).to_have_attribute("aria-valuenow", "0")
     expect(cell.locator(".fev-scenario-rate")).to_have_text(

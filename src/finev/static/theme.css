@@ -313,13 +313,13 @@ body {
 .fev-scenario-rate {
   color: var(--ink-muted); font-variant-numeric: tabular-nums;
 }
-/* The "0" under a scenario slider resets it. */
-.fev-slider-zero {
+/* The reset button under a scenario slider. */
+.fev-slider-reset {
   min-width: 24px; padding: 0; border: 0; background: none;
   font: inherit; color: inherit; cursor: pointer;
 }
-.fev-slider-zero:hover { color: var(--brand); text-decoration: underline; }
-.fev-slider-zero:focus-visible {
+.fev-slider-reset:hover { color: var(--brand); text-decoration: underline; }
+.fev-slider-reset:focus-visible {
   outline: 2px solid var(--brand); border-radius: 2px;
 }
 /* Read by screen readers, not shown. */

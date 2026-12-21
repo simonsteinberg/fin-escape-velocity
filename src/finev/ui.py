@@ -344,13 +344,13 @@ def _commit_on_enter(
 #: Step of every scenario slider.
 _SLIDER_STEP = 0.05
 
-#: The "0" under a scenario slider, as a button that resets it. Quasar moves
-#: the slider to any press inside it, so the events must not reach it.
-_ZERO_LABEL_SLOT = """
-<button type="button" class="fev-slider-zero" :class="props.marker.classes"
+#: The reset button under a scenario slider, at 0. Quasar moves the slider to
+#: any press inside it, so the events must not reach it.
+_RESET_LABEL_SLOT = """
+<button type="button" class="fev-slider-reset" :class="props.marker.classes"
   :style="props.marker.style" aria-label="{name}" title="{name}"
   @mousedown.stop @touchstart.stop @keydown.stop
-  @click.stop="$parent.$emit('reset')">0</button>
+  @click.stop="$parent.$emit('reset')">{label}</button>
 """
 
 
@@ -368,7 +368,7 @@ def _scenario_slider(
     the slider take a full row each (see ``static/theme.css``). The scenario
     rate, also shown in the thumb bubble, follows the slider while it is
     dragged; the forecast reruns only when the slider is released or reset
-    with the "0" below it.
+    with the button below it.
 
     Args:
         value: Current slider value, from -1 to +1.
@@ -393,15 +393,16 @@ def _scenario_slider(
                 + t("rate.slider").format(rate=rate_label)
                 + '"'
                 # The value is a change in either direction, so no fill
-                # from -1: only a label at 0, which resets it.
+                # from -1: only a button at 0, which resets it.
                 + " selection-color=transparent"
                 + """ :marker-labels="{0: '0'}\""""
             )
         )
         slider.add_slot(
             "marker-label",
-            _ZERO_LABEL_SLOT.format(
-                name=html.escape(t("rate.reset").format(rate=rate_label))
+            _RESET_LABEL_SLOT.format(
+                name=html.escape(t("rate.reset").format(rate=rate_label)),
+                label=html.escape(t("rate.reset_label")),
             ),
         )
 
