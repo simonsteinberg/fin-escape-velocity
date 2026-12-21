@@ -59,7 +59,8 @@ interval and says nothing about how likely a result is.
 **Sliders.** Each slider sits in one half-width cell next to its rate. The scenario rate
 stands above the slider, for example `Scenario: 9.0%`, and follows the slider while it is
 dragged and the rate while it is typed. The forecast runs again when the slider is
-released, not while it moves. Each slider has an accessible name made of its rate and the
+released, not while it moves, with the value at the release. The slider has no fill,
+because its value is a change in either direction, only a label at 0. Each slider has an accessible name made of its rate and the
 word "scenario". Below 560px the rate and its slider take a full row each.
 
 **Area of the total.** While a slider moves a rate, a transparent area in the color of

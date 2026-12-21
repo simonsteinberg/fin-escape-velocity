@@ -380,6 +380,10 @@ def _scenario_slider(
                 'label aria-label="'
                 + t("rate.slider").format(rate=rate_label)
                 + '"'
+                # The value is a change in either direction, so no fill
+                # from -1: only a label at 0.
+                + " selection-color=transparent"
+                + """ :marker-labels="{0: '0'}\""""
             )
         )
 
@@ -395,7 +399,14 @@ def _scenario_slider(
         )
 
     slider.on_value_change(lambda _: refresh())
-    slider.on("change", lambda: commit(slider.value))
+
+    def release(event: Any) -> None:
+        # The value updates are throttled, the release event is not: after a
+        # fast drag or key presses ``slider.value`` can still be an old one.
+        slider.value = event.args
+        commit(event.args)
+
+    slider.on("change", release)
     refresh()
     return slider, refresh
 

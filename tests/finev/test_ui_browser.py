@@ -459,6 +459,26 @@ def test_page_is_quiet_and_stays_local(browser: Browser, app_url: str) -> None:
     assert external == []
 
 
+@pytest.mark.spec("SCEN-01")
+def test_fast_key_presses_commit_the_shown_slider_value(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open(browser, app_url)
+    t = make_translator("en")
+    name = t("rate.slider").format(rate=t("profile.inflation"))
+    slider = page.get_by_role("slider", name=name)
+    slider.focus()
+    # No pause: faster than the slider sends its value while it moves.
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(1000)
+
+    assert slider.get_attribute("aria-valuenow") == "0.2"
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert state["profile"]["average_inflation_rate_slider"] == 0.2
+    page.close()
+
+
 #: A forecast that ends in debt, with a scenario that does not (6% and 9%).
 _SCENARIO_STATE = {
     "color_scheme": "light",
