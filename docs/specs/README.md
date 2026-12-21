@@ -1,8 +1,8 @@
 # Area specs
 
-Each file describes what the app does in one area today. Content that spans
-areas is in [ARCHITECTURE.md](../ARCHITECTURE.md). New files start from the
-[spec template](../templates/spec.md).
+Each file describes what the app does in one area today: rules, decisions and
+requirements. The engine's step order is in [ARCHITECTURE.md](../ARCHITECTURE.md). New
+files start from the [spec template](../templates/spec.md).
 
 ## Areas
 

@@ -41,8 +41,14 @@ description: "Use when creating or modifying agentic workflows, agents, tools, g
 	- `## Testing`
 	- `## Limitations`
 
+## Project layout (this repository)
+- Agentic code lives in `.agents/<subproject>/`, grouped as `tools/`, `workflows/`, `agents/`, `schemas/` (shared Pydantic models) and `guardrails/`.
+- Each subproject is isolated: its own `pyproject.toml`, `mise.toml` and `src/` tree.
+- Do not add agentic dependencies to the main `pyproject.toml`.
+
 ## Stack defaults
 - Default to Python + PydanticAI for agentic workflow implementation.
+- If graph orchestration is needed, LangGraph may be the workflow engine, with WAT separation kept.
 - Keep model provider usage behind typed interfaces to avoid lock-in.
 - Prefer deterministic execution paths over purely conversational loops.
 
@@ -51,6 +57,8 @@ description: "Use when creating or modifying agentic workflows, agents, tools, g
 - Agents layer (`src/barista/agents/`): reasoning and planning only.
 - Tools layer (`src/barista/tools/`): deterministic side effects and external integrations.
 - Do not mix orchestration logic into prompts or tools.
+- Prompts must not encode workflow routing, retries, or policy decisions.
+- Workflow layer: no reasoning and no side effects. Agent layer: no direct I/O or tool calls outside the framework. Tool layer: no reasoning.
 
 ## Required structure for new features
 - `src/barista/workflows/`
@@ -65,7 +73,7 @@ description: "Use when creating or modifying agentic workflows, agents, tools, g
 ## Determinism requirements
 - Use typed workflow state models (Pydantic).
 - Make transitions explicit, replayable, and testable.
-- Use stable serialization for checkpoints and event logs.
+- Use stable serialization and hashable checkpoints for checkpoints, event logs and replay tests.
 - Add at least one replay test for non-trivial workflows.
 
 ## Safety, robustness, and failure tolerance requirements
@@ -73,6 +81,7 @@ description: "Use when creating or modifying agentic workflows, agents, tools, g
 - Enforce environment-specific tool policies (allowlist/denylist).
 - Add timeout bounds and bounded retries with backoff for tool calls.
 - Fail closed on policy or validation errors.
+- Treat tools as unreliable boundaries and handle transient failures explicitly.
 - Add explicit fallback/error branches instead of silent failure.
 
 ## Cost efficiency requirements

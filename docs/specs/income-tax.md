@@ -141,6 +141,24 @@ state pension does not depend on it and follows the start year.
 | Fixed amounts in the law (102, 1,230, 36, 175 and 1,900 EUR, and the maximum of the relief above 64) scale with `index` | Tax too low if the law is not changed |
 | Extra rise of the health ceiling in 2027 is not included | Contributions too low above today's ceiling |
 
+## Decisions
+
+- **Rejected: a library.** The rules are short and the tax values stay in
+  `config.json`, which needs an update each year.
+- **Rejected: rounding to whole euros.** Small changes keep small effects, and net to
+  gross has an exact answer.
+- **Rejected: separate index factors for tax and social insurance**, because the
+  forecast has only one inflation rate.
+- **Rejected: an error for net pay without a gross pay** (net pay jumps at the mini-job
+  limit), because the user cannot know these gaps.
+- **A mini-job counts with pension contributions**, the rule without an opt-out.
+- **The taxed share of a VBL pension is an argument**, because it depends on each
+  person's contributions.
+- **Payouts taxed with the Ertragsanteil are a field of their own**, because they get
+  no relief for older people. The caller must split a VBL pension.
+- **Open for the change that uses the calculator:** the default untaxed share of a VBL
+  pension, and whether the limits grow with inflation or with wages.
+
 ## Requirements
 
 - **INC-01** The income tax follows the tariff of § 32a EStG in all five zones, matches the

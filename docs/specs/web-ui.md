@@ -170,6 +170,15 @@ the file frugal, `forecast_csv` rounds the EURO-valued columns to whole-euro
 integers (the `month_index`/`age_*` columns are already integers). Invalid
 inputs surface as a negative notification and emit no download.
 
+## Decisions
+
+- **The app listens on `127.0.0.1` only.** A phone or another computer can no longer
+  open it. Rejected: a host option, because nothing needs it.
+- **NiceGUI's `show` opens the browser**, so there is no WSL-specific code. It relies
+  on `xdg-open` and `wslview` there.
+- **The free port is chosen before the server starts.** Rejected: retrying, because
+  uvicorn exits on a port in use.
+
 ## Requirements
 
 - **UI-01** The web UI can be displayed in English (default) or German via a navbar

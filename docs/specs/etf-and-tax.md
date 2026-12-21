@@ -22,6 +22,9 @@ Applies only to the ETF gains portion of a withdrawal:
 
 The allowance resets at the start of each forecast year.
 
+A market loss never lowers the cost basis. Only a withdrawal or a transfer does, in
+proportion to the amount taken out.
+
 ## Requirements
 
 - **TAX-01** German ETF capital-gains tax (26.25% on 70% of gains) with the €1,000

@@ -92,6 +92,17 @@ narrow, with a help icon that explains the rule and its limits.
 
 The answers are not saved and not part of the CSV export or the CLI.
 
+## Decisions
+
+- **The rule is about borrowing for living costs, not about the total.** A total above
+  zero can hide months of borrowing, and a total below zero can come from a purchase.
+- **Rejected: bisection over the ages.** It misses the earliest age when a later one
+  fails.
+- **Rejected: a button.** The answers would be missing until someone looks for them.
+- **Rejected: a thread or a process for the search.** A thread competes for the same
+  interpreter lock, and a process needs all inputs and is harder to stop. The cost is
+  that one search step can delay another event.
+
 ## Requirements
 
 - **RET-01** The app shows the earliest whole-year retirement age, from the current age to
