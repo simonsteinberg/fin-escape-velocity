@@ -126,7 +126,7 @@ def test_earliest_age_by_hand(
         _profile(), [_cash(savings, contribution)], _plan(1_000)
     ).age
 
-    assert (age.normal, age.worst, age.best) == (expected,) * 3
+    assert (age.entered, age.scenario) == (expected, None)
     assert age.fails_again_at is None
 
 
@@ -145,7 +145,7 @@ def test_highest_withdrawal_by_hand(savings: float, expected: int) -> None:
     # The entered withdrawal does not matter for this answer.
     for entered in (0, 5_000):
         result = _answers(_profile(), [_cash(savings)], _plan(entered))
-        assert result.withdrawal.normal == expected
+        assert result.withdrawal.entered == expected
 
 
 @pytest.mark.spec("RET-02")
@@ -155,7 +155,7 @@ def test_highest_withdrawal_is_in_todays_money() -> None:
     profile = _profile(average_inflation_rate=0.1)
     assets = [_cash(12_000)]
 
-    highest = _answers(profile, assets, _plan(0)).withdrawal.normal
+    highest = _answers(profile, assets, _plan(0)).withdrawal.entered
 
     assert highest == 360
     first = forecast_wealth(profile, assets, _plan(highest))["net_cashflow"]
@@ -165,7 +165,7 @@ def test_highest_withdrawal_is_in_todays_money() -> None:
 @pytest.mark.spec("RET-02")
 def test_a_withdrawal_without_an_upper_limit_stops_at_the_cap() -> None:
     result = _answers(_profile(), [_cash(1e12)], _plan(1_000))
-    assert result.withdrawal.normal == WITHDRAWAL_LIMIT
+    assert result.withdrawal.entered == WITHDRAWAL_LIMIT
 
 
 @pytest.mark.spec("RET-03")
@@ -176,7 +176,7 @@ def test_debt_from_a_purchase_is_not_borrowing_for_living_costs() -> None:
     inputs = (profile, [_house(20_000, 68)], _plan(800, pension=1_000))
 
     assert forecast_wealth(*inputs)["total"].min() < -10_000
-    assert _answers(*inputs).age.normal == 67
+    assert _answers(*inputs).age.entered == 67
 
 
 @pytest.mark.spec("RET-03")
@@ -184,8 +184,10 @@ def test_a_purchase_counts_once_it_takes_the_money_to_live_on() -> None:
     # 48,000 last from 60 to 64. The house takes 10,000 of it.
     with_house = [_cash(48_000), _house(10_000, 61)]
 
-    assert _answers(_profile(), [_cash(48_000)], _plan(1_000)).age.normal == 60
-    assert _answers(_profile(), with_house, _plan(1_000)).age.normal == 61
+    assert (
+        _answers(_profile(), [_cash(48_000)], _plan(1_000)).age.entered == 60
+    )
+    assert _answers(_profile(), with_house, _plan(1_000)).age.entered == 61
 
 
 @pytest.mark.spec("RET-03")
@@ -201,7 +203,7 @@ def test_repaid_borrowing_still_counts() -> None:
     inputs = (_profile(), [_cash(0), estate], _plan(1_000))
 
     assert forecast_wealth(*inputs)["total"].iloc[-1] > 0
-    assert _answers(*inputs).age.normal == 63
+    assert _answers(*inputs).age.entered == 63
 
 
 @pytest.mark.spec("RET-04")
@@ -219,7 +221,7 @@ def test_a_later_age_can_fail_again() -> None:
         True,
     ]
     age = _answers(*inputs).age
-    assert (age.normal, age.fails_again_at) == (60, 61)
+    assert (age.entered, age.fails_again_at) == (60, 61)
 
 
 @pytest.mark.spec("RET-04")
@@ -236,7 +238,7 @@ def test_a_higher_withdrawal_can_work_where_a_lower_one_fails() -> None:
         True,
         False,
     ]
-    assert _answers(*inputs).withdrawal.normal == 30
+    assert _answers(*inputs).withdrawal.entered == 30
 
 
 @pytest.mark.parametrize(
@@ -260,7 +262,7 @@ def test_a_depot_that_keeps_paying_in_retirement_is_respected(
 
     result = _answers(profile, [_cash(315), depot], _plan(0))
 
-    assert result.withdrawal.normal == expected
+    assert result.withdrawal.entered == expected
 
 
 def _random_inputs(rng: random.Random) -> Inputs:
@@ -293,7 +295,7 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
         ages = range(profile.current_age_years, profile.end_age + 1)
         works = [_works(inputs, a, plan.monthly_withdrawal) for a in ages]
         earliest = ages[works.index(True)] if any(works) else None
-        assert result.age.normal == earliest
+        assert result.age.entered == earliest
         failing_later = [
             age
             for age, ok in zip(ages, works, strict=True)
@@ -301,7 +303,7 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
         ]
         assert result.age.fails_again_at == min(failing_later, default=None)
 
-        highest = result.withdrawal.normal
+        highest = result.withdrawal.entered
         assert highest == max(
             amount
             for amount in range(0, highest + 500, 10)
@@ -311,43 +313,13 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
     assert len(found) > 3
 
 
-def _at_ends(inputs: Inputs, rates: str, inflation: str) -> Inputs:
-    """Move every rate to one end of its bounds, without using the engine."""
-    profile, assets, plan = inputs
-    return (
-        replace(
-            profile,
-            average_inflation_rate=getattr(
-                profile, f"average_inflation_rate_{inflation}"
-            ),
-            average_inflation_rate_lower=None,
-            average_inflation_rate_upper=None,
-        ),
-        [
-            replace(
-                asset,
-                annual_gain_rate=getattr(asset, f"annual_gain_rate_{rates}")
-                or asset.annual_gain_rate,
-                annual_gain_rate_lower=None,
-                annual_gain_rate_upper=None,
-            )
-            for asset in assets
-        ],
-        plan,
-    )
-
-
-@pytest.mark.parametrize("part_time", [False, True])
-@pytest.mark.spec("RET-05")
-def test_worst_and_best_case_are_the_extremes_of_the_range_cases(
-    part_time: bool,
-) -> None:
+@pytest.mark.spec("RET-09")
+def test_scenario_answers_use_the_scenario_rates() -> None:
     profile = _profile(
         retirement_age=63,
         end_age=75,
         average_inflation_rate=0.02,
-        average_inflation_rate_lower=0.0,
-        average_inflation_rate_upper=0.08,
+        average_inflation_rate_slider=1.0,
     )
     etf = Asset(
         "ETF",
@@ -355,63 +327,47 @@ def test_worst_and_best_case_are_the_extremes_of_the_range_cases(
         60_000.0,
         monthly_contribution=500.0,
         annual_gain_rate=0.04,
-        annual_gain_rate_lower=0.03,
-        annual_gain_rate_upper=0.05,
+        annual_gain_rate_slider=-0.5,
     )
-    job = Asset(
-        "Job",
-        AssetType.PART_TIME_INCOME,
-        0.0,
-        active=part_time,
-        job_monthly_income=1_500.0,
-        job_start_age=60,
-        job_end_age=74,
-    )
-    inputs = (profile, [etf, job], _plan(1_200))
-    pairs = [("lower", "upper"), ("upper", "lower")]
-    if part_time:
-        pairs += [("lower", "lower"), ("upper", "upper")]
-    unbounded = (
-        replace(
-            profile,
-            average_inflation_rate_lower=None,
-            average_inflation_rate_upper=None,
-        ),
-        [
-            replace(
-                etf, annual_gain_rate_lower=None, annual_gain_rate_upper=None
-            ),
-            job,
-        ],
+    inputs = (profile, [etf], _plan(1_200))
+    entered = (
+        replace(profile, average_inflation_rate_slider=0.0),
+        [replace(etf, annual_gain_rate_slider=0.0)],
         inputs[2],
     )
-    cases = [_answers(*unbounded)] + [
-        _answers(*_at_ends(inputs, *pair)) for pair in pairs
-    ]
-    assert not any(case.has_range for case in cases)
+    scenario = (
+        replace(entered[0], average_inflation_rate=0.04),
+        [replace(entered[1][0], annual_gain_rate=0.02)],
+        inputs[2],
+    )
+    plain, worse = _answers(*entered), _answers(*scenario)
+    assert not plain.has_scenario
+    assert (plain.age.scenario, plain.withdrawal.scenario) == (None, None)
 
     result = _answers(*inputs)
 
-    assert result.has_range
-    ages = [case.age.normal or 999 for case in cases]
-    assert (result.age.normal, result.age.best) == (ages[0], min(ages))
-    assert (result.age.worst or 999) == max(ages)
-    amounts = [case.withdrawal.normal for case in cases]
-    assert result.withdrawal.normal == amounts[0]
-    assert result.withdrawal.worst == min(amounts)
-    assert result.withdrawal.best == max(amounts)
-    assert min(amounts) < amounts[0] < max(amounts)
+    assert result.has_scenario
+    assert result.age.entered == plain.age.entered
+    assert result.age.scenario == worse.age.entered
+    assert result.age.fails_again_at == plain.age.fails_again_at
+    assert result.withdrawal.entered == plain.withdrawal.entered
+    assert result.withdrawal.scenario == worse.withdrawal.entered
+    assert result.withdrawal.scenario < result.withdrawal.entered
 
 
-@pytest.mark.spec("RET-05")
-def test_no_age_in_one_case_is_the_worst_case() -> None:
-    # 10,000 a month for a single month: with a doubled price level, the
-    # savings do not even pay that.
-    profile = _profile(end_age=62, average_inflation_rate_upper=0.5)
+@pytest.mark.spec("RET-09")
+def test_no_age_in_one_of_the_two() -> None:
+    # 10,000 a month for a single month at 62. At 20% inflation the price
+    # level is 1.44 by then, at 40% it is 1.96.
+    higher = _profile(
+        end_age=62, average_inflation_rate=0.2, average_inflation_rate_slider=1
+    )
+    lower = replace(higher, average_inflation_rate_slider=-1.0)
 
-    age = _answers(profile, [_cash(10_000)], _plan(10_000)).age
-
-    assert (age.normal, age.worst, age.best) == (62, None, 62)
+    age = _answers(higher, [_cash(15_000)], _plan(10_000)).age
+    assert (age.entered, age.scenario) == (62, None)
+    age = _answers(lower, [_cash(10_000)], _plan(10_000)).age
+    assert (age.entered, age.scenario) == (None, 62)
 
 
 @pytest.mark.parametrize(
@@ -437,7 +393,7 @@ def test_unusual_ages(
 ) -> None:
     result = _answers(_profile(**overrides), [_cash(savings)], _plan(1_000))
 
-    assert (result.age.normal, result.withdrawal.normal) == (age, monthly)
+    assert (result.age.entered, result.withdrawal.entered) == (age, monthly)
 
 
 @pytest.mark.spec("RET-06")
@@ -448,7 +404,7 @@ def test_other_inputs_stay_as_entered() -> None:
     inputs = (profile, [_cash(9_600)], _plan(800, pension=1_000))
     before = deepcopy(inputs)
 
-    assert _answers(*inputs).age.normal == 66
+    assert _answers(*inputs).age.entered == 66
     assert inputs == before
 
 

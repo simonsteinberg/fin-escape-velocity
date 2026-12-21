@@ -20,7 +20,7 @@ from finev.ui import _WealthPage
 from finev.ui_state import default_asset_rows, default_profile_state
 
 _DAMAGED = {
-    "bound": '{"profile": {"average_inflation_rate_lower_pct": "abc"}}',
+    "slider": '{"profile": {"average_inflation_rate_slider": "abc"}}',
     "number": '{"profile": {"annual_income": "abc"}}',
     "infinite": '{"profile": {"annual_income": 1e999}}',
     "infinite-age": '{"profile": {"end_age": 1e999}}',

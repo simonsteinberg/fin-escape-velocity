@@ -152,8 +152,9 @@
       return segment;
     });
   };
-  // Draws the range of the total (see add_total_range in ui_view.py): one
-  // shape through all rows of [x, lower, upper], in the series color.
+  // Draws the scenario area of the total (see add_scenario_band in
+  // ui_view.py): one shape through all rows of [x, lower, upper], in the
+  // series color.
   window.fevRenderRange = (params, api) => {
     if (params.dataIndexInside !== 0) return null;
     const edge = (dimension) => curve(

@@ -505,68 +505,94 @@ def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
 
 
 @pytest.mark.parametrize(
-    ("bounds", "message"),
+    ("slider", "message"),
     [
         (
-            {"annual_gain_rate_lower": 0.051},
-            r"Asset 'ETF' annual gain rate \(5%\) is below its lower bound "
-            r"\(5\.1%\)",
+            {"annual_gain_rate_slider": 1.01},
+            r"Asset 'ETF' annual gain rate slider must be between -1 and \+1",
         ),
         (
-            {"annual_gain_rate_upper": 0.04},
-            r"Asset 'ETF' annual gain rate \(5%\) is above its upper bound "
-            r"\(4%\)",
+            {"annual_gain_rate_slider": -1.5},
+            "Asset 'ETF' annual gain rate slider must be between",
         ),
         (
-            {"annual_gain_rate_lower": -1.0},
-            "Asset 'ETF' annual gain rate lower bound must be greater than "
-            "-100%",
+            {"annual_gain_rate_slider": float("nan")},
+            r"annual gain rate slider must be between -1 and \+1",
         ),
         (
-            {"annual_gain_rate_upper": float("nan")},
-            "annual gain rate upper bound must be greater than -100%",
-        ),
-        # Without an own rate the type default of 6% applies.
-        (
-            {"annual_gain_rate": None, "annual_gain_rate_upper": 0.055},
-            r"annual gain rate \(6%\) is above its upper bound \(5\.5%\)",
+            {"annual_gain_rate": -0.6, "annual_gain_rate_slider": 1.0},
+            r"Asset 'ETF' annual gain rate \(-60%\) gives a scenario rate "
+            r"of -120%, which must be greater than -100%",
         ),
     ],
 )
-@pytest.mark.spec("FCST-04", "RANGE-04")
-def test_validate_assets_rejects_bounds_around_another_rate(
-    bounds: dict[str, float | None], message: str
+@pytest.mark.spec("FCST-04", "SCEN-04")
+def test_validate_assets_rejects_a_bad_slider(
+    slider: dict[str, float], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        _validate_assets([_valid_asset(**bounds)])
+        _validate_assets([_valid_asset(**slider)])
 
 
-def test_validate_assets_accepts_bounds_at_the_rate_itself() -> None:
+def test_validate_assets_accepts_sliders_at_the_ends() -> None:
     _validate_assets(
         [
+            _valid_asset(annual_gain_rate_slider=-1.0),
+            _valid_asset(name="Up", annual_gain_rate_slider=1.0),
+            # Without an own rate the type default is scaled.
             _valid_asset(
-                annual_gain_rate_lower=0.05, annual_gain_rate_upper=0.05
+                name="Default",
+                annual_gain_rate=None,
+                annual_gain_rate_slider=0.5,
             ),
-            _valid_asset(name="Off", active=False, annual_gain_rate_lower=0.9),
         ]
     )
 
 
-@pytest.mark.spec("FCST-04", "RANGE-04")
-def test_validate_profile_rejects_inflation_outside_its_bounds() -> None:
-    profile = UserProfile(
-        current_age_years=30,
-        average_inflation_rate=0.04,
-        average_inflation_rate_upper=0.03,
+@pytest.mark.spec("SCEN-04")
+def test_validate_assets_ignores_the_slider_of_an_inactive_asset() -> None:
+    _validate_assets(
+        [
+            _valid_asset(
+                name="Off",
+                active=False,
+                annual_gain_rate=-0.6,
+                annual_gain_rate_slider=5.0,
+            )
+        ]
     )
-    with pytest.raises(ValueError, match=r"Average inflation rate \(4%\) is"):
-        _validate_profile(profile)
 
 
-@pytest.mark.spec("FCST-04", "RANGE-04")
-def test_validate_withdrawal_rejects_adjustment_outside_its_bounds() -> None:
-    pension = StatePension(adjustment_rate=0.0, adjustment_rate_lower=0.01)
+@pytest.mark.spec("FCST-04", "SCEN-04")
+def test_validate_profile_rejects_a_bad_inflation_slider() -> None:
+    profile = UserProfile(
+        current_age_years=30, average_inflation_rate_slider=2.0
+    )
     with pytest.raises(
-        ValueError, match=r"State pension adjustment rate \(0%\) is below"
+        ValueError, match="Average inflation rate slider must be between"
+    ):
+        _validate_profile(profile)
+    deflation = UserProfile(
+        current_age_years=30,
+        average_inflation_rate=-0.7,
+        average_inflation_rate_slider=0.5,
+    )
+    with pytest.raises(
+        ValueError, match=r"Average inflation rate \(-70%\) gives a scenario"
+    ):
+        _validate_profile(deflation)
+
+
+@pytest.mark.spec("FCST-04", "SCEN-04")
+def test_validate_withdrawal_rejects_a_bad_adjustment_slider() -> None:
+    pension = StatePension(adjustment_rate_slider=-1.2)
+    with pytest.raises(
+        ValueError, match="State pension adjustment rate slider must be"
     ):
         _validate_withdrawal(WithdrawalPlan(state_pension=pension))
+    falling = StatePension(adjustment_rate=-0.9, adjustment_rate_slider=0.2)
+    with pytest.raises(
+        ValueError,
+        match=r"State pension adjustment rate \(-90%\) gives a scenario",
+    ):
+        _validate_withdrawal(WithdrawalPlan(state_pension=falling))

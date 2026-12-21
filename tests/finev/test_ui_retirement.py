@@ -73,6 +73,11 @@ def _shown(page: _WealthPage) -> tuple[str, str]:
     return page.retirement_age_answer.text, page.max_withdrawal_answer.text
 
 
+def _set_inflation(page: _WealthPage, rate_pct: float) -> None:
+    page.average_inflation_rate.value = rate_pct
+    page._commit_profile_edit(rate_pct)
+
+
 async def _finish(page: _WealthPage) -> None:
     assert page._retirement_search is not None
     await page._retirement_search
@@ -121,13 +126,13 @@ def test_invalid_inputs_take_the_answers_off_the_page(
     async def check(page: _WealthPage) -> None:
         await _finish(page)
 
-        page.update_asset_row(0, "annual_gain_rate_upper_pct", -5.0)
+        _set_inflation(page, -150.0)  # at or below -100%: refused
 
         assert _shown(page) == (UNAVAILABLE, UNAVAILABLE)
         assert "62" not in page.max_withdrawal_caption.text
         assert page._retirement_search is None
 
-        page.update_asset_row(0, "annual_gain_rate_upper_pct", None)
+        _set_inflation(page, 0.0)
         assert _shown(page) == ("62", "1,000 EUR")
 
     run(check)
@@ -141,7 +146,7 @@ def test_invalid_inputs_stop_a_running_search(
         outdated = page._retirement_search
         assert outdated is not None
 
-        page.update_asset_row(0, "annual_gain_rate_upper_pct", -5.0)
+        _set_inflation(page, -150.0)  # at or below -100%: refused
         await asyncio.wait([outdated])
 
         assert _shown(page) == (UNAVAILABLE, UNAVAILABLE)
@@ -175,5 +180,39 @@ def test_a_failed_search_shows_no_answer(
     async def check(page: _WealthPage) -> None:
         await _finish(page)
         assert _shown(page) == (UNAVAILABLE, UNAVAILABLE)
+
+    run(check)
+
+
+@pytest.mark.spec("RET-07", "RET-09")
+def test_a_moved_slider_adds_the_faded_scenario_answers(
+    run: Callable[[Check], None],
+) -> None:
+    async def check(page: _WealthPage) -> None:
+        page.update_asset_row(0, "annual_gain_rate_pct", 10.0)
+        await _finish(page)
+        assert page.retirement_age_scenario.text == ""
+        assert page.max_withdrawal_scenario.text == ""
+        assert page.retirement_scenario_note.text == ""
+        entered = _shown(page)
+
+        page.update_asset_row(0, "annual_gain_rate_slider", 1.0)
+        await _finish(page)
+
+        # The entered answers stay; the scenario follows after a slash.
+        assert _shown(page) == entered
+        assert page.retirement_age_scenario.text.startswith("/ ")
+        withdrawal = page.max_withdrawal_scenario.text
+        assert withdrawal.startswith("/ ")
+        assert "(+" in withdrawal
+        assert page.retirement_scenario_note.text.startswith("Faded:")
+        part = page.max_withdrawal_scenario.parent_slot.parent
+        assert "fev-answer-scenario" in part.classes
+        assert part.visible
+
+        page.update_asset_row(0, "annual_gain_rate_slider", 0.0)
+        await _finish(page)
+        assert page.max_withdrawal_scenario.text == ""
+        assert not part.visible
 
     run(check)

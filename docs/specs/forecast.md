@@ -17,7 +17,7 @@ the output columns.
 | End age | 100 | Must be ≥ retirement age and > current age. |
 | Currency | `EUR` | Display label only; no FX. |
 | Average inflation rate | 2% (UI) / 0.02 (model) | Annual; inflates withdrawal targets. Must be > −100%. |
-| Lower / upper bound of the inflation rate | none | Optional, each on its own. Must enclose the rate and be > −100% ([uncertainty.md](uncertainty.md#rules)). |
+| Slider of the inflation rate | 0 | From −1 to +1; only for the scenario of the total ([uncertainty.md](uncertainty.md#rules)). |
 | Debt interest rate | 8% (UI) / 0.08 (model) | Annual rate charged on negative total wealth (debt); compounds monthly. Must be ≥ 0. |
 
 ### Assets (`Asset`)
@@ -36,8 +36,8 @@ The extra fields of each asset type are in the specs for
 [inheritance](inheritance.md#inputs-and-defaults),
 [investments](investments.md#inputs-and-defaults),
 [part-time income](part-time-income.md#inputs-and-defaults) and
-[Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The bounds on the
-gain rate are in [uncertainty.md](uncertainty.md#inputs-and-defaults).
+[Altersvorsorgedepot](altersvorsorgedepot.md#inputs-and-defaults). The slider of the
+gain rate is in [uncertainty.md](uncertainty.md#inputs-and-defaults).
 
 #### Default annual gain rates (`models.DEFAULT_ANNUAL_GAIN_RATES`)
 
@@ -90,9 +90,8 @@ persisted cache, so it can be re-activated to compare scenarios.
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik, investments and part-time income hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan ([investments.md](investments.md#rules)). The debt part is floored at the Privatinsolvenz threshold ([debt.md](debt.md#rules)); a running investment loan can take the reported total below it. |
 
-The range of the total ([uncertainty.md](uncertainty.md#rules)) is a separate frame with
-the columns `lower` and `upper`, one row per month. It feeds the chart and the summary
-line only. The table, the CSV export and the CLI show the forecast alone.
+The scenario total ([uncertainty.md](uncertainty.md#rules)) is a separate series, one
+value per month. It feeds the chart and the summary line only. The table, the CSV export and the CLI show the forecast alone.
 
 Presentation layers derive a **yearly** view for the chart, table, and console
 output:

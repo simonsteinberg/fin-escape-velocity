@@ -53,9 +53,9 @@ left. Check it against `forecast_wealth` before you change it.
 
 ## Non-goals
 
-- No Monte-Carlo modelling. The range of the total
-  ([uncertainty.md](specs/uncertainty.md#rules)) is three deterministic runs and says
-  nothing about probability.
+- No Monte-Carlo modelling. The scenario of the total
+  ([uncertainty.md](specs/uncertainty.md#rules)) is one more deterministic run and
+  says nothing about probability.
 - No FX conversion: the currency field is a display label.
 - No accounts or server sessions. Several people use named settings profiles behind
   the `ProfileStore` interface (local disk today).

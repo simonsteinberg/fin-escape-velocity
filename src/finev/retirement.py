@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 
 from finev.forecast import borrows_for_living_costs
 from finev.models import Asset, UserProfile, WithdrawalPlan
-from finev.uncertainty import ForecastInputs, bounded_cases
+from finev.uncertainty import ForecastInputs, scenario_inputs
 
 #: Withdrawals are tried, and therefore rounded down, in steps of this many
 #: units of the currency.
@@ -31,16 +31,15 @@ class EarliestAge:
     """The earliest retirement age without borrowing for living costs.
 
     Attributes:
-        normal: The age with the normal rates; ``None`` if no age works.
-        worst: The latest age of all cases; ``None`` if a case has none.
-        best: The earliest age of all cases; ``None`` if no case has one.
-        fails_again_at: The first age after ``normal`` that would need
+        entered: The age with the entered rates; ``None`` if no age works.
+        scenario: The age with the scenario rates; ``None`` if no age works
+            or if there is no scenario.
+        fails_again_at: The first age after ``entered`` that would need
             borrowing again, if there is one.
     """
 
-    normal: int | None
-    worst: int | None
-    best: int | None
+    entered: int | None
+    scenario: int | None
     fails_again_at: int | None
 
 
@@ -51,14 +50,13 @@ class HighestWithdrawal:
     Zero means that not even one step can be paid.
 
     Attributes:
-        normal: The withdrawal with the normal rates.
-        worst: The lowest withdrawal of all cases.
-        best: The highest withdrawal of all cases.
+        entered: The withdrawal with the entered rates.
+        scenario: The withdrawal with the scenario rates; ``None`` if there
+            is no scenario.
     """
 
-    normal: int
-    worst: int
-    best: int
+    entered: int
+    scenario: int | None
 
 
 @dataclass(frozen=True)
@@ -68,13 +66,13 @@ class RetirementAnswers:
     Attributes:
         age: The earliest retirement age.
         withdrawal: The highest withdrawal at the entered retirement age.
-        has_range: Whether a bound moves a rate, so that there is a worst and
-            a best case to show.
+        has_scenario: Whether a slider moves a rate, so that there are
+            scenario answers to show.
     """
 
     age: EarliestAge
     withdrawal: HighestWithdrawal
-    has_range: bool
+    has_scenario: bool
 
 
 def search_answers(
@@ -88,9 +86,10 @@ def search_answers(
     caller can do other work in between or drop the search.
 
     Args:
-        profile: User profile, with optional inflation bounds.
-        assets: Asset definitions, with optional gain bounds.
-        withdrawal: Withdrawal plan, with optional pension adjustment bounds.
+        profile: User profile, with the slider of the inflation rate.
+        assets: Asset definitions, with the sliders of their gain rates.
+        withdrawal: Withdrawal plan, with the slider of the pension
+            adjustment.
 
     Yields:
         Nothing; every ``yield`` is a pause.
@@ -102,27 +101,29 @@ def search_answers(
         ValueError: If inputs are invalid.
         OverflowError: If an input is so large that a result is not finite.
     """
-    cases = bounded_cases(profile, assets, withdrawal)
-    ages = []
-    withdrawals = []
-    for case in cases:
-        ages.append((yield from _earliest_age(case)))
-        withdrawals.append((yield from _highest_withdrawal(case)))
-    fails_again_at = yield from _next_failing_age(cases[0], ages[0])
-    found = [age for age in ages if age is not None]
+    asset_list = list(assets)
+    entered: ForecastInputs = (
+        profile,
+        asset_list,
+        withdrawal or WithdrawalPlan(),
+    )
+    scenario = scenario_inputs(*entered)
+    age = yield from _earliest_age(entered)
+    amount = yield from _highest_withdrawal(entered)
+    fails_again_at = yield from _next_failing_age(entered, age)
+    scenario_age: int | None = None
+    scenario_amount: int | None = None
+    if scenario is not None:
+        scenario_age = yield from _earliest_age(scenario)
+        scenario_amount = yield from _highest_withdrawal(scenario)
     return RetirementAnswers(
         age=EarliestAge(
-            normal=ages[0],
-            worst=max(found) if len(found) == len(ages) else None,
-            best=min(found, default=None),
+            entered=age,
+            scenario=scenario_age,
             fails_again_at=fails_again_at,
         ),
-        withdrawal=HighestWithdrawal(
-            normal=withdrawals[0],
-            worst=min(withdrawals),
-            best=max(withdrawals),
-        ),
-        has_range=len(cases) > 1,
+        withdrawal=HighestWithdrawal(entered=amount, scenario=scenario_amount),
+        has_scenario=scenario is not None,
     )
 
 

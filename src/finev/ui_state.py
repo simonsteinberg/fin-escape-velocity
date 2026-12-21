@@ -70,12 +70,9 @@ _JOB_ROW_DEFAULTS: dict[str, Any] = {
 #: Highest tax rate (in percent) a depot row accepts; the engine rejects 100%.
 MAX_DEPOT_TAX_RATE_PCT = 99.0
 
-#: Optional bounds of an asset row's gain rate, in percent; ``None`` means
-#: "no bound". Only types with a running balance use them.
-_GAIN_BOUND_FIELDS = (
-    "annual_gain_rate_lower_pct",
-    "annual_gain_rate_upper_pct",
-)
+#: Scenario slider of an asset row's gain rate, from -1 to +1. Only types
+#: with a running balance use it.
+GAIN_SLIDER_FIELD = "annual_gain_rate_slider"
 
 #: Gross amount of the inheritance in the default scenario. Well inside the
 #: 400 000 € Klasse-I Freibetrag for a child, so the starting example is
@@ -143,7 +140,7 @@ def new_asset_row() -> dict[str, Any]:
         "current_value": 0.0,
         "unrealized_gains": 0.0,
         "annual_gain_rate_pct": default_gain_pct(AssetType.ETF),
-        **dict.fromkeys(_GAIN_BOUND_FIELDS),
+        GAIN_SLIDER_FIELD: 0.0,
         "monthly_contribution": 0.0,
         "monthly_contribution_growth_pct": 0.0,
         "active": True,
@@ -301,8 +298,7 @@ def default_profile_state() -> dict[str, Any]:
         "end_age": 100,
         "currency": "EUR",
         "average_inflation_rate_pct": 2.0,
-        "average_inflation_rate_lower_pct": None,
-        "average_inflation_rate_upper_pct": None,
+        "average_inflation_rate_slider": 0.0,
         "debt_interest_rate_pct": 8.0,
         "annual_income": 40000.0,
         "annual_salary_growth_pct": 0.5,
@@ -317,8 +313,7 @@ def default_withdrawal_state() -> dict[str, Any]:
         "state_pension_growth_per_working_year": 0.0,
         "state_pension_start_age": 67,
         "state_pension_adjustment_rate_pct": 1.0,
-        "state_pension_adjustment_rate_lower_pct": None,
-        "state_pension_adjustment_rate_upper_pct": None,
+        "state_pension_adjustment_rate_slider": 0.0,
     }
 
 
@@ -336,14 +331,22 @@ def coerce_float(value: Any, field_name: str) -> float:
     return number
 
 
-def coerce_optional_rate(value: Any, field_name: str) -> float | None:
-    """Convert an optional rate bound; an empty value means "no bound"."""
-    return None if value in (None, "") else coerce_float(value, field_name)
+def coerce_slider(value: Any, field_name: str) -> float:
+    """Convert a scenario slider value, clamped to -1 to +1.
 
+    Args:
+        value: The cached or edited value; empty means 0.
+        field_name: Name of the field for the error message.
 
-def percent_to_fraction(value: float | None) -> float | None:
-    """Convert an optional rate from percent to a decimal fraction."""
-    return None if value is None else value / 100
+    Returns:
+        The slider value.
+
+    Raises:
+        ValueError: If the value is not a finite number.
+    """
+    if value in (None, ""):
+        return 0.0
+    return min(max(coerce_float(value, field_name), -1.0), 1.0)
 
 
 def coerce_int(value: Any, field_name: str) -> int:
@@ -656,10 +659,9 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "current_value": current_value,
         "unrealized_gains": unrealized_gains,
         "annual_gain_rate_pct": annual_gain_rate_pct,
-        **{
-            field: coerce_optional_rate(row.get(field), f"assets.{field}")
-            for field in _GAIN_BOUND_FIELDS
-        },
+        GAIN_SLIDER_FIELD: coerce_slider(
+            row.get(GAIN_SLIDER_FIELD), f"assets.{GAIN_SLIDER_FIELD}"
+        ),
         "monthly_contribution": monthly_contribution,
         "monthly_contribution_growth_pct": monthly_contribution_growth_pct,
         "active": active,
@@ -746,13 +748,10 @@ def load_profile_state(cached_state: dict[str, Any] | None) -> dict[str, Any]:
             raw_profile.get("average_inflation_rate_pct"),
             "profile.average_inflation_rate_pct",
         )
-    for field in (
-        "average_inflation_rate_lower_pct",
-        "average_inflation_rate_upper_pct",
-    ):
-        profile_state[field] = coerce_optional_rate(
-            raw_profile.get(field), f"profile.{field}"
-        )
+    profile_state["average_inflation_rate_slider"] = coerce_slider(
+        raw_profile.get("average_inflation_rate_slider"),
+        "profile.average_inflation_rate_slider",
+    )
     if raw_profile.get("debt_interest_rate_pct") not in (None, ""):
         profile_state["debt_interest_rate_pct"] = coerce_float(
             raw_profile.get("debt_interest_rate_pct"),
@@ -820,13 +819,10 @@ def load_withdrawal_state(
             raw_withdrawal.get("state_pension_adjustment_rate_pct"),
             "withdrawal.state_pension_adjustment_rate_pct",
         )
-    for field in (
-        "state_pension_adjustment_rate_lower_pct",
-        "state_pension_adjustment_rate_upper_pct",
-    ):
-        withdrawal_state[field] = coerce_optional_rate(
-            raw_withdrawal.get(field), f"withdrawal.{field}"
-        )
+    withdrawal_state["state_pension_adjustment_rate_slider"] = coerce_slider(
+        raw_withdrawal.get("state_pension_adjustment_rate_slider"),
+        "withdrawal.state_pension_adjustment_rate_slider",
+    )
     return withdrawal_state
 
 
@@ -964,11 +960,8 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
         annual_rate = None
     else:
         annual_rate = float(rate_pct) / 100
-    gain_lower, gain_upper = (
-        percent_to_fraction(
-            coerce_optional_rate(row.get(field), f"assets.{field}")
-        )
-        for field in _GAIN_BOUND_FIELDS
+    gain_slider = coerce_slider(
+        row.get(GAIN_SLIDER_FIELD), f"assets.{GAIN_SLIDER_FIELD}"
     )
     current_value = float(row.get("current_value") or 0)
     unrealized_gains = float(row.get("unrealized_gains") or 0)
@@ -998,8 +991,7 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
         current_value=current_value if active else 0.0,
         initial_cost_basis=initial_cost_basis if active else 0.0,
         annual_gain_rate=annual_rate,
-        annual_gain_rate_lower=gain_lower,
-        annual_gain_rate_upper=gain_upper,
+        annual_gain_rate_slider=gain_slider,
         monthly_contribution=float(row.get("monthly_contribution") or 0)
         if active
         else 0.0,
@@ -1029,8 +1021,8 @@ def apply_type_change_defaults(
 
     Call this *before* writing the new type onto ``row`` (it reads the previous
     type to decide whether the gain rate was left at its default and should
-    therefore track the new type's default). Bounds around a replaced rate are
-    dropped, because they were set for the old type.
+    therefore track the new type's default). The slider of a replaced rate goes
+    back to 0, because it was set for the old type.
 
     Args:
         row: The asset row being edited (mutated in place).
@@ -1046,7 +1038,7 @@ def apply_type_change_defaults(
         if row.get("annual_gain_rate_pct") in (None, "", current_default):
             new_default = default_gain_pct(new_type)
             if new_default != current_default:
-                row.update(dict.fromkeys(_GAIN_BOUND_FIELDS))
+                row[GAIN_SLIDER_FIELD] = 0.0
             row["annual_gain_rate_pct"] = new_default
         if row.get("unrealized_gains") in (None, ""):
             row["unrealized_gains"] = 0.0
@@ -1115,8 +1107,8 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         return _coerce_depot_field(field, value)
     if field in _JOB_ROW_DEFAULTS:
         return _coerce_job_field(field, value)
-    if field in _GAIN_BOUND_FIELDS:
-        return coerce_optional_rate(value, f"assets.{field}")
+    if field == GAIN_SLIDER_FIELD:
+        return coerce_slider(value, f"assets.{field}")
     if field == "bav_strategy":
         try:
             return BAVStrategy(str(value)).value

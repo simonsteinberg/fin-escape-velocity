@@ -108,36 +108,41 @@ def _compound_growth_multiplier(
     return (1 + monthly_rate) ** months_since_start
 
 
-def _validate_bounds(
-    label: str, rate: float, lower: float | None, upper: float | None
-) -> None:
-    """Check that the optional bounds of a rate enclose it.
+def scenario_rate(rate: float, slider: float) -> float:
+    """Return the scenario rate of a rate and its slider.
+
+    Args:
+        rate: The entered rate as a decimal fraction.
+        slider: The slider value, from -1 to +1.
+
+    Returns:
+        ``rate * (1 + slider)``.
+    """
+    return rate * (1 + slider)
+
+
+def _validate_slider(label: str, rate: float, slider: float) -> None:
+    """Check a scenario slider and the scenario rate it gives.
 
     Args:
         label: Name of the rate for the error message.
         rate: The rate the forecast uses.
-        lower: Optional lower bound.
-        upper: Optional upper bound.
+        slider: The slider value of the rate.
 
     Raises:
-        ValueError: If a bound is at or below -100%, or the rate is outside.
+        ValueError: If the slider is outside -1 to +1 or not a number, or the
+            scenario rate is at or below -100%.
     """
-    for side, bound in (("lower", lower), ("upper", upper)):
-        # Negated so that "not a number" is rejected as well.
-        if bound is not None and not bound > -1:
-            raise ValueError(
-                f"{label} {side} bound must be greater than -100%"
-            )
-    if lower is not None and rate < lower:
-        position, side, bound = "below", "lower", lower
-    elif upper is not None and rate > upper:
-        position, side, bound = "above", "upper", upper
-    else:
-        return
-    raise ValueError(
-        f"{label} ({rate * 100:g}%) is {position} its {side} bound "
-        f"({bound * 100:g}%); change the bound or the rate"
-    )
+    # Negated so that "not a number" is rejected as well.
+    if not -1 <= slider <= 1:
+        raise ValueError(f"{label} slider must be between -1 and +1")
+    scenario = scenario_rate(rate, slider)
+    if not scenario > -1:
+        raise ValueError(
+            f"{label} ({rate * 100:g}%) gives a scenario rate of "
+            f"{scenario * 100:g}%, which must be greater than -100%; "
+            "change the slider or the rate"
+        )
 
 
 def _validate_profile(profile: UserProfile) -> ForecastMetadata:
@@ -164,11 +169,10 @@ def _validate_profile(profile: UserProfile) -> ForecastMetadata:
         raise ValueError("End age must be at or after retirement age")
     if profile.average_inflation_rate <= -1:
         raise ValueError("Average inflation rate must be greater than -100%")
-    _validate_bounds(
+    _validate_slider(
         "Average inflation rate",
         profile.average_inflation_rate,
-        profile.average_inflation_rate_lower,
-        profile.average_inflation_rate_upper,
+        profile.average_inflation_rate_slider,
     )
     if profile.debt_interest_rate < 0:
         raise ValueError("Debt interest rate must be non-negative")
@@ -426,11 +430,10 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
                 f"Asset '{asset.name}' annual gain rate must be greater than -100%"
             )
         if asset.active:
-            _validate_bounds(
+            _validate_slider(
                 f"Asset '{asset.name}' annual gain rate",
                 asset.effective_annual_gain_rate(),
-                asset.annual_gain_rate_lower,
-                asset.annual_gain_rate_upper,
+                asset.annual_gain_rate_slider,
             )
         if (
             asset.initial_cost_basis is not None
@@ -492,11 +495,10 @@ def _validate_withdrawal(withdrawal: WithdrawalPlan) -> None:
         raise ValueError("State pension start age must be between 63 and 67")
     if state_pension.adjustment_rate <= -1:
         raise ValueError("State pension adjustment rate must be above -100%")
-    _validate_bounds(
+    _validate_slider(
         "State pension adjustment rate",
         state_pension.adjustment_rate,
-        state_pension.adjustment_rate_lower,
-        state_pension.adjustment_rate_upper,
+        state_pension.adjustment_rate_slider,
     )
     if state_pension.salary_growth_rate <= -1:
         raise ValueError("Salary growth rate must be greater than -100%")

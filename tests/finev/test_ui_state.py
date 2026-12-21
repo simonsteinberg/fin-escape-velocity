@@ -343,27 +343,43 @@ def test_depot_fields_are_clamped_to_the_legal_limits(
     assert coerce_asset_field(new_asset_row(), field, value) == expected
 
 
-@pytest.mark.spec("RANGE-04")
-def test_states_without_bounds_load_without_bounds() -> None:
+@pytest.mark.spec("SCEN-05")
+def test_states_with_the_old_bounds_load_with_sliders_at_zero() -> None:
     row = new_asset_row()
-    del row["annual_gain_rate_lower_pct"], row["annual_gain_rate_upper_pct"]
+    del row["annual_gain_rate_slider"]
     state = {
-        "assets": [row],
-        "profile": {"average_inflation_rate_pct": 2.5},
-        "withdrawal": {"state_pension_adjustment_rate_pct": 1.5},
+        "assets": [
+            row
+            | {
+                "annual_gain_rate_lower_pct": 1.0,
+                "annual_gain_rate_upper_pct": 9.0,
+            }
+        ],
+        "profile": {
+            "average_inflation_rate_pct": 2.5,
+            "average_inflation_rate_lower_pct": 1.0,
+            "average_inflation_rate_upper_pct": 4.0,
+        },
+        "withdrawal": {
+            "state_pension_adjustment_rate_pct": 1.5,
+            "state_pension_adjustment_rate_lower_pct": 0.5,
+        },
     }
 
-    assert load_asset_rows(state) == [new_asset_row()]
+    assets = load_asset_rows(state)
+    assert assets == [new_asset_row()]
+    assert assets[0]["annual_gain_rate_slider"] == 0.0
     assert load_profile_state(state) == default_profile_state() | {
         "average_inflation_rate_pct": 2.5
     }
     assert load_withdrawal_state(state) == default_withdrawal_state() | {
         "state_pension_adjustment_rate_pct": 1.5
     }
-    bounds = [
-        value for key, value in new_asset_row().items() if "er_pct" in key
-    ]
-    assert bounds == [None, None]
+    assert default_profile_state()["average_inflation_rate_slider"] == 0.0
+    assert (
+        default_withdrawal_state()["state_pension_adjustment_rate_slider"]
+        == 0.0
+    )
 
 
 @pytest.mark.spec("FCST-03", "FCST-07")
@@ -378,20 +394,14 @@ def test_inactive_row_keeps_its_values_for_the_reactivation() -> None:
     assert asset_from_row(loaded | {"active": True}) == asset_from_row(row)
 
 
-@pytest.mark.spec("RANGE-01")
-def test_bounds_round_trip_through_json() -> None:
+@pytest.mark.spec("SCEN-01")
+def test_sliders_round_trip_through_json() -> None:
     state = {
-        "assets": [
-            new_asset_row()
-            | {
-                "annual_gain_rate_lower_pct": 0.0,
-                "annual_gain_rate_upper_pct": 8.5,
-            }
-        ],
+        "assets": [new_asset_row() | {"annual_gain_rate_slider": 0.5}],
         "profile": default_profile_state()
-        | {"average_inflation_rate_lower_pct": 0.0},
+        | {"average_inflation_rate_slider": -0.25},
         "withdrawal": default_withdrawal_state()
-        | {"state_pension_adjustment_rate_upper_pct": 2.0},
+        | {"state_pension_adjustment_rate_slider": 1.0},
     }
 
     loaded = json.loads(json.dumps(state))
@@ -399,49 +409,50 @@ def test_bounds_round_trip_through_json() -> None:
     assert load_asset_rows(loaded) == state["assets"]
     assert load_profile_state(loaded) == state["profile"]
     assert load_withdrawal_state(loaded) == state["withdrawal"]
-
-
-@pytest.mark.parametrize("value", [None, ""])
-def test_an_emptied_bound_is_no_bound(value: str | None) -> None:
-    row = new_asset_row()
-    assert coerce_asset_field(row, "annual_gain_rate_lower_pct", value) is None
-    assert coerce_asset_field(row, "annual_gain_rate_lower_pct", 0) == 0.0
+    assert asset_from_row(state["assets"][0]).annual_gain_rate_slider == 0.5
 
 
 @pytest.mark.parametrize(
-    "asset_type", [AssetType.INHERITANCE, AssetType.VBL_KLASSIK]
+    ("value", "expected"),
+    [(None, 0.0), ("", 0.0), (0.4, 0.4), (3, 1.0), (-7, -1.0)],
 )
-def test_types_without_a_gain_input_drop_the_bounds(
-    asset_type: AssetType,
+def test_a_slider_is_clamped_and_empty_means_zero(
+    value: object, expected: float
 ) -> None:
-    row = new_asset_row() | {
-        "type": asset_type.value,
-        "annual_gain_rate_lower_pct": 1.0,
-    }
-    assert asset_from_row(row).annual_gain_rate_lower is None
+    row = new_asset_row()
+    assert coerce_asset_field(row, "annual_gain_rate_slider", value) == (
+        expected
+    )
 
 
-def test_type_change_drops_bounds_around_a_replaced_default() -> None:
-    row = new_asset_row() | {"annual_gain_rate_lower_pct": 4.0}
+@pytest.mark.spec("SCEN-04")
+def test_a_slider_that_is_not_a_number_is_refused() -> None:
+    with pytest.raises(ValueError, match="annual_gain_rate_slider"):
+        coerce_asset_field(new_asset_row(), "annual_gain_rate_slider", "abc")
+
+
+@pytest.mark.spec("SCEN-05")
+def test_type_change_resets_the_slider_of_a_replaced_default() -> None:
+    row = new_asset_row() | {"annual_gain_rate_slider": 0.5}
     apply_type_change_defaults(row, AssetType.BAV)
     assert row["annual_gain_rate_pct"] == 2.0
-    assert row["annual_gain_rate_lower_pct"] is None
+    assert row["annual_gain_rate_slider"] == 0.0
 
 
 @pytest.mark.parametrize(
     ("rate", "new_type"),
     [(5.0, AssetType.BAV), (6.0, AssetType.ALTERSVORSORGEDEPOT)],
 )
-def test_type_change_keeps_bounds_around_an_unchanged_rate(
+def test_type_change_keeps_the_slider_of_an_unchanged_rate(
     rate: float, new_type: AssetType
 ) -> None:
     row = new_asset_row() | {
         "annual_gain_rate_pct": rate,
-        "annual_gain_rate_lower_pct": 4.0,
+        "annual_gain_rate_slider": 0.5,
     }
     apply_type_change_defaults(row, new_type)
     assert row["annual_gain_rate_pct"] == rate
-    assert row["annual_gain_rate_lower_pct"] == 4.0
+    assert row["annual_gain_rate_slider"] == 0.5
 
 
 @pytest.mark.spec("JOB-08")
