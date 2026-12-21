@@ -10,6 +10,8 @@ version is retired.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-21
+
 ### Changed
 
 - The button below a scenario slider that resets it is labelled "Reset" instead of "0".
@@ -438,7 +440,8 @@ version is retired.
   inheritance (Erbschaftsteuer), and German-specific taxation (Abgeltungssteuer
   and Soli).
 
-[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.7.0...v0.8.0
