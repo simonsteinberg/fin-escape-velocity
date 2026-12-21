@@ -10,6 +10,15 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- A click on the "0" below a scenario slider resets that slider to 0.
+
+### Changed
+
+- The bubble on a scenario slider shows the scenario rate, such as 9.0%, instead of the
+  slider value.
+
 ## [0.9.0] - 2026-12-21
 
 ### Changed

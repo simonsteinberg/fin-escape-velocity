@@ -434,7 +434,7 @@ def test_only_types_with_a_gain_input_have_a_slider(
     assert labels.count("Annual gain (%): scenario slider") == has_gain
 
 
-@pytest.mark.spec("SCEN-01")
+@pytest.mark.spec("SCEN-01", "SCEN-06", "SCEN-07")
 def test_the_scenario_rate_follows_the_slider_and_the_rate() -> None:
     row = new_asset_row() | {"annual_gain_rate_slider": 0.5}
     commits: list[tuple[str, Any]] = []
@@ -464,12 +464,21 @@ def test_the_scenario_rate_follows_the_slider_and_the_rate() -> None:
             if str(getattr(e, "text", "")).startswith("Scenario:")
         )
         assert shown.text == "Scenario: 9.0%"  # 6% * (1 + 0.5)
+        assert slider._props["label-value"] == "9.0%"
         # While dragging: the text follows, the forecast does not run.
         slider.value = -0.5
         assert shown.text == "Scenario: 3.0%"
+        assert slider._props["label-value"] == "3.0%"
         assert commits == []
         rate.value = 8.0  # type: ignore[attr-defined]
         assert shown.text == "Scenario: 4.0%"
+        assert slider._props["label-value"] == "4.0%"
+        # Without a rate there is no bubble, never the slider value.
+        rate.value = None  # type: ignore[attr-defined]
+        assert slider._props["label"] is False
+        assert slider._props["label-value"] == ""
+        rate.value = 8.0  # type: ignore[attr-defined]
+        assert slider._props["label"] is True
         # On release, the slider value is committed.
         (listener_id,) = (
             key
@@ -478,6 +487,16 @@ def test_the_scenario_rate_follows_the_slider_and_the_rate() -> None:
         )
         slider._handle_event({"listener_id": listener_id, "args": -0.5})
         assert commits == [("annual_gain_rate_slider", -0.5)]
+        # The "0" under the slider sets it to 0 and commits once.
+        (reset_id,) = (
+            key
+            for key, listener in slider._event_listeners.items()
+            if listener.type == "reset"
+        )
+        slider._handle_event({"listener_id": reset_id, "args": None})
+        assert slider.value == 0
+        assert slider._props["label-value"] == "8.0%"
+        assert commits[1:] == [("annual_gain_rate_slider", 0)]
 
     asyncio.run(build())
 

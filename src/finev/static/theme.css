@@ -313,6 +313,15 @@ body {
 .fev-scenario-rate {
   color: var(--ink-muted); font-variant-numeric: tabular-nums;
 }
+/* The "0" under a scenario slider resets it. */
+.fev-slider-zero {
+  min-width: 24px; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer;
+}
+.fev-slider-zero:hover { color: var(--brand); text-decoration: underline; }
+.fev-slider-zero:focus-visible {
+  outline: 2px solid var(--brand); border-radius: 2px;
+}
 /* Read by screen readers, not shown. */
 .fev-sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
