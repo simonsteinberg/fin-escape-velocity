@@ -26,7 +26,8 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 
 from finev.i18n import make_translator
-from finev.ui_state import new_asset_row
+from finev.ui_scenario import PENSION_FIELDS, PROFILE_FIELDS, asset_fields
+from finev.ui_state import default_asset_rows, new_asset_row
 
 pytestmark = pytest.mark.e2e
 
@@ -169,7 +170,7 @@ def test_quasar_controls_and_focus_ring_use_the_brand_color(
     page.emulate_media(color_scheme=scheme)
     page.get_by_role("switch", name="Log scale").click()
     # Move focus by keyboard, so :focus-visible applies to the button.
-    page.get_by_role("button", name="File").focus()
+    page.get_by_role("button", name="File", exact=True).focus()
     page.keyboard.press("Tab")
     page.wait_for_timeout(600)
 
@@ -316,14 +317,19 @@ def test_sliders_fit_on_a_phone(
     page = _open(browser, app_url, width=390)
 
     sliders = page.get_by_role("slider", name=t("rate.slider").format(rate=""))
-    # Two gain rates, the inflation and the pension adjustment.
-    expect(sliders).to_have_count(4)
+    expect(sliders).to_have_count(
+        len(PROFILE_FIELDS)
+        + len(PENSION_FIELDS)
+        + sum(len(asset_fields(row)) for row in default_asset_rows())
+    )
+    # A disabled slider shows no scenario value.
     assert page.evaluate("""() => [...document.querySelectorAll(
         ".fev-scenario")].every((cell) => {
           const box = cell.getBoundingClientRect();
           const text = cell.querySelector(".fev-scenario-rate");
+          const off = cell.querySelector(".q-slider.disabled") !== null;
           return box.width > 280 && box.right <= innerWidth
-            && text.textContent.length > 0
+            && (off || text.textContent.length > 0)
             && text.scrollWidth <= text.clientWidth;
         })""")
 
@@ -366,7 +372,7 @@ def test_depot_row_fits_the_layout(
     assert groups.first.evaluate(size) < title.evaluate(size)
     # The label ends in a placeholder for the legal maximum.
     lump_label = t("asset.avd_lump_sum_ratio").split("{")[0]
-    lump_sum = row.get_by_label(lump_label)
+    lump_sum = row.get_by_role("spinbutton", name=lump_label)
     assert lump_sum.count() == (payout == "lump_sum")
     assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS[language]
 
@@ -473,9 +479,10 @@ def test_fast_key_presses_commit_the_shown_slider_value(
         page.keyboard.press("ArrowRight")
     page.wait_for_timeout(1000)
 
-    assert slider.get_attribute("aria-valuenow") == "0.2"
+    # 2% in steps of 0.1, from -3% (position 0) to 7%.
+    assert slider.get_attribute("aria-valuenow") == "54"
     state = json.loads((tmp_path / "state.json").read_text())
-    assert state["profile"]["average_inflation_rate_slider"] == 0.2
+    assert state["profile"]["scenario"] == {"average_inflation_rate_pct": 2.4}
     page.close()
 
 
@@ -487,7 +494,7 @@ _SCENARIO_STATE = {
         | {
             "name": "World",
             "current_value": 60_000.0,
-            "annual_gain_rate_slider": 0.5,
+            "scenario": {"annual_gain_rate_pct": 9.0},
         }
     ],
 }
@@ -700,7 +707,7 @@ def test_area_comes_and_goes_without_disturbing_the_lines(
     rate = page.locator(".fev-scenario", has=slider).locator(
         ".fev-scenario-rate"
     )
-    expect(rate).to_have_text("Scenario: 2.00%")
+    expect(rate).to_have_text("Scenario: 2.0%")
 
     def press(key: str) -> dict[str, Any]:
         slider.press(key)  # the key's release is the slider's release
@@ -709,7 +716,7 @@ def test_area_comes_and_goes_without_disturbing_the_lines(
         return chart
 
     shown = press("ArrowRight")
-    expect(rate).to_have_text("Scenario: 2.10%")
+    expect(rate).to_have_text("Scenario: 2.1%")
     assert len(shown["areas"]) == 1
     assert shown["colors"][:3] == before["colors"]
     hidden = """getElement(document.querySelector(".fev-chart")).chart
@@ -741,7 +748,7 @@ def test_profile_with_as_many_series_keeps_the_series_order(
     )
 
     def load(name: str) -> dict[str, Any]:
-        page.get_by_role("button", name="File").click()
+        page.get_by_role("button", name="File", exact=True).click()
         page.get_by_label("Saved profiles").click()
         page.get_by_role("option", name=name).click()
         page.get_by_role("button", name="Load").click()
@@ -799,19 +806,38 @@ def test_tooltip_names_the_scenario_with_the_total(
     assert tip["x"] + tip["width"] <= box["x"] + box["width"] + 1
 
 
-@pytest.mark.spec("SCEN-04")
-def test_scenario_rate_below_minus_100_shows_an_error(
+@pytest.mark.spec("SCEN-08")
+def test_a_new_input_moves_a_scenario_value_that_breaks_a_limit(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
-    page = _open_state(
-        browser, app_url, tmp_path / "state.json", _SCENARIO_STATE
-    )
-    rate = page.get_by_label("Annual gain (%)", exact=True)
-    rate.fill("-80")
-    rate.press("Enter")
-    expect(page.locator(".q-notification").first).to_contain_text(
-        "Asset 'World' annual gain rate (-80%) gives a scenario rate of -120%"
-    )
+    state_path = tmp_path / "state.json"
+    row = new_asset_row() | {
+        "name": "World",
+        "current_value": 60_000.0,
+        "unrealized_gains": 10_000.0,
+        "scenario": {"annual_gain_rate_pct": 9.0, "unrealized_gains": 50_000},
+    }
+    page = _open_state(browser, app_url, state_path, {"assets": [row]})
+    value = page.get_by_label("Current value", exact=True)
+    value.fill("30000")
+    value.press("Enter")
+
+    def shown(label: str) -> Any:
+        slider = page.get_by_role("slider", name=f"{label}: scenario slider")
+        cell = page.locator(".fev-scenario").filter(has=slider)
+        return cell.locator(".fev-scenario-rate")
+
+    # Gains above the value: the nearest position below it, no error. The
+    # rate breaks no limit and keeps its value.
+    expect(shown("Unrealized gains")).to_have_text("Scenario: 20,000 EUR")
+    expect(shown("Annual gain (%)")).to_have_text("Scenario: 9.0%")
+    page.wait_for_timeout(1000)
+    expect(page.locator(".q-notification")).to_have_count(0)
+    state = json.loads(state_path.read_text())
+    assert state["assets"][0]["scenario"] == {
+        "annual_gain_rate_pct": 9.0,
+        "unrealized_gains": 20_000,
+    }
 
 
 def test_delete_click_right_after_a_value_edit_is_not_lost(
@@ -833,7 +859,7 @@ def test_delete_click_right_after_a_value_edit_is_not_lost(
     ("language", "type_label", "income_label"),
     [
         ("en", "Part-time income", "Monthly income after taxes"),
-        ("de", "Teilzeiteinkommen", "Monatliches Einkommen nach Steuern"),
+        ("de", "Teilzeiteinkommen", "Monatseinkommen nach Steuern"),
     ],
 )
 @pytest.mark.parametrize("width", [1600, 390])
@@ -862,7 +888,7 @@ def test_part_time_income_updates_the_chart_and_survives_a_reload(
     row = page.locator(".fev-asset").nth(1)
     row.get_by_role("combobox").click()
     page.get_by_role("option", name=type_label, exact=True).click()
-    income = row.get_by_label(income_label)
+    income = row.get_by_label(income_label, exact=True)
     expect(income).to_have_value("0")
     before = page.evaluate(total_at_end)
 
@@ -946,9 +972,9 @@ def test_the_bubble_shows_the_scenario_rate(
     bubble = cell.locator(".q-slider__label")
     text = bubble.locator(".q-slider__text")
     slider.focus()
-    expect(text).to_have_text("2.00%")
+    expect(text).to_have_text("2.0%")
 
-    for key, shown in (("End", "4.00%"), ("Home", "0.00%")):
+    for key, shown in (("End", "7.0%"), ("Home", "-3.0%")):
         page.keyboard.press(key)
         expect(text).to_have_text(shown)
         expect(bubble).to_be_visible()
@@ -977,7 +1003,7 @@ def test_the_bubble_shows_the_scenario_rate(
     page.mouse.move(track["x"] + 2, middle)
     page.mouse.down()
     page.mouse.move(track["x"] + track["width"] * 0.75, middle, steps=5)
-    expect(text).to_have_text("3.00%")
+    expect(text).to_have_text("4.5%")
     page.mouse.up()
     page.close()
 
@@ -997,7 +1023,7 @@ def test_a_click_on_the_reset_label_resets_the_slider(
         json.dumps(
             {
                 "language": language,
-                "profile": {"average_inflation_rate_slider": 0.5},
+                "profile": {"scenario": {"average_inflation_rate_pct": 3.0}},
             }
         )
     )
@@ -1010,7 +1036,7 @@ def test_a_click_on_the_reset_label_resets_the_slider(
     page.goto(app_url)
     page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
     cell, slider = _inflation_slider(page, t)
-    expect(slider).to_have_attribute("aria-valuenow", "0.5")
+    expect(slider).to_have_attribute("aria-valuenow", "60")
     name = t("rate.reset").format(rate=t("profile.inflation"))
     button = page.get_by_role("button", name=name)
     expect(button).to_have_text(t("rate.reset_label"))
@@ -1021,23 +1047,24 @@ def test_a_click_on_the_reset_label_resets_the_slider(
 
     def saved() -> Any:
         state = json.loads(state_path.read_text())
-        return state["profile"]["average_inflation_rate_slider"]
+        return state["profile"]["scenario"]
 
-    # Off center: a press that only moved the slider would miss 0. The top
+    # Off center: a press that only moved the slider would miss the
+    # entered value. The top
     # pixel row borders the track, so stay just below it.
     if touch:
         button.tap(position={"x": 2, "y": 5})
     else:
         button.click(position={"x": 2, "y": 5})
 
-    expect(slider).to_have_attribute("aria-valuenow", "0")
+    expect(slider).to_have_attribute("aria-valuenow", "50")
     expect(cell.locator(".fev-scenario-rate")).to_have_text(
-        t("rate.scenario").format(rate="2.00%")
+        t("rate.scenario").format(rate="2.0%")
     )
-    expect(cell.locator(".q-slider__text")).to_have_text("2.00%")
+    expect(cell.locator(".q-slider__text")).to_have_text("2.0%")
     page.wait_for_timeout(1000)  # No late slider event moves it again.
-    assert slider.get_attribute("aria-valuenow") == "0"
-    assert saved() == 0
+    assert slider.get_attribute("aria-valuenow") == "50"
+    assert saved() == {}
     page.close()
 
 
@@ -1051,15 +1078,15 @@ def test_the_keyboard_resets_the_slider(
     _, slider = _inflation_slider(page, t)
     slider.focus()
     page.keyboard.press("End")
-    expect(slider).to_have_attribute("aria-valuenow", "1")
+    expect(slider).to_have_attribute("aria-valuenow", "100")
     name = t("rate.reset").format(rate=t("profile.inflation"))
     page.get_by_role("button", name=name).focus()
     page.keyboard.press(key)
 
-    expect(slider).to_have_attribute("aria-valuenow", "0")
+    expect(slider).to_have_attribute("aria-valuenow", "50")
     page.wait_for_timeout(1000)
     state = json.loads((tmp_path / "state.json").read_text())
-    assert state["profile"]["average_inflation_rate_slider"] == 0
+    assert state["profile"]["scenario"] == {}
     page.close()
 
 
@@ -1068,16 +1095,18 @@ def test_the_bubble_follows_a_profile_load_and_a_reset(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
     (tmp_path / "state.json").write_text(
-        json.dumps({"profile": {"average_inflation_rate_slider": 0.5}})
+        json.dumps(
+            {"profile": {"scenario": {"average_inflation_rate_pct": 3.0}}}
+        )
     )
     page = _open(browser, app_url)
     t = make_translator("en")
     cell, slider = _inflation_slider(page, t)
     text = cell.locator(".q-slider__text")
-    expect(text).to_have_text("3.00%")
+    expect(text).to_have_text("3.0%")
 
     def open_file_window() -> None:
-        page.get_by_role("button", name=t("nav.file")).click()
+        page.get_by_role("button", name=t("nav.file"), exact=True).click()
 
     open_file_window()
     page.get_by_label(t("file.profile_name")).fill("moved")
@@ -1085,13 +1114,111 @@ def test_the_bubble_follows_a_profile_load_and_a_reset(
     page.keyboard.press("Escape")
 
     page.get_by_role("button", name=t("assets.reset"), exact=True).click()
-    expect(slider).to_have_attribute("aria-valuenow", "0")
-    expect(text).to_have_text("2.00%")
+    expect(slider).to_have_attribute("aria-valuenow", "50")
+    expect(text).to_have_text("2.0%")
 
     open_file_window()
     page.get_by_label(t("file.saved_profiles")).click()
     page.get_by_role("option", name="moved").click()
     page.get_by_role("button", name=t("file.load"), exact=True).click()
-    expect(slider).to_have_attribute("aria-valuenow", "0.5")
-    expect(text).to_have_text("3.00%")
+    expect(slider).to_have_attribute("aria-valuenow", "60")
+    expect(text).to_have_text("3.0%")
+    page.close()
+
+
+@pytest.mark.spec("SCEN-09")
+@pytest.mark.parametrize("width", [1600, 390])
+def test_each_slider_shares_a_row_with_its_input(
+    browser: Browser, app_url: str, width: int
+) -> None:
+    page = _open(browser, app_url, width=width)
+    rows = page.evaluate("""() => [...document.querySelectorAll(
+        ".fev-params > .fev-scenario")].map((cell) => {
+          const input = cell.previousElementSibling.getBoundingClientRect();
+          const box = cell.getBoundingClientRect();
+          return [box.left >= input.right, box.top >= input.bottom - 1];
+        })""")
+    assert len(rows) > 20
+    beside, under = width > 560, width <= 560
+    assert rows == [[beside, under]] * len(rows)
+    # A select, checkbox or note spans both columns.
+    assert page.evaluate("""() => [...document.querySelectorAll(
+        ".fev-param-wide")].every((cell) => {
+          const grid = cell.parentElement.getBoundingClientRect();
+          return cell.getBoundingClientRect().width >= grid.width - 1;
+        })""")
+    page.close()
+
+
+@pytest.mark.spec("SCEN-08")
+def test_the_payout_start_age_slider_stops_at_the_legal_ages(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    depot = new_asset_row() | {"name": "AVD", "type": "Altersvorsorgedepot"}
+    # The payouts go to the ETF.
+    rows = [new_asset_row() | {"name": "World"}, depot]
+    page = _open_state(
+        browser, app_url, tmp_path / "state.json", {"assets": rows}
+    )
+    slider = page.get_by_role(
+        "slider", name="Payout start age (65 to 70): scenario slider"
+    )
+    cell = page.locator(".fev-scenario").filter(has=slider)
+    text = cell.locator(".q-slider__text")
+    slider.focus()
+    for key, shown in (("End", "70"), ("Home", "65"), ("ArrowRight", "66")):
+        page.keyboard.press(key)
+        expect(text).to_have_text(shown)
+    page.wait_for_timeout(1000)
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert state["assets"][1]["scenario"] == {"avd_payout_start_age": 66}
+    page.close()
+
+
+@pytest.mark.spec("SCEN-11")
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_the_tile_reset_clears_only_its_tile(
+    browser: Browser, app_url: str, tmp_path: Path, language: str
+) -> None:
+    state_path = tmp_path / "state.json"
+    rows = [
+        new_asset_row()
+        | {"name": name, "scenario": {"annual_gain_rate_pct": 9.0}}
+        for name in ("A", "B")
+    ]
+    t = make_translator(language)
+    page = _open_state(
+        browser,
+        app_url,
+        state_path,
+        {
+            "language": language,
+            "assets": rows,
+            "profile": {"scenario": {"average_inflation_rate_pct": 3.0}},
+        },
+    )
+    name = t("tile.reset_scenario_name").format(tile="A")
+    button = page.get_by_role("button", name=name)
+    expect(button).to_have_text(t("tile.reset_scenario"))
+    expect(button).to_be_enabled()
+    button.click()
+    expect(button).to_be_disabled()
+    gain = t("rate.slider").format(rate=t("asset.annual_gain"))
+    cell = (
+        page.locator(".fev-asset")
+        .first.locator(".fev-scenario")
+        .filter(has=page.get_by_role("slider", name=gain))
+    )
+    expect(cell.locator(".q-slider__text")).to_have_text("6.0%")
+    page.wait_for_timeout(1000)
+    state = json.loads(state_path.read_text())
+    assert [row["scenario"] for row in state["assets"]] == [
+        {},
+        {"annual_gain_rate_pct": 9.0},
+    ]
+    assert state["profile"]["scenario"] == {"average_inflation_rate_pct": 3.0}
+    profile = t("tile.reset_scenario_name").format(tile=t("profile.section"))
+    expect(page.get_by_role("button", name=profile)).to_be_enabled()
+    pension = t("tile.reset_scenario_name").format(tile=t("pension.section"))
+    expect(page.get_by_role("button", name=pension)).to_be_disabled()
     page.close()

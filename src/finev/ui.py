@@ -12,8 +12,12 @@ from typing import Any
 from nicegui import background_tasks, ui
 
 from finev.config import get_config
-from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
-from finev.forecast import scenario_rate as _scenario_rate
+from finev.forecast import (
+    DEPOT_SUBSIDY_COLUMN,
+    STATE_PENSION_MAX_START_AGE,
+    STATE_PENSION_MIN_START_AGE,
+    forecast_wealth,
+)
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -33,9 +37,7 @@ from finev.models import (
     DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
-    StatePension,
     UserProfile,
-    WithdrawalPlan,
 )
 from finev.pension import (
     early_retirement_penalty_fraction,
@@ -69,8 +71,26 @@ from finev.ui_config import (
 from finev.ui_config import (
     scheme_to_dark_mode as _scheme_to_dark_mode,
 )
-from finev.ui_state import (
-    GAIN_SLIDER_FIELD as _GAIN_SLIDER_FIELD,
+from finev.ui_scenario import (
+    PENSION_FIELDS as _PENSION_FIELDS,
+)
+from finev.ui_scenario import (
+    PROFILE_FIELDS as _PROFILE_FIELDS,
+)
+from finev.ui_scenario import (
+    asset_fields as _asset_fields,
+)
+from finev.ui_scenario import (
+    format_value as _format_scenario,
+)
+from finev.ui_scenario import (
+    scenario_entry as _scenario_entry,
+)
+from finev.ui_scenario import (
+    settle_scenario as _settle_scenario,
+)
+from finev.ui_scenario import (
+    slider_range as _slider_range,
 )
 from finev.ui_state import (
     MAX_DEPOT_TAX_RATE_PCT as _MAX_DEPOT_TAX_RATE_PCT,
@@ -98,6 +118,9 @@ from finev.ui_state import (
 )
 from finev.ui_state import (
     default_withdrawal_state as _default_withdrawal_state,
+)
+from finev.ui_state import (
+    forecast_inputs as _forecast_inputs,
 )
 from finev.ui_state import (
     load_asset_rows as _load_asset_rows,
@@ -341,11 +364,8 @@ def _commit_on_enter(
     return widget
 
 
-#: Step of every scenario slider.
-_SLIDER_STEP = 0.05
-
-#: The reset button under a scenario slider, at 0. Quasar moves the slider to
-#: any press inside it, so the events must not reach it.
+#: The reset button under a scenario slider, at the entered value. Quasar
+#: moves the slider to any press inside it, so the events must not reach it.
 _RESET_LABEL_SLOT = """
 <button type="button" class="fev-slider-reset" :class="props.marker.classes"
   :style="props.marker.style" aria-label="{name}" title="{name}"
@@ -354,129 +374,300 @@ _RESET_LABEL_SLOT = """
 """
 
 
-def _scenario_slider(
-    value: float,
-    rate_pct: Callable[[], Any],
-    commit: Callable[[Any], None],
-    rate_label: str,
-    decimals: int,
-    t: Callable[[str], str],
-) -> tuple[ui.slider, Callable[[], None]]:
-    """Render the scenario slider of a rate, with the scenario rate above.
+@contextmanager
+def _params() -> Iterator[None]:
+    """Lay out inputs with their sliders: input left, slider right.
 
-    The slider fills the grid cell next to its rate. On phones the rate and
-    the slider take a full row each (see ``static/theme.css``). The scenario
-    rate, also shown in the thumb bubble, follows the slider while it is
-    dragged; the forecast reruns only when the slider is released or reset
-    with the button below it.
-
-    Args:
-        value: Current slider value, from -1 to +1.
-        rate_pct: Returns the entered rate in percent, or ``None``.
-        commit: Called with the slider value when the slider is released
-            or reset.
-        rate_label: Label of the rate, for the accessible name.
-        decimals: Decimals of the shown scenario rate.
-        t: Translator mapping a catalog key to its localized label.
-
-    Returns:
-        The slider and a callable that refreshes the scenario rate, for when
-        the entered rate changes.
+    Below 560px the slider stands under its input (see
+    ``static/theme.css``). Other widgets span both columns.
     """
-    with ui.column().classes("w-full gap-0 fev-scenario"):
-        label = ui.label().classes("text-xs fev-scenario-rate")
-        slider = (
-            ui.slider(min=-1, max=1, step=_SLIDER_STEP, value=value)
-            .classes("w-full")
-            .props(
-                'aria-label="'
-                + t("rate.slider").format(rate=rate_label)
-                + '"'
-                # The value is a change in either direction, so no fill
-                # from -1: only a button at 0, which resets it.
-                + " selection-color=transparent"
-                + """ :marker-labels="{0: '0'}\""""
+    with ui.element("div").classes("fev-params"):
+        yield
+
+
+class _ScenarioSlider:
+    """One scenario slider, with the scenario value above it.
+
+    The slider moves through the positions of :func:`slider_range`, so it
+    can only pick a valid scenario value. The value follows the slider
+    while it is dragged; the tile saves it when the slider is released.
+    """
+
+    def __init__(self, tile: _ScenarioTile, field: str, label: str) -> None:
+        self.tile = tile
+        self.field = field
+        self.label = label
+        self.positions: tuple[float, ...] = (0.0,)
+        self.preview: Any = None
+        t = tile.t
+        with ui.column().classes("w-full gap-0 fev-scenario"):
+            self.text = ui.label().classes("text-xs fev-scenario-rate")
+            name = html.escape(t("rate.slider").format(rate=label))
+            self.slider = (
+                ui.slider(min=0, max=1, step=1, value=0)
+                .classes("w-full")
+                # A change in either direction: no fill from the start.
+                .props(f'aria-label="{name}" selection-color=transparent')
             )
-        )
-        slider.add_slot(
-            "marker-label",
-            _RESET_LABEL_SLOT.format(
-                name=html.escape(t("rate.reset").format(rate=rate_label)),
-                label=html.escape(t("rate.reset_label")),
-            ),
-        )
+            self.slider.add_slot(
+                "marker-label",
+                _RESET_LABEL_SLOT.format(
+                    name=html.escape(t("rate.reset").format(rate=label)),
+                    label=html.escape(t("rate.reset_label")),
+                ),
+            )
+        self.slider.on_value_change(lambda _: self.show())
+        self.slider.on("change", self._release)
+        self.slider.on("reset", lambda: self.tile.pick(self.field, None))
 
-    def refresh() -> None:
-        try:
-            rate = float(rate_pct())
-        except TypeError, ValueError:
-            shown = ""
-            label.text = ""
-        else:
-            scenario = _scenario_rate(rate, float(slider.value or 0))
-            shown = f"{scenario:.{decimals}f}%"
-            label.text = t("rate.scenario").format(rate=shown)
-        # On its own the thumb bubble shows the raw slider value.
-        slider.props["label"] = bool(shown)
-        slider.props["label-value"] = shown
+    def _index(self) -> int:
+        value = int(self.slider.value or 0)
+        return min(max(value, 0), len(self.positions) - 1)
 
-    slider.on_value_change(lambda _: refresh())
-
-    def release(event: Any) -> None:
+    def _release(self, event: Any) -> None:
         # The value updates are throttled, the release event is not: after a
         # fast drag or key presses ``slider.value`` can still be an old one.
-        slider.value = event.args
-        commit(event.args)
+        self.slider.value = event.args
+        self.tile.pick(self.field, self.positions[self._index()])
 
-    def reset() -> None:
-        slider.value = 0
-        commit(0)
+    def refresh(self) -> None:
+        """Set the positions and the value from the tile."""
+        span = _slider_range(
+            self.field, self.tile.values(), self.tile.scenario()
+        )
+        self.positions = span.positions
+        self.preview = None
+        last = max(len(span.positions) - 1, 1)
+        self.slider.props["max"] = last
+        # A disabled slider has nothing to reset. At an end of the track
+        # the button is aligned to that end so that it is not cut off.
+        edge = {0: "fev-reset-start", last: "fev-reset-end"}
+        self.slider.props["marker-labels"] = (
+            {}
+            if span.disabled
+            else {
+                str(span.entered): {
+                    "label": self.tile.t("rate.reset_label"),
+                    "classes": edge.get(span.entered, ""),
+                }
+            }
+        )
+        self.slider.set_enabled(not span.disabled)
+        self.slider.value = span.value
+        self.show()
 
-    slider.on("change", release)
-    slider.on("reset", reset)
-    refresh()
-    return slider, refresh
+    def show(self) -> None:
+        """Show the value under the thumb above the slider and in its bubble."""
+        if self.slider.enabled:
+            value = self.positions[self._index()]
+            shown = _format_scenario(self.field, value, self.tile.currency())
+            if self.preview is not None and self.field not in (
+                self.tile.scenario()
+            ):
+                shown = self.preview
+        else:
+            shown = ""
+        self.text.text = (
+            self.tile.t("rate.scenario").format(rate=shown) if shown else ""
+        )
+        # On its own the thumb bubble shows the index of the position.
+        self.slider.props["label"] = bool(shown)
+        self.slider.props["label-value"] = shown
+        self.slider.update()
+
+    def follow_input(self, value: Any) -> None:
+        """Show an input value that is being typed, while it is the value."""
+        try:
+            number = float(value)
+        except TypeError, ValueError:
+            return
+        self.preview = _format_scenario(
+            self.field, number, self.tile.currency()
+        )
+        self.show()
 
 
-def _gain_slider(
-    index: int,
-    row: dict[str, Any],
-    rate_input: ui.number,
-    on_field_change: Callable[[int, str, Any], None],
-    t: Callable[[str], str],
-) -> None:
-    """Render the scenario slider of an asset row's annual gain."""
-    _, refresh = _scenario_slider(
-        float(row.get(_GAIN_SLIDER_FIELD) or 0),
-        lambda: rate_input.value,
-        lambda value: on_field_change(index, _GAIN_SLIDER_FIELD, value),
-        t("asset.annual_gain"),
-        1,
-        t,
-    )
-    rate_input.on_value_change(lambda _: refresh())
+class _ScenarioTile:
+    """The scenario sliders of one tile and its ``Reset scenario`` button.
+
+    Args:
+        name: Name of the tile, for the accessible name of the button.
+        values: Returns the entered values of the tile.
+        scenario: Returns the scenario values of the tile.
+        save: Called with new scenario values; it stores them, calls
+            :meth:`refresh`, runs the forecast and saves.
+        currency: Returns the currency of the profile.
+        t: Translator mapping a catalog key to its localized label.
+    """
+
+    def __init__(
+        self,
+        name: Callable[[], str],
+        values: Callable[[], dict[str, Any]],
+        scenario: Callable[[], dict[str, Any]],
+        save: Callable[[dict[str, Any]], None],
+        currency: Callable[[], str],
+        t: Callable[[str], str],
+    ) -> None:
+        self.name = name
+        self.values = values
+        self.scenario = scenario
+        self.save = save
+        self.currency = currency
+        self.t = t
+        self.sliders: dict[str, _ScenarioSlider] = {}
+        self.button: ui.button | None = None
+
+    def slider(self, field: str, widget: Any, label: str) -> None:
+        """Render the slider of an input into the cell next to it.
+
+        Args:
+            field: Field name of the input in the UI state.
+            widget: The input; its typed value shows while it is the value.
+            label: Label of the input, for the accessible names.
+
+        The slider gets its positions from :meth:`refresh`, once every input
+        of the tile exists.
+        """
+        slider = _ScenarioSlider(self, field, label)
+        self.sliders[field] = slider
+        widget.on_value_change(lambda e: slider.follow_input(e.value))
+
+    def reset_button(self) -> None:
+        """Render the ``Reset scenario`` button of the tile."""
+        name = self.t("tile.reset_scenario_name").format(tile=self.name())
+        self.button = (
+            _button(
+                self.t("tile.reset_scenario"),
+                on_click=lambda: self.save({}),
+                variant="quiet",
+            )
+            .classes("fev-tile-reset")
+            .props(f'aria-label="{html.escape(name)}"')
+        )
+        self.button.set_enabled(bool(self.scenario()))
+
+    def pick(self, field: str, value: float | None) -> None:
+        """Save a slider position, or remove the value for ``None``."""
+        values = self.values()
+        scenario = dict(self.scenario())
+        entry = (
+            None if value is None else _scenario_entry(field, value, values)
+        )
+        if entry is None:
+            scenario.pop(field, None)
+        else:
+            scenario[field] = entry
+        self.save(_settle_scenario(self.sliders, values, scenario, keep=field))
+
+    def settled(self) -> dict[str, Any]:
+        """Return the scenario values made valid for the entered values."""
+        return _settle_scenario(self.sliders, self.values(), self.scenario())
+
+    def refresh(self) -> None:
+        """Put every slider and the button on the stored values."""
+        for slider in self.sliders.values():
+            if not slider.slider.is_deleted:
+                slider.refresh()
+        if self.button is not None and not self.button.is_deleted:
+            self.button.set_enabled(bool(self.scenario()))
 
 
-def _render_depot_fields(
-    index: int,
-    row: dict[str, Any],
-    on_field_change: Callable[[int, str, Any], None],
-    t: Callable[[str], str],
-    saver_ages: Callable[[], tuple[int, int]],
-) -> Callable[[], None]:
-    """Render the inputs of an Altersvorsorgedepot row.
+class _RowInputs:
+    """Renders the number inputs of one asset row, each with its slider.
 
     Args:
         index: Position of the row (passed back to the callback).
         row: The asset row data to render.
         on_field_change: Called as ``(index, field, value)`` when an input
             changes.
+        tile: The scenario sliders of the row.
         t: Translator mapping a catalog key to its localized label.
+    """
+
+    def __init__(
+        self,
+        index: int,
+        row: dict[str, Any],
+        on_field_change: Callable[[int, str, Any], None],
+        tile: _ScenarioTile,
+        t: Callable[[str], str],
+    ) -> None:
+        self.index = index
+        self.row = row
+        self.on_field_change = on_field_change
+        self.tile = tile
+        self.t = t
+        #: Called after every commit, for texts that depend on the row.
+        self.after_commit: Callable[[], None] = lambda: None
+
+    def number(
+        self,
+        field: str,
+        label: str,
+        decimals: int = 0,
+        *,
+        show_stored: bool = False,
+        commit: Callable[[Any], None] | None = None,
+        **options: Any,
+    ) -> ui.number:
+        """Render a number input and, next to it, its scenario slider.
+
+        Args:
+            field: Field name in the row.
+            label: Translated label.
+            decimals: Decimals shown and stored.
+            show_stored: Whether the input shows the stored value after a
+                commit, for an emptied input that falls back to a default.
+            commit: Replaces the commit of the value to the row.
+            **options: Further arguments of ``ui.number`` (limits, step,
+                placeholder).
+
+        Returns:
+            The input.
+        """
+
+        def store(value: Any) -> None:
+            if commit is None:
+                self.on_field_change(self.index, field, value)
+            else:
+                commit(value)
+            if show_stored:
+                widget.value = self.row[field]
+            self.after_commit()
+
+        value = self.row.get(field)
+        widget = _commit_on_enter(
+            ui.number(
+                label=label,
+                value=None if value == "" else value,
+                format=f"%.{decimals}f",
+                precision=decimals,
+                **options,
+            )
+            .classes("w-full")
+            .props("stack-label"),
+            store,
+        )
+        self.tile.slider(field, widget, label)
+        return widget
+
+
+def _render_depot_fields(
+    inputs: _RowInputs,
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None]:
+    """Render the inputs of an Altersvorsorgedepot row.
+
+    Args:
+        inputs: Renders the number inputs of the row.
         saver_ages: Returns the current age and the retirement age in months.
 
     Returns:
         A callable that recomputes the notes from the row and the ages.
     """
+    index, row, t = inputs.index, inputs.row, inputs.t
+    on_field_change = inputs.on_field_change
     texts = _depot_text_values()
     rules = get_config().avd
 
@@ -492,41 +683,21 @@ def _render_depot_fields(
         on_field_change(index, "avd_contribute_after_retirement", value)
         refresh_notes()
 
-    def number(
-        field: str, label: str, decimals: int = 0, **limits: Any
-    ) -> ui.number:
-        def commit(value: Any) -> None:
-            on_field_change(index, field, value)
-            refresh_notes()
-
-        value = row.get(field)
-        return _commit_on_enter(
-            ui.number(
-                label=text(label),
-                value=None if value == "" else value,
-                format=f"%.{decimals}f",
-                precision=decimals,
-                **limits,
-            )
-            .classes("w-full")
-            .props("stack-label"),
-            commit,
-        )
-
+    inputs.after_commit = lambda: refresh_notes()
+    number = inputs.number
     lump_sum = row.get("avd_payout_option") == DepotPayoutOption.LUMP_SUM.value
-    with ui.grid(columns=2).classes("w-full gap-2"):
-        number("current_value", "asset.current_value", min=0, step=1000)
+    with _params():
+        number("current_value", text("asset.current_value"), min=0, step=1000)
         number(
             "monthly_contribution",
-            "asset.monthly_contribution",
+            text("asset.monthly_contribution"),
             min=0,
             step=10,
         )
-        gain = number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
-        _gain_slider(index, row, gain, on_field_change, t)
+        number("annual_gain_rate_pct", text("asset.annual_gain"), 1, step=0.1)
         number(
             "monthly_contribution_growth_pct",
-            "asset.contribution_growth",
+            text("asset.contribution_growth"),
             1,
             min=_MIN_ANNUAL_RATE_PCT,
             step=0.1,
@@ -540,17 +711,17 @@ def _render_depot_fields(
     _panel_header(
         t("asset.avd_subsidy"), text("asset.avd_subsidy_help"), level=3
     )
-    with ui.grid(columns=2).classes("w-full gap-2"):
-        number("avd_children", "asset.avd_children", min=0, step=1)
+    with _params():
+        number("avd_children", text("asset.avd_children"), min=0, step=1)
         number(
             "avd_child_benefit_end_age",
-            "asset.avd_child_benefit_end_age",
+            text("asset.avd_child_benefit_end_age"),
             min=0,
             step=1,
         )
         number(
             "avd_marginal_tax_rate_pct",
-            "asset.avd_marginal_tax_rate",
+            text("asset.avd_marginal_tax_rate"),
             1,
             min=0,
             max=_MAX_DEPOT_TAX_RATE_PCT,
@@ -574,31 +745,31 @@ def _render_depot_fields(
     ).classes("w-full")
     if lump_sum:
         ui.label(t("asset.avd_lump_sum_note")).classes("text-xs fev-muted")
-    with ui.grid(columns=2).classes("w-full gap-2"):
+    with _params():
         number(
             "avd_payout_start_age",
-            "asset.avd_payout_start_age",
+            text("asset.avd_payout_start_age"),
             min=rules.auszahlungsbeginn_min_alter,
             max=rules.auszahlungsbeginn_max_alter,
             step=1,
         )
         number(
             "avd_payout_end_age",
-            "asset.avd_payout_end_age",
+            text("asset.avd_payout_end_age"),
             min=rules.auszahlungsplan_ende_min_alter,
             step=1,
         )
         if lump_sum:
             number(
                 "avd_lump_sum_ratio_pct",
-                "asset.avd_lump_sum_ratio",
+                text("asset.avd_lump_sum_ratio"),
                 min=0,
                 max=rules.teilkapitalauszahlung_max_anteil * 100,
                 step=5,
             )
             number(
                 "avd_lump_sum_tax_rate_pct",
-                "asset.avd_lump_sum_tax_rate",
+                text("asset.avd_lump_sum_tax_rate"),
                 1,
                 placeholder=texts["lump_tax"],
                 min=0,
@@ -607,7 +778,7 @@ def _render_depot_fields(
             )
         number(
             "avd_payout_tax_rate_pct",
-            "asset.avd_payout_tax_rate",
+            text("asset.avd_payout_tax_rate"),
             1,
             placeholder=texts["payout_tax"],
             min=0,
@@ -617,44 +788,26 @@ def _render_depot_fields(
     return refresh_notes
 
 
-def _render_part_time_income_fields(
-    index: int,
-    row: dict[str, Any],
-    on_field_change: Callable[[int, str, Any], None],
-    t: Callable[[str], str],
-) -> None:
+def _render_part_time_income_fields(inputs: _RowInputs) -> None:
     """Render the inputs of a part-time income row.
 
     Args:
-        index: Position of the row (passed back to the callback).
-        row: The asset row data to render.
-        on_field_change: Called as ``(index, field, value)`` when an input
-            changes.
-        t: Translator mapping a catalog key to its localized label.
+        inputs: Renders the number inputs of the row.
     """
-
-    def number(field: str, step: int) -> None:
-        def commit(value: Any) -> None:
-            on_field_change(index, field, value)
-            # An emptied field falls back to its default, so show that.
-            widget.value = row[field]
-
-        widget = _commit_on_enter(
-            ui.number(
-                label=t(f"asset.{field}"),
-                value=row[field],
-                format="%.0f",
-                precision=0,
+    t = inputs.t
+    with _params():
+        for field, step in (
+            ("job_start_age", 1),
+            ("job_end_age", 1),
+            ("job_monthly_income", 50),
+        ):
+            inputs.number(
+                field,
+                t(f"asset.{field}"),
+                show_stored=True,
                 min=0,
                 step=step,
-            ).classes("w-full"),
-            commit,
-        )
-
-    with ui.grid(columns=2).classes("w-full gap-2"):
-        number("job_start_age", 1)
-        number("job_end_age", 1)
-    number("job_monthly_income", 50)
+            )
 
 
 def _render_asset_row(
@@ -664,6 +817,8 @@ def _render_asset_row(
     on_remove: Callable[[int], None],
     t: Callable[[str], str],
     saver_ages: Callable[[], tuple[int, int]],
+    currency: Callable[[], str] = lambda: "EUR",
+    tiles: list[_ScenarioTile] | None = None,
 ) -> Callable[[], None] | None:
     """Render the widgets for one asset row into the current container.
 
@@ -671,19 +826,34 @@ def _render_asset_row(
         index: Position of the row (passed back to the callbacks).
         row: The asset row data to render.
         on_field_change: Called as ``(index, field, value)`` when an input
-            changes.
+            changes; ``scenario`` is the field of the scenario values.
         on_remove: Called as ``(index,)`` when the delete button is pressed.
         t: Translator mapping a catalog key to its localized label.
         saver_ages: Returns the current age and the retirement age in months.
+        currency: Returns the currency of the profile.
+        tiles: Gets the scenario sliders of the row, so that the page can
+            refresh them in place.
 
     Returns:
         A callable that refreshes the row texts depending on those ages, or
         ``None`` when the row has none.
     """
+    tile = _ScenarioTile(
+        lambda: str(row.get("name") or ""),
+        lambda: row,
+        lambda: row.get("scenario") or {},
+        lambda scenario: on_field_change(index, "scenario", scenario),
+        currency,
+        t,
+    )
+    if tiles is not None:
+        tiles.append(tile)
+    inputs = _RowInputs(index, row, on_field_change, tile, t)
+    number = inputs.number
+    refresh: Callable[[], None] | None = None
     with ui.column().classes("w-full gap-1 fev-asset"):
         with ui.row().classes("w-full gap-2 items-center"):
             asset_type = AssetType(str(row.get("type")))
-            current_value = float(row.get("current_value") or 0)
             # Active toggle (hide/show) for what-if scenarios
             active = bool(row.get("active", True))
             _button(
@@ -743,32 +913,18 @@ def _render_asset_row(
                     "inheritance.rel.klasse_iii"
                 ),
             }
-            with ui.grid(columns=2).classes("w-full gap-2"):
-                _commit_on_enter(
-                    ui.number(
-                        label=t("asset.gross_amount"),
-                        value=row.get("inheritance_gross_amount") or 0,
-                        format="%.0f",
-                        precision=0,
-                        min=0,
-                        step=10000,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "inheritance_gross_amount", value
-                    ),
+            with _params():
+                number(
+                    "inheritance_gross_amount",
+                    t("asset.gross_amount"),
+                    min=0,
+                    step=10000,
                 )
-                _commit_on_enter(
-                    ui.number(
-                        label=t("asset.age_at_receipt"),
-                        value=row.get("inheritance_age") or 67,
-                        format="%.0f",
-                        precision=0,
-                        min=0,
-                        step=1,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "inheritance_age", value
-                    ),
+                number(
+                    "inheritance_age",
+                    t("asset.age_at_receipt"),
+                    min=0,
+                    step=1,
                 )
             ui.select(
                 options=_inheritance_relationship_labels,
@@ -787,357 +943,224 @@ def _render_asset_row(
             investment_kind = str(
                 row.get("investment_kind", InvestmentKind.ONE_TIME.value)
             )
-            with ui.column().classes("w-full gap-2"):
-                ui.select(
-                    options={
-                        InvestmentKind.ONE_TIME.value: t(
-                            "asset.investment_one_time"
-                        ),
-                        InvestmentKind.LONG_TERM.value: t(
-                            "asset.investment_long_term"
-                        ),
-                    },
-                    value=investment_kind,
-                    label=t("asset.investment_kind"),
-                    on_change=lambda e, i=index: on_field_change(
-                        i,
-                        "investment_kind",
-                        e.value,
+            ui.select(
+                options={
+                    InvestmentKind.ONE_TIME.value: t(
+                        "asset.investment_one_time"
                     ),
-                ).classes("w-full")
-                with ui.grid(columns=2).classes("w-full gap-2"):
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.investment_amount"),
-                            value=row.get("investment_amount") or 0,
-                            format="%.0f",
-                            precision=0,
-                            min=0,
-                            step=1000,
-                        ).classes("w-full"),
-                        lambda value: on_field_change(
-                            index, "investment_amount", value
-                        ),
-                    )
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.investment_age"),
-                            value=row.get("investment_age") or 67,
-                            format="%.0f",
-                            precision=0,
-                            min=0,
-                            step=1,
-                        ).classes("w-full"),
-                        lambda value: on_field_change(
-                            index, "investment_age", value
-                        ),
-                    )
-                    if investment_kind == InvestmentKind.LONG_TERM.value:
-                        _commit_on_enter(
-                            ui.number(
-                                label=t("asset.investment_interest"),
-                                value=row.get("investment_interest_rate_pct")
-                                or 0,
-                                format="%.1f",
-                                precision=1,
-                                min=0,
-                                step=0.1,
-                            ).classes("w-full"),
-                            lambda value: on_field_change(
-                                index, "investment_interest_rate_pct", value
-                            ),
-                        )
-                        _commit_on_enter(
-                            ui.number(
-                                label=t("asset.investment_monthly_payment"),
-                                value=row.get("investment_monthly_payment")
-                                or 0,
-                                format="%.0f",
-                                precision=0,
-                                min=0,
-                                step=50,
-                            ).classes("w-full"),
-                            lambda value: on_field_change(
-                                index, "investment_monthly_payment", value
-                            ),
-                        )
-        elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
-            return _render_depot_fields(
-                index, row, on_field_change, t, saver_ages
-            )
-        elif asset_type == AssetType.PART_TIME_INCOME:
-            _render_part_time_income_fields(index, row, on_field_change, t)
-        elif asset_type == AssetType.VBL_KLASSIK:
-            input_mode = str(row.get("vbl_input_mode", "points"))
-            with ui.column().classes("w-full gap-2"):
-                ui.select(
-                    options={
-                        "points": t("asset.vbl_points_option"),
-                        "euro": t("asset.vbl_euro_option"),
-                    },
-                    value=input_mode,
-                    label=t("asset.vbl_input"),
-                    on_change=lambda e, i=index: on_field_change(
-                        i,
-                        "vbl_input_mode",
-                        e.value,
+                    InvestmentKind.LONG_TERM.value: t(
+                        "asset.investment_long_term"
                     ),
-                ).classes("w-full")
-                if input_mode == "euro":
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.vbl_monthly_pension"),
-                            value=row.get("vbl_monthly_pension") or 0,
-                            format="%.0f",
-                            precision=0,
-                            min=0,
-                            step=50,
-                        ).classes("w-full"),
-                        lambda value: on_field_change(
-                            index, "vbl_monthly_pension", value
-                        ),
-                    )
-                else:
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.vbl_points_label"),
-                            value=row.get("vbl_points") or 0,
-                            format="%.1f",
-                            precision=1,
-                            min=0,
-                            step=1,
-                        ).classes("w-full"),
-                        lambda value: on_field_change(
-                            index, "vbl_points", value
-                        ),
-                    )
-                with ui.row().classes("w-full gap-2 items-center"):
-                    ui.checkbox(
-                        t("asset.vbl_still_working"),
-                        value=bool(row.get("vbl_still_working", False)),
-                        on_change=lambda e, i=index: on_field_change(
-                            i,
-                            "vbl_still_working",
-                            e.value,
-                        ),
-                    )
-                with ui.row().classes("w-full gap-2"):
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.vbl_start_age"),
-                            value=row.get("vbl_start_age") or 67,
-                            format="%.0f",
-                            precision=0,
-                            min=0,
-                            step=1,
-                        ).classes("w-40"),
-                        lambda value: on_field_change(
-                            index, "vbl_start_age", value
-                        ),
-                    )
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.vbl_tax_rate"),
-                            value=row.get("vbl_tax_rate_pct") or None,
-                            format="%.1f",
-                            precision=1,
-                            min=0,
-                            max=100,
-                            step=1,
-                        ).classes("w-40"),
-                        lambda value: on_field_change(
-                            index, "vbl_tax_rate_pct", value
-                        ),
-                    )
-        else:
-
-            def commit_current_value(value: Any) -> None:
-                on_field_change(index, "current_value", value)
-                # Update in place: rebuilding the rows here would lose a click
-                # on a row button that ended this edit.
-                gains.max = float(row["current_value"] or 0)
-                gains.value = row["unrealized_gains"]
-
-            with ui.grid(columns=2).classes("w-full gap-2"):
-                _commit_on_enter(
-                    ui.number(
-                        label=t("asset.current_value"),
-                        value=row["current_value"],
-                        format="%.0f",
-                        precision=0,
-                        min=0,
-                        step=10000,
-                    ).classes("w-full"),
-                    commit_current_value,
+                },
+                value=investment_kind,
+                label=t("asset.investment_kind"),
+                on_change=lambda e, i=index: on_field_change(
+                    i,
+                    "investment_kind",
+                    e.value,
+                ),
+            ).classes("w-full")
+            with _params():
+                number(
+                    "investment_amount",
+                    t("asset.investment_amount"),
+                    min=0,
+                    step=1000,
                 )
-                gains = _commit_on_enter(
-                    ui.number(
-                        label=t("asset.unrealized_gains"),
-                        value=row.get("unrealized_gains") or 0,
-                        format="%.0f",
-                        precision=0,
-                        min=0,
-                        max=current_value,
-                        step=10000,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "unrealized_gains", value
-                    ),
+                number(
+                    "investment_age",
+                    t("asset.investment_age"),
+                    min=0,
+                    step=1,
                 )
-                gain = _commit_on_enter(
-                    ui.number(
-                        label=t("asset.annual_gain"),
-                        value=row["annual_gain_rate_pct"],
-                        format="%.1f",
-                        precision=1,
+                if investment_kind == InvestmentKind.LONG_TERM.value:
+                    number(
+                        "investment_interest_rate_pct",
+                        t("asset.investment_interest"),
+                        1,
+                        min=0,
                         step=0.1,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "annual_gain_rate_pct", value
-                    ),
-                )
-                _gain_slider(index, row, gain, on_field_change, t)
-                _commit_on_enter(
-                    ui.number(
-                        label=t("asset.monthly_contribution"),
-                        value=row["monthly_contribution"],
-                        format="%.0f",
-                        precision=0,
+                    )
+                    number(
+                        "investment_monthly_payment",
+                        t("asset.investment_monthly_payment"),
                         min=0,
                         step=50,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "monthly_contribution", value
-                    ),
-                )
-                _commit_on_enter(
-                    ui.number(
-                        label=t("asset.contribution_growth"),
-                        value=row.get("monthly_contribution_growth_pct")
-                        or 0.0,
-                        format="%.1f",
-                        precision=1,
-                        min=_MIN_ANNUAL_RATE_PCT,
-                        step=0.1,
-                    ).classes("w-full"),
-                    lambda value: on_field_change(
-                        index, "monthly_contribution_growth_pct", value
-                    ),
-                )
-            if asset_type == AssetType.CASH:
-                with ui.row().classes("w-full gap-2 items-center"):
-                    ui.checkbox(
-                        t("asset.notgroschen"),
-                        value=bool(row.get("notgroschen", False)),
-                        on_change=lambda e, i=index: on_field_change(
-                            i,
-                            "notgroschen",
-                            e.value,
-                        ),
                     )
-                if row.get("notgroschen", False):
-                    with ui.row().classes("w-full gap-2 items-center"):
-                        ui.checkbox(
-                            t("asset.notgroschen_keep_inflation"),
-                            value=bool(
-                                row.get("notgroschen_keep_inflation", False)
-                            ),
-                            on_change=lambda e, i=index: on_field_change(
-                                i,
-                                "notgroschen_keep_inflation",
-                                e.value,
-                            ),
-                        )
-                if row.get("notgroschen", False) and row.get(
-                    "notgroschen_keep_inflation", False
-                ):
-                    _commit_on_enter(
-                        ui.number(
-                            label=t("asset.notgroschen_inflation"),
-                            value=row.get("notgroschen_inflation_rate_pct")
-                            or 0.0,
-                            format="%.1f",
-                            precision=1,
-                            min=0,
-                            step=0.1,
-                        ).classes("w-full"),
-                        lambda value: on_field_change(
-                            index, "notgroschen_inflation_rate_pct", value
-                        ),
+        elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
+            refresh = _render_depot_fields(inputs, saver_ages)
+        elif asset_type == AssetType.PART_TIME_INCOME:
+            _render_part_time_income_fields(inputs)
+        elif asset_type == AssetType.VBL_KLASSIK:
+            input_mode = str(row.get("vbl_input_mode", "points"))
+            ui.select(
+                options={
+                    "points": t("asset.vbl_points_option"),
+                    "euro": t("asset.vbl_euro_option"),
+                },
+                value=input_mode,
+                label=t("asset.vbl_input"),
+                on_change=lambda e, i=index: on_field_change(
+                    i,
+                    "vbl_input_mode",
+                    e.value,
+                ),
+            ).classes("w-full")
+            with _params():
+                if input_mode == "euro":
+                    number(
+                        "vbl_monthly_pension",
+                        t("asset.vbl_monthly_pension"),
+                        min=0,
+                        step=50,
                     )
-            if asset_type == AssetType.BAV:
-                with ui.column().classes("w-full gap-2"):
-                    ui.select(
-                        options={
-                            BAVStrategy.TRANSFER.value: t(
-                                "asset.bav_transfer"
-                            ),
-                            BAVStrategy.INCOME.value: t("asset.bav_income"),
-                        },
-                        value=row.get(
-                            "bav_strategy",
-                            BAVStrategy.TRANSFER.value,
-                        ),
-                        label=t("asset.bav_mode"),
-                        on_change=lambda e, i=index: on_field_change(
-                            i,
-                            "bav_strategy",
-                            e.value,
-                        ),
-                    ).classes("w-full")
-                    if row.get("bav_strategy") == (BAVStrategy.TRANSFER.value):
-                        with ui.row().classes("w-full gap-2"):
-                            _commit_on_enter(
-                                ui.number(
-                                    label=t("asset.bav_retirement_age"),
-                                    value=row.get(
-                                        "bav_retirement_age",
-                                        67,
-                                    ),
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    step=1,
-                                ).classes("w-32"),
-                                lambda value: on_field_change(
-                                    index, "bav_retirement_age", value
-                                ),
-                            )
-                            _commit_on_enter(
-                                ui.number(
-                                    label=t("asset.etf_share"),
-                                    value=row.get(
-                                        "bav_transfer_etf_ratio_pct",
-                                        50.0,
-                                    ),
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    max=100,
-                                    step=5,
-                                ).classes("w-28"),
-                                lambda value: on_field_change(
-                                    index, "bav_transfer_etf_ratio_pct", value
-                                ),
-                            )
-                    elif row.get("bav_strategy") == (BAVStrategy.INCOME.value):
-                        _commit_on_enter(
-                            ui.number(
-                                label=t("asset.bav_retirement_age"),
-                                value=row.get(
-                                    "bav_retirement_age",
-                                    67,
-                                ),
-                                format="%.0f",
-                                precision=0,
-                                min=0,
-                                step=1,
-                            ).classes("w-32"),
-                            lambda value: on_field_change(
-                                index, "bav_retirement_age", value
-                            ),
-                        )
-    return None
+                else:
+                    number(
+                        "vbl_points",
+                        t("asset.vbl_points_label"),
+                        1,
+                        min=0,
+                        step=1,
+                    )
+            ui.checkbox(
+                t("asset.vbl_still_working"),
+                value=bool(row.get("vbl_still_working", False)),
+                on_change=lambda e, i=index: on_field_change(
+                    i,
+                    "vbl_still_working",
+                    e.value,
+                ),
+            )
+            with _params():
+                number(
+                    "vbl_start_age",
+                    t("asset.vbl_start_age"),
+                    min=0,
+                    step=1,
+                )
+                number(
+                    "vbl_tax_rate_pct",
+                    t("asset.vbl_tax_rate"),
+                    1,
+                    min=0,
+                    max=100,
+                    step=1,
+                )
+        else:
+            _render_balance_fields(inputs, asset_type)
+        with ui.row().classes("w-full justify-end"):
+            tile.reset_button()
+    tile.refresh()
+    return refresh
+
+
+def _render_balance_fields(inputs: _RowInputs, asset_type: AssetType) -> None:
+    """Render the inputs of an ETF, Cash or bAV row.
+
+    Args:
+        inputs: Renders the number inputs of the row.
+        asset_type: The type of the row.
+    """
+    index, row, t = inputs.index, inputs.row, inputs.t
+    on_field_change = inputs.on_field_change
+    number = inputs.number
+
+    def commit_current_value(value: Any) -> None:
+        on_field_change(index, "current_value", value)
+        # Update in place: rebuilding the rows here would lose a click
+        # on a row button that ended this edit.
+        gains.max = float(row["current_value"] or 0)
+        gains.value = row["unrealized_gains"]
+
+    with _params():
+        number(
+            "current_value",
+            t("asset.current_value"),
+            commit=commit_current_value,
+            min=0,
+            step=10000,
+        )
+        gains = number(
+            "unrealized_gains",
+            t("asset.unrealized_gains"),
+            min=0,
+            max=float(row.get("current_value") or 0),
+            step=10000,
+        )
+        number("annual_gain_rate_pct", t("asset.annual_gain"), 1, step=0.1)
+        number(
+            "monthly_contribution",
+            t("asset.monthly_contribution"),
+            min=0,
+            step=50,
+        )
+        number(
+            "monthly_contribution_growth_pct",
+            t("asset.contribution_growth"),
+            1,
+            min=_MIN_ANNUAL_RATE_PCT,
+            step=0.1,
+        )
+    if asset_type == AssetType.CASH:
+        ui.checkbox(
+            t("asset.notgroschen"),
+            value=bool(row.get("notgroschen", False)),
+            on_change=lambda e, i=index: on_field_change(
+                i,
+                "notgroschen",
+                e.value,
+            ),
+        )
+        if row.get("notgroschen", False):
+            ui.checkbox(
+                t("asset.notgroschen_keep_inflation"),
+                value=bool(row.get("notgroschen_keep_inflation", False)),
+                on_change=lambda e, i=index: on_field_change(
+                    i,
+                    "notgroschen_keep_inflation",
+                    e.value,
+                ),
+            )
+        if row.get("notgroschen", False) and row.get(
+            "notgroschen_keep_inflation", False
+        ):
+            with _params():
+                number(
+                    "notgroschen_inflation_rate_pct",
+                    t("asset.notgroschen_inflation"),
+                    1,
+                    min=0,
+                    step=0.1,
+                )
+    if asset_type == AssetType.BAV:
+        ui.select(
+            options={
+                BAVStrategy.TRANSFER.value: t("asset.bav_transfer"),
+                BAVStrategy.INCOME.value: t("asset.bav_income"),
+            },
+            value=row.get("bav_strategy", BAVStrategy.TRANSFER.value),
+            label=t("asset.bav_mode"),
+            on_change=lambda e, i=index: on_field_change(
+                i,
+                "bav_strategy",
+                e.value,
+            ),
+        ).classes("w-full")
+        with _params():
+            number(
+                "bav_retirement_age",
+                t("asset.bav_retirement_age"),
+                min=0,
+                step=1,
+            )
+            if row.get("bav_strategy") == BAVStrategy.TRANSFER.value:
+                number(
+                    "bav_transfer_etf_ratio_pct",
+                    t("asset.etf_share"),
+                    min=0,
+                    max=100,
+                    step=5,
+                )
 
 
 def _parse_inputs(
@@ -1177,7 +1200,6 @@ class _WealthPage:
     end_age: ui.number
     currency: ui.input
     average_inflation_rate: ui.number
-    average_inflation_rate_slider: ui.slider
     debt_interest_rate: ui.number
     withdrawal_input: ui.number
     annual_income: ui.number
@@ -1188,7 +1210,8 @@ class _WealthPage:
     state_pension_achieved_display: ui.label
     state_pension_start_age: ui.number
     state_pension_adjustment_rate: ui.number
-    state_pension_adjustment_rate_slider: ui.slider
+    profile_tile: _ScenarioTile
+    pension_tile: _ScenarioTile
     assets_container: ui.column
     summary_label: ui.label
     retirement_age_answer: ui.label
@@ -1224,6 +1247,15 @@ class _WealthPage:
             load_error = error
             inputs = _parse_inputs(None)
         self.asset_rows, self.profile_state, self.withdrawal_state = inputs
+        #: Scenario values of the profile and of the state pension tile.
+        self.profile_scenario: dict[str, Any] = dict(
+            self.profile_state["scenario"]
+        )
+        self.pension_scenario: dict[str, Any] = dict(
+            self.withdrawal_state["scenario"]
+        )
+        #: Scenario sliders of the asset rows, by row.
+        self._row_tiles: list[_ScenarioTile] = []
         self.language = _load_language(cached_state)
         self.t = _make_translator(self.language)
         if load_error is not None:
@@ -1339,7 +1371,40 @@ class _WealthPage:
         # a row field the user has just clicked into.
         for refresh in self._age_dependent_notes:
             refresh()
+        self._settle_tile_scenarios()
+        for tile in self._row_tiles:
+            tile.refresh()
         self.run_immediate()
+
+    def _settle_tile_scenarios(self) -> None:
+        """Make the scenario values of the profile tiles valid again."""
+        self.profile_scenario = self.profile_tile.settled()
+        self.pension_scenario = self.pension_tile.settled()
+        self.profile_tile.refresh()
+        self.pension_tile.refresh()
+
+    def _save_profile_scenario(self, scenario: dict[str, Any]) -> None:
+        """Store the scenario values of the profile tile and rerun."""
+        self.profile_scenario = scenario
+        self.profile_tile.refresh()
+        self.run_immediate()
+
+    def _save_pension_scenario(self, scenario: dict[str, Any]) -> None:
+        """Store the scenario values of the state pension tile and rerun."""
+        self.pension_scenario = scenario
+        self.pension_tile.refresh()
+        self.run_immediate()
+
+    def _profile_tile_values(self) -> dict[str, Any]:
+        """Return the entered values of the profile tile."""
+        return {
+            **self._profile_values(),
+            "monthly_withdrawal": float(self.withdrawal_input.value or 0),
+        }
+
+    def _pension_tile_values(self) -> dict[str, Any]:
+        """Return the entered values of the state pension tile."""
+        return {**self._withdrawal_values(), **self._profile_values()}
 
     def _saver_ages(self) -> tuple[int, int]:
         """Return the entered current age and retirement age in months."""
@@ -1368,6 +1433,14 @@ class _WealthPage:
                 unrealized_gains, float(value or 0)
             )
         current_row[field] = value
+        current_row["scenario"] = _settle_scenario(
+            _asset_fields(current_row),
+            current_row,
+            current_row.get("scenario") or {},
+            keep=None if field == "scenario" else field,
+        )
+        if index < len(self._row_tiles):
+            self._row_tiles[index].refresh()
         if field in {
             "type",
             "bav_strategy",
@@ -1459,18 +1532,10 @@ class _WealthPage:
             "state_pension_adjustment_rate_pct"
         ]
         self.state_pension_adjustment_rate.update()
-        for slider, value in (
-            (
-                self.average_inflation_rate_slider,
-                profile["average_inflation_rate_slider"],
-            ),
-            (
-                self.state_pension_adjustment_rate_slider,
-                withdrawal["state_pension_adjustment_rate_slider"],
-            ),
-        ):
-            slider.value = value
-            slider.update()
+        self.profile_scenario = dict(profile["scenario"])
+        self.pension_scenario = dict(withdrawal["scenario"])
+        self.profile_tile.refresh()
+        self.pension_tile.refresh()
 
     def _show_inputs(
         self,
@@ -1817,6 +1882,7 @@ class _WealthPage:
         """Render the asset input rows."""
         self.assets_container.clear()
         self._age_dependent_notes.clear()
+        self._row_tiles.clear()
         for index, row in enumerate(self.asset_rows):
             with self.assets_container:
                 refresh = _render_asset_row(
@@ -1826,6 +1892,8 @@ class _WealthPage:
                     self.remove_asset_row,
                     self.t,
                     self._saver_ages,
+                    self._currency,
+                    self._row_tiles,
                 )
             if refresh is not None:
                 self._age_dependent_notes.append(refresh)
@@ -1962,48 +2030,10 @@ class _WealthPage:
             :func:`forecast_wealth`; the withdrawal always carries a
             :class:`StatePension`.
         """
-        profile = UserProfile(
-            current_age_years=int(self.current_age_years.value or 0),
-            current_age_months=int(self.current_age_months.value or 0),
-            retirement_age=int(self.retirement_age.value or 0),
-            end_age=int(self.end_age.value or 0),
-            currency=str(self.currency.value or "EUR"),
-            average_inflation_rate=float(
-                self.average_inflation_rate.value or 0.0
-            )
-            / 100,
-            debt_interest_rate=float(self.debt_interest_rate.value or 0.0)
-            / 100,
-            average_inflation_rate_slider=float(
-                self.average_inflation_rate_slider.value or 0.0
-            ),
+        snapshot = self._state_snapshot()
+        return _forecast_inputs(
+            self.asset_rows, snapshot["profile"], snapshot["withdrawal"]
         )
-        assets = self.build_assets()
-        monthly_growth = estimate_monthly_growth_per_working_year(
-            float(self.annual_income.value or 0), get_config().drv
-        )
-        withdrawal = WithdrawalPlan(
-            monthly_withdrawal=float(self.withdrawal_input.value or 0),
-            state_pension=StatePension(
-                current_monthly_amount=float(
-                    self.state_pension_current_monthly_amount.value or 0
-                ),
-                monthly_growth_per_working_year=float(monthly_growth),
-                salary_growth_rate=float(
-                    self.annual_salary_growth.value or 0.0
-                )
-                / 100,
-                start_age=int(self.state_pension_start_age.value or 67),
-                adjustment_rate=float(
-                    self.state_pension_adjustment_rate.value or 0.0
-                )
-                / 100,
-                adjustment_rate_slider=float(
-                    self.state_pension_adjustment_rate_slider.value or 0.0
-                ),
-            ),
-        )
-        return profile, assets, withdrawal
 
     def run_forecast(self) -> None:
         """Run the forecast and update the UI outputs."""
@@ -2164,51 +2194,272 @@ class _WealthPage:
         Returns:
             A dict with ``assets``, ``profile`` and ``withdrawal`` keys.
         """
-        monthly_growth = estimate_monthly_growth_per_working_year(
-            float(self.annual_income.value or 0), get_config().drv
-        )
         return {
             "language": self.language,
             "color_scheme": self.color_scheme.value,
             "log_scale": self.log_scale,
             "assets": [_normalize_asset_row(row) for row in self.asset_rows],
             "profile": {
-                "current_age_years": int(self.current_age_years.value or 0),
-                "current_age_months": int(self.current_age_months.value or 0),
-                "retirement_age": int(self.retirement_age.value or 0),
-                "end_age": int(self.end_age.value or 0),
-                "currency": str(self.currency.value or "EUR"),
-                "average_inflation_rate_pct": float(
-                    self.average_inflation_rate.value or 0.0
-                ),
-                "average_inflation_rate_slider": float(
-                    self.average_inflation_rate_slider.value or 0.0
-                ),
-                "debt_interest_rate_pct": float(
-                    self.debt_interest_rate.value or 0.0
-                ),
-                "annual_income": float(self.annual_income.value or 0),
-                "annual_salary_growth_pct": float(
-                    self.annual_salary_growth.value or 0.0
-                ),
+                **self._profile_values(),
+                "scenario": dict(self.profile_scenario),
             },
             "withdrawal": {
-                "monthly_withdrawal": float(self.withdrawal_input.value or 0),
-                "state_pension_current_monthly_amount": float(
-                    self.state_pension_current_monthly_amount.value or 0
-                ),
-                "state_pension_growth_per_working_year": float(monthly_growth),
-                "state_pension_start_age": int(
-                    self.state_pension_start_age.value or 67
-                ),
-                "state_pension_adjustment_rate_pct": float(
-                    self.state_pension_adjustment_rate.value or 0.0
-                ),
-                "state_pension_adjustment_rate_slider": float(
-                    self.state_pension_adjustment_rate_slider.value or 0.0
-                ),
+                **self._withdrawal_values(),
+                "scenario": dict(self.pension_scenario),
             },
         }
+
+    def _currency(self) -> str:
+        """Return the entered currency."""
+        return str(self.currency.value or "EUR")
+
+    def _profile_values(self) -> dict[str, Any]:
+        """Return the entered profile values, as the state saves them."""
+        return {
+            "current_age_years": int(self.current_age_years.value or 0),
+            "current_age_months": int(self.current_age_months.value or 0),
+            "retirement_age": int(self.retirement_age.value or 0),
+            "end_age": int(self.end_age.value or 0),
+            "currency": self._currency(),
+            "average_inflation_rate_pct": float(
+                self.average_inflation_rate.value or 0.0
+            ),
+            "debt_interest_rate_pct": float(
+                self.debt_interest_rate.value or 0.0
+            ),
+            "annual_income": float(self.annual_income.value or 0),
+            "annual_salary_growth_pct": float(
+                self.annual_salary_growth.value or 0.0
+            ),
+        }
+
+    def _withdrawal_values(self) -> dict[str, Any]:
+        """Return the entered withdrawal values, as the state saves them.
+
+        The state-pension growth is recomputed from the annual income (it is
+        a display-only derived figure).
+        """
+        monthly_growth = estimate_monthly_growth_per_working_year(
+            float(self.annual_income.value or 0), get_config().drv
+        )
+        return {
+            "monthly_withdrawal": float(self.withdrawal_input.value or 0),
+            "state_pension_current_monthly_amount": float(
+                self.state_pension_current_monthly_amount.value or 0
+            ),
+            "state_pension_growth_per_working_year": float(monthly_growth),
+            "state_pension_start_age": int(
+                self.state_pension_start_age.value or 67
+            ),
+            "state_pension_adjustment_rate_pct": float(
+                self.state_pension_adjustment_rate.value or 0.0
+            ),
+        }
+
+    def _number(
+        self,
+        label_key: str,
+        value: Any,
+        decimals: int = 0,
+        **options: Any,
+    ) -> ui.number:
+        """Render a number input of the profile or the state pension tile.
+
+        Args:
+            label_key: Catalog key of the label.
+            value: The entered value.
+            decimals: Decimals shown and stored.
+            **options: Further arguments of ``ui.number``.
+
+        Returns:
+            The input; a commit reruns the forecast.
+        """
+        return _commit_on_enter(
+            ui.number(
+                label=self.t(label_key),
+                value=value,
+                format=f"%.{decimals}f",
+                precision=decimals,
+                **options,
+            ).classes("w-full"),
+            self._commit_profile_edit,
+        )
+
+    def _build_profile_tile(
+        self, profile: dict[str, Any], withdrawal: dict[str, Any]
+    ) -> None:
+        """Build the inputs of the profile tile with their sliders."""
+        t = self.t
+        self.profile_tile = tile = _ScenarioTile(
+            lambda: t("profile.section"),
+            self._profile_tile_values,
+            lambda: self.profile_scenario,
+            self._save_profile_scenario,
+            self._currency,
+            t,
+        )
+        with ui.row().classes("w-full items-center no-wrap"):
+            with ui.element("div").classes("flex-1"):
+                _panel_header(t("profile.section"), t("panel.profile.help"))
+            tile.reset_button()
+        number = self._number
+
+        def slider(field: str, widget: ui.number, key: str) -> ui.number:
+            tile.slider(field, widget, t(key))
+            return widget
+
+        with _params():
+            with ui.element("div").classes("fev-param-wide fev-param-pair"):
+                self.current_age_years = number(
+                    "profile.current_age_years", profile["current_age_years"]
+                )
+                self.current_age_months = number(
+                    "profile.current_age_months",
+                    profile["current_age_months"],
+                    min=0,
+                    max=11,
+                )
+            self.retirement_age = slider(
+                "retirement_age",
+                number("profile.retirement_age", profile["retirement_age"]),
+                "profile.retirement_age",
+            )
+            with ui.element("div").classes("fev-param-wide fev-param-pair"):
+                self.end_age = number("profile.end_age", profile["end_age"])
+                self.currency = _commit_on_enter(
+                    ui.input(
+                        label=t("profile.currency"),
+                        value=profile["currency"],
+                    ).classes("w-full"),
+                    self._commit_profile_edit,
+                )
+            self.withdrawal_input = slider(
+                "monthly_withdrawal",
+                number(
+                    "profile.monthly_withdrawal",
+                    withdrawal["monthly_withdrawal"],
+                    min=0,
+                    step=50,
+                ),
+                "profile.monthly_withdrawal",
+            )
+            self.average_inflation_rate = slider(
+                "average_inflation_rate_pct",
+                number(
+                    "profile.inflation",
+                    profile["average_inflation_rate_pct"],
+                    2,
+                    min=_MIN_ANNUAL_RATE_PCT,
+                    step=0.1,
+                ),
+                "profile.inflation",
+            )
+            self.debt_interest_rate = slider(
+                "debt_interest_rate_pct",
+                number(
+                    "profile.debt_interest",
+                    profile["debt_interest_rate_pct"],
+                    2,
+                    min=0,
+                    step=0.1,
+                ),
+                "profile.debt_interest",
+            )
+        assert tuple(tile.sliders) == _PROFILE_FIELDS
+
+    def _build_pension_tile(
+        self, profile: dict[str, Any], withdrawal: dict[str, Any]
+    ) -> None:
+        """Build the inputs of the state pension tile with their sliders."""
+        t = self.t
+        self.pension_tile = tile = _ScenarioTile(
+            lambda: t("pension.section"),
+            self._pension_tile_values,
+            lambda: self.pension_scenario,
+            self._save_pension_scenario,
+            self._currency,
+            t,
+        )
+        with ui.row().classes("w-full items-center no-wrap"):
+            with ui.element("div").classes("flex-1"):
+                _panel_header(t("pension.section"), t("panel.pension.help"))
+            tile.reset_button()
+        number = self._number
+
+        def slider(field: str, widget: ui.number, key: str) -> ui.number:
+            tile.slider(field, widget, t(key))
+            return widget
+
+        with _params():
+            self.state_pension_current_monthly_amount = slider(
+                "state_pension_current_monthly_amount",
+                number(
+                    "pension.now_monthly",
+                    withdrawal["state_pension_current_monthly_amount"],
+                    min=0,
+                    step=50,
+                ),
+                "pension.now_monthly",
+            )
+            self.annual_income = slider(
+                "annual_income",
+                number(
+                    "pension.annual_income",
+                    profile.get("annual_income", 50000.0),
+                    min=0,
+                    step=1000,
+                ),
+                "pension.annual_income",
+            )
+            self.state_pension_growth_display = ui.label(
+                _format_currency(
+                    withdrawal["state_pension_growth_per_working_year"],
+                    profile["currency"],
+                )
+                + t("common.pm_suffix")
+            ).classes("fev-param-wide")
+            self.annual_salary_growth = slider(
+                "annual_salary_growth_pct",
+                number(
+                    "pension.salary_growth",
+                    profile.get("annual_salary_growth_pct", 0.5),
+                    1,
+                    min=_MIN_ANNUAL_RATE_PCT,
+                    step=0.1,
+                ),
+                "pension.salary_growth",
+            )
+            self.state_pension_start_age = slider(
+                "state_pension_start_age",
+                number(
+                    "pension.start_age",
+                    withdrawal["state_pension_start_age"],
+                    min=STATE_PENSION_MIN_START_AGE,
+                    max=STATE_PENSION_MAX_START_AGE,
+                    step=1,
+                ),
+                "pension.start_age",
+            )
+            # Read-only: estimated early-retirement penalty.
+            self.state_pension_penalty_display = ui.label("").classes(
+                "fev-param-wide"
+            )
+            self.state_pension_adjustment_rate = slider(
+                "state_pension_adjustment_rate_pct",
+                number(
+                    "pension.adjustment_rate",
+                    withdrawal["state_pension_adjustment_rate_pct"],
+                    2,
+                    min=_MIN_ANNUAL_RATE_PCT,
+                    step=0.1,
+                ),
+                "pension.adjustment_rate",
+            )
+            # Read-only: total achieved monthly pension.
+            self.state_pension_achieved_display = ui.label("").classes(
+                "fev-param-wide"
+            )
+        assert tuple(sorted(tile.sliders)) == tuple(sorted(_PENSION_FIELDS))
 
     def build(self) -> None:
         """Construct the page widgets and render the initial forecast."""
@@ -2248,221 +2499,18 @@ class _WealthPage:
                     with ui.card().classes(
                         "w-full p-3 fev-section"
                     ) as profile_card:
-                        _panel_header(
-                            self.t("profile.section"),
-                            self.t("panel.profile.help"),
+                        self._build_profile_tile(
+                            profile_state, withdrawal_state
                         )
-                        with ui.grid(columns=2).classes("w-full gap-3"):
-                            self.current_age_years = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.current_age_years"),
-                                    value=profile_state["current_age_years"],
-                                    format="%.0f",
-                                    precision=0,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.current_age_months = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.current_age_months"),
-                                    value=profile_state["current_age_months"],
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    max=11,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.retirement_age = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.retirement_age"),
-                                    value=profile_state["retirement_age"],
-                                    format="%.0f",
-                                    precision=0,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.end_age = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.end_age"),
-                                    value=profile_state["end_age"],
-                                    format="%.0f",
-                                    precision=0,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.currency = _commit_on_enter(
-                                ui.input(
-                                    label=self.t("profile.currency"),
-                                    value=profile_state["currency"],
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.withdrawal_input = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.monthly_withdrawal"),
-                                    value=withdrawal_state[
-                                        "monthly_withdrawal"
-                                    ],
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    step=50,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.average_inflation_rate = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.inflation"),
-                                    value=profile_state[
-                                        "average_inflation_rate_pct"
-                                    ],
-                                    format="%.2f",
-                                    precision=2,
-                                    min=-99.9,
-                                    step=0.1,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            (
-                                self.average_inflation_rate_slider,
-                                refresh_inflation,
-                            ) = _scenario_slider(
-                                profile_state["average_inflation_rate_slider"],
-                                lambda: self.average_inflation_rate.value,
-                                self._commit_profile_edit,
-                                self.t("profile.inflation"),
-                                2,
-                                self.t,
-                            )
-                            self.average_inflation_rate.on_value_change(
-                                lambda _: refresh_inflation()
-                            )
-                            self.debt_interest_rate = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("profile.debt_interest"),
-                                    value=profile_state[
-                                        "debt_interest_rate_pct"
-                                    ],
-                                    format="%.2f",
-                                    precision=2,
-                                    min=0,
-                                    step=0.1,
-                                ),
-                                self._commit_profile_edit,
-                            )
-
                     with ui.card().classes(
                         "w-full p-3 fev-section"
                     ) as pension_card:
-                        _panel_header(
-                            self.t("pension.section"),
-                            self.t("panel.pension.help"),
+                        self._build_pension_tile(
+                            profile_state, withdrawal_state
                         )
-                        with ui.grid(columns=2).classes("w-full gap-3"):
-                            self.annual_income = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("pension.annual_income"),
-                                    value=profile_state.get(
-                                        "annual_income", 50000.0
-                                    ),
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    step=1000,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.annual_salary_growth = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("pension.salary_growth"),
-                                    value=profile_state.get(
-                                        "annual_salary_growth_pct", 0.5
-                                    ),
-                                    format="%.1f",
-                                    precision=1,
-                                    min=_MIN_ANNUAL_RATE_PCT,
-                                    step=0.1,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.state_pension_current_monthly_amount = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("pension.now_monthly"),
-                                    value=withdrawal_state[
-                                        "state_pension_current_monthly_amount"
-                                    ],
-                                    format="%.0f",
-                                    precision=0,
-                                    min=0,
-                                    step=50,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            self.state_pension_growth_display = ui.label(
-                                _format_currency(
-                                    withdrawal_state[
-                                        "state_pension_growth_per_working_year"
-                                    ],
-                                    profile_state["currency"],
-                                )
-                                + self.t("common.pm_suffix")
-                            )
-                            self.state_pension_start_age = _commit_on_enter(
-                                ui.number(
-                                    label=self.t("pension.start_age"),
-                                    value=withdrawal_state[
-                                        "state_pension_start_age"
-                                    ],
-                                    format="%.0f",
-                                    precision=0,
-                                    min=63,
-                                    max=67,
-                                    step=1,
-                                ),
-                                self._commit_profile_edit,
-                            )
-                            # Read-only: estimated early-retirement penalty.
-                            self.state_pension_penalty_display = ui.label("")
-                            self.state_pension_adjustment_rate = (
-                                _commit_on_enter(
-                                    ui.number(
-                                        label=self.t(
-                                            "pension.adjustment_rate"
-                                        ),
-                                        value=withdrawal_state[
-                                            "state_pension_adjustment_rate_pct"
-                                        ],
-                                        format="%.2f",
-                                        precision=2,
-                                        min=-99.9,
-                                        step=0.1,
-                                    ),
-                                    self._commit_profile_edit,
-                                )
-                            )
-                            (
-                                self.state_pension_adjustment_rate_slider,
-                                refresh_adjustment,
-                            ) = _scenario_slider(
-                                withdrawal_state[
-                                    "state_pension_adjustment_rate_slider"
-                                ],
-                                lambda: (
-                                    self.state_pension_adjustment_rate.value
-                                ),
-                                self._commit_profile_edit,
-                                self.t("pension.adjustment_rate"),
-                                2,
-                                self.t,
-                            )
-                            self.state_pension_adjustment_rate.on_value_change(
-                                lambda _: refresh_adjustment()
-                            )
-                            # Read-only: total achieved monthly pension.
-                            self.state_pension_achieved_display = ui.label(
-                                ""
-                            ).classes("col-span-2")
+                    # The values of both tiles exist only now.
+                    self.profile_tile.refresh()
+                    self.pension_tile.refresh()
 
                     with ui.card().classes(
                         "w-full p-3 fev-section fev-assets"

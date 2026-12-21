@@ -196,7 +196,7 @@ def test_a_moved_slider_adds_the_faded_scenario_answers(
         assert page.retirement_scenario_note.text == ""
         entered = _shown(page)
 
-        page.update_asset_row(0, "annual_gain_rate_slider", 1.0)
+        page.update_asset_row(0, "scenario", {"annual_gain_rate_pct": 15.0})
         await _finish(page)
 
         # The entered answers stay; the scenario follows after a slash.
@@ -210,7 +210,7 @@ def test_a_moved_slider_adds_the_faded_scenario_answers(
         assert "fev-answer-scenario" in part.classes
         assert part.visible
 
-        page.update_asset_row(0, "annual_gain_rate_slider", 0.0)
+        page.update_asset_row(0, "scenario", {})
         await _finish(page)
         assert page.max_withdrawal_scenario.text == ""
         assert not part.visible

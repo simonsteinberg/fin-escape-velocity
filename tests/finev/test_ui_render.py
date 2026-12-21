@@ -21,6 +21,7 @@ from nicegui import Client, ui
 from finev.i18n import make_translator
 from finev.models import AssetType, BAVStrategy
 from finev.ui import _render_asset_row, _WealthPage, build_wealth_page
+from finev.ui_scenario import asset_fields
 from finev.ui_state import new_asset_row, normalize_asset_row
 
 
@@ -415,90 +416,274 @@ def test_page_number_inputs_store_the_value_they_display(
         assert stored == displayed, label
 
 
-@pytest.mark.parametrize("asset_type", list(AssetType))
-@pytest.mark.spec("SCEN-01")
-def test_only_types_with_a_gain_input_have_a_slider(
-    asset_type: AssetType,
+_ROW_VARIANTS = [
+    {"type": AssetType.ETF.value},
+    {"type": AssetType.CASH.value},
+    {
+        "type": AssetType.CASH.value,
+        "notgroschen": True,
+        "notgroschen_keep_inflation": True,
+    },
+    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.TRANSFER.value},
+    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.INCOME.value},
+    {"type": AssetType.INHERITANCE.value},
+    {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
+    {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "euro"},
+    {"type": AssetType.INVESTMENT.value, "investment_kind": "one_time"},
+    {"type": AssetType.INVESTMENT.value, "investment_kind": "long_term"},
+    {"type": AssetType.PART_TIME_INCOME.value},
+    {"type": AssetType.ALTERSVORSORGEDEPOT.value},
+    {
+        "type": AssetType.ALTERSVORSORGEDEPOT.value,
+        "avd_payout_option": "lump_sum",
+    },
+]
+
+
+def _build_row(
+    row: dict[str, Any],
+    commits: list[tuple[str, Any]],
+    check: Callable[[list[ui.element], Any], None],
 ) -> None:
-    labels = _rendered_labels(type=asset_type.value)
-    has_gain = "Annual gain (%)" in labels
-    assert has_gain == (
-        asset_type
-        in (
-            AssetType.ETF,
-            AssetType.BAV,
-            AssetType.CASH,
-            AssetType.ALTERSVORSORGEDEPOT,
-        )
+    """Render one row; a commit stores the value and refreshes the tile.
+
+    Args:
+        row: The asset row data to render.
+        commits: Collects every committed ``(field, value)``.
+        check: Called with the created elements and the scenario tile.
+    """
+    tiles: list[Any] = []
+
+    def commit(_index: int, field: str, value: Any) -> None:
+        commits.append((field, value))
+        row[field] = value
+        tiles[0].refresh()
+
+    async def build() -> None:
+        client = Client(lambda: None, request=None)
+        with client:
+            _render_asset_row(
+                0,
+                row,
+                commit,
+                lambda *_args: None,
+                make_translator("en"),
+                _ages,
+                tiles=tiles,
+            )
+        check(list(client.elements.values()), tiles[0])
+
+    asyncio.run(build())
+
+
+@pytest.mark.parametrize("overrides", _ROW_VARIANTS)
+@pytest.mark.spec("SCEN-01")
+def test_every_number_input_of_a_row_has_a_named_slider(
+    overrides: dict[str, Any],
+) -> None:
+    row = normalize_asset_row(new_asset_row() | overrides)
+
+    def check(elements: list[ui.element], tile: Any) -> None:
+        inputs = [
+            str(e._props["label"])
+            for e in elements
+            if isinstance(e, ui.number)
+        ]
+        names = [
+            str(e._props["aria-label"])
+            for e in elements
+            if isinstance(e, ui.slider)
+        ]
+        assert names == [f"{label}: scenario slider" for label in inputs]
+        assert tuple(tile.sliders) == asset_fields(row)
+
+    _build_row(row, [], check)
+
+
+def _slider(elements: list[ui.element], label: str) -> ui.slider:
+    (slider,) = (
+        e
+        for e in elements
+        if isinstance(e, ui.slider)
+        and e._props.get("aria-label") == f"{label}: scenario slider"
     )
-    assert labels.count("Annual gain (%): scenario slider") == has_gain
+    return slider
+
+
+def _emit(element: ui.element, kind: str, args: Any = None) -> None:
+    (listener_id,) = (
+        key
+        for key, listener in element._event_listeners.items()
+        if listener.type == kind
+    )
+    element._handle_event({"listener_id": listener_id, "args": args})
 
 
 @pytest.mark.spec("SCEN-01", "SCEN-06", "SCEN-07")
-def test_the_scenario_rate_follows_the_slider_and_the_rate() -> None:
-    row = new_asset_row() | {"annual_gain_rate_slider": 0.5}
+def test_the_scenario_value_follows_the_slider_and_the_input() -> None:
+    row = new_asset_row() | {"scenario": {"annual_gain_rate_pct": 9.0}}
     commits: list[tuple[str, Any]] = []
 
-    def page() -> None:
-        _render_asset_row(
-            0,
-            row,
-            lambda _index, field, value: commits.append((field, value)),
-            lambda *_args: None,
-            make_translator("en"),
-            _ages,
-        )
-
-    async def build() -> None:
-        client = Client(page, request=None)
-        with client:
-            page()
-        elements = list(client.elements.values())
-        (slider,) = (e for e in elements if isinstance(e, ui.slider))
+    def check(elements: list[ui.element], tile: Any) -> None:
+        slider = _slider(elements, "Annual gain (%)")
+        positions = tile.sliders["annual_gain_rate_pct"].positions
         (rate,) = (
             e for e in elements if e._props.get("label") == "Annual gain (%)"
         )
-        (shown,) = (
-            e
-            for e in elements
-            if str(getattr(e, "text", "")).startswith("Scenario:")
-        )
-        assert shown.text == "Scenario: 9.0%"  # 6% * (1 + 0.5)
+        text = tile.sliders["annual_gain_rate_pct"].text
+        assert text.text == "Scenario: 9.0%"
         assert slider._props["label-value"] == "9.0%"
+        assert slider._props["marker-labels"] == {
+            str(positions.index(6.0)): {"label": "Reset", "classes": ""}
+        }
         # While dragging: the text follows, the forecast does not run.
-        slider.value = -0.5
-        assert shown.text == "Scenario: 3.0%"
-        assert slider._props["label-value"] == "3.0%"
+        slider.value = positions.index(7.5)
+        assert text.text == "Scenario: 7.5%"
+        assert slider._props["label-value"] == "7.5%"
         assert commits == []
+        # On release, the scenario value is committed.
+        _emit(slider, "change", positions.index(7.5))
+        assert commits == [("scenario", {"annual_gain_rate_pct": 7.5})]
+        # Reset removes it and puts the slider on the entered value.
+        _emit(slider, "reset")
+        assert commits[1:] == [("scenario", {})]
+        assert slider.value == positions.index(6.0)
+        assert slider._props["label-value"] == "6.0%"
+        # Without a scenario value, the text follows the typed input.
         rate.value = 8.0  # type: ignore[attr-defined]
-        assert shown.text == "Scenario: 4.0%"
-        assert slider._props["label-value"] == "4.0%"
-        # Without a rate there is no bubble, never the slider value.
-        rate.value = None  # type: ignore[attr-defined]
+        assert text.text == "Scenario: 8.0%"
+        assert slider._props["label-value"] == "8.0%"
+        assert commits[2:] == []
+
+    _build_row(row, commits, check)
+
+
+@pytest.mark.spec("SCEN-06")
+def test_a_slider_without_an_entered_value_is_disabled_without_bubble() -> (
+    None
+):
+    row = new_asset_row() | {"monthly_contribution": 0.0}
+
+    def check(elements: list[ui.element], _tile: Any) -> None:
+        slider = _slider(elements, "Monthly contribution")
+        assert not slider.enabled
         assert slider._props["label"] is False
         assert slider._props["label-value"] == ""
-        rate.value = 8.0  # type: ignore[attr-defined]
-        assert slider._props["label"] is True
-        # On release, the slider value is committed.
-        (listener_id,) = (
-            key
-            for key, listener in slider._event_listeners.items()
-            if listener.type == "change"
-        )
-        slider._handle_event({"listener_id": listener_id, "args": -0.5})
-        assert commits == [("annual_gain_rate_slider", -0.5)]
-        # The "0" under the slider sets it to 0 and commits once.
-        (reset_id,) = (
-            key
-            for key, listener in slider._event_listeners.items()
-            if listener.type == "reset"
-        )
-        slider._handle_event({"listener_id": reset_id, "args": None})
-        assert slider.value == 0
-        assert slider._props["label-value"] == "8.0%"
-        assert commits[1:] == [("annual_gain_rate_slider", 0)]
+        # Nothing to reset: no Reset button below it.
+        assert slider._props["marker-labels"] == {}
 
-    asyncio.run(build())
+    _build_row(row, [], check)
+
+
+@pytest.mark.spec("SCEN-06")
+def test_the_reset_button_at_an_end_of_the_track_stays_inside() -> None:
+    row = normalize_asset_row(
+        new_asset_row()
+        | {
+            "type": AssetType.ALTERSVORSORGEDEPOT.value,
+            "avd_payout_start_age": 70,
+        }
+    )
+
+    def check(elements: list[ui.element], tile: Any) -> None:
+        # 70 is the highest payout start age: the end of the track.
+        slider = _slider(elements, "Payout start age (65 to 70)")
+        assert tile.sliders["avd_payout_start_age"].positions[-1] == 70
+        assert slider._props["marker-labels"] == {
+            "5": {"label": "Reset", "classes": "fev-reset-end"}
+        }
+
+    _build_row(row, [], check)
+
+
+@pytest.mark.spec("SCEN-08")
+def test_the_payout_start_age_slider_has_only_legal_ages() -> None:
+    row = normalize_asset_row(
+        new_asset_row() | {"type": AssetType.ALTERSVORSORGEDEPOT.value}
+    )
+
+    def check(elements: list[ui.element], tile: Any) -> None:
+        slider = _slider(elements, "Payout start age (65 to 70)")
+        positions = tile.sliders["avd_payout_start_age"].positions
+        assert positions == (65, 66, 67, 68, 69, 70)
+        assert slider._props["max"] == len(positions) - 1
+        _emit(slider, "change", 5)
+        assert row["scenario"] == {"avd_payout_start_age": 70}
+
+    _build_row(row, [], check)
+
+
+@pytest.mark.spec("SCEN-11")
+def test_the_tile_reset_removes_only_the_scenario_of_its_row() -> None:
+    row = new_asset_row() | {
+        "name": "World",
+        "scenario": {"annual_gain_rate_pct": 9.0, "current_value": 0.0},
+    }
+    commits: list[tuple[str, Any]] = []
+
+    def check(elements: list[ui.element], tile: Any) -> None:
+        (button,) = (
+            e
+            for e in elements
+            if e._props.get("aria-label") == "World: reset scenario"
+        )
+        assert button.text == "Reset scenario"  # type: ignore[attr-defined]
+        assert button.enabled
+        _click(button)
+        assert commits == [("scenario", {})]
+        assert row["annual_gain_rate_pct"] == 6.0
+        assert not button.enabled
+        for slider in tile.sliders.values():
+            if not slider.slider.enabled:
+                continue
+            assert (
+                slider.positions[slider._index()]
+                == slider.positions[
+                    int(next(iter(slider.slider._props["marker-labels"])))
+                ]
+            )
+
+    _build_row(row, commits, check)
+
+
+@pytest.mark.spec("SCEN-11")
+def test_the_tile_reset_of_the_profile_keeps_the_other_tiles(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state_path = tmp_path / "state.json"
+    state = {
+        "assets": [
+            new_asset_row()
+            | {"name": "World", "scenario": {"annual_gain_rate_pct": 9.0}}
+        ],
+        "profile": {"scenario": {"average_inflation_rate_pct": 3.0}},
+        "withdrawal": {"scenario": {"state_pension_start_age": 65}},
+    }
+    state_path.write_text(json.dumps(state))
+
+    def check(page: _WealthPage, client: Client) -> None:
+        runs: list[bool] = []
+        run = page.run_forecast
+        monkeypatch.setattr(
+            page, "run_forecast", lambda: (runs.append(True), run())
+        )
+        (button,) = (
+            e
+            for e in client.elements.values()
+            if e._props.get("aria-label") == "Profile: reset scenario"
+        )
+        _click(button)
+        assert runs == [True]
+        assert not button.enabled
+        saved = json.loads(state_path.read_text())
+        assert saved["profile"]["scenario"] == {}
+        assert saved["withdrawal"]["scenario"] == {
+            "state_pension_start_age": 65
+        }
+        assert saved["assets"][0]["scenario"] == {"annual_gain_rate_pct": 9.0}
+        assert page.average_inflation_rate.value == 2.0
+
+    _run_on_page(monkeypatch, tmp_path, check)
 
 
 def _forecast_outputs(
@@ -545,7 +730,7 @@ def test_a_slider_adds_an_area_and_leaves_the_rest_unchanged(
     assert "scenario" not in summary
 
     moved, scenario_summary, scenario_rows, _ = _forecast_outputs(
-        monkeypatch, tmp_path, **row, annual_gain_rate_slider=0.5
+        monkeypatch, tmp_path, **row, scenario={"annual_gain_rate_pct": 9.0}
     )
 
     assert [series["type"] for series in moved["series"]] == [
@@ -567,12 +752,13 @@ def test_a_scenario_rate_below_minus_100_is_reported_by_asset(
         tmp_path,
         name="World",
         annual_gain_rate_pct=-60.0,
-        annual_gain_rate_slider=1.0,
+        scenario={"annual_gain_rate_pct": -120.0},
     )
     assert options["series"] == []
     assert len(messages) == 1
-    assert messages[0].startswith("Asset 'World' annual gain rate (-60%)")
-    assert "-120%" in messages[0]
+    assert messages[0] == (
+        "Scenario: Asset 'World' annual gain rate must be greater than -100%"
+    )
 
 
 def _click(element: ui.element) -> None:
