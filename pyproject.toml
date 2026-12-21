@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "finev"
-version = "0.8.0"
+version = "0.9.0"
 description = "Fin-Escape-Velocity example project"
 readme = "README.md"
 license = "MIT"
