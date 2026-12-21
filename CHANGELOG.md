@@ -10,6 +10,10 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- The button below a scenario slider that resets it is labelled "Reset" instead of "0".
+
 ## [0.10.0] - 2026-12-21
 
 ### Added
