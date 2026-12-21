@@ -10,6 +10,8 @@ version is retired.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
 ### Added
 
 - **When can I retire?** above the chart: the earliest retirement age, and the highest
@@ -401,7 +403,8 @@ version is retired.
   inheritance (Erbschaftsteuer), and German-specific taxation (Abgeltungssteuer
   and Soli).
 
-[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.6.0...v0.6.1
