@@ -10,6 +10,8 @@ version is retired.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
 ### Added
 
 - Every numerical input has a scenario slider next to it, except the current age and the end age: ages, amounts, today's balances, counts, shares and rates. The slider picks the scenario value itself, such as a retirement age of 65 or a gain of 9%, and only offers valid values (a depot payout start only 65 to 70).
@@ -452,7 +454,8 @@ version is retired.
   inheritance (Erbschaftsteuer), and German-specific taxation (Abgeltungssteuer
   and Soli).
 
-[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.8.0...v0.9.0
