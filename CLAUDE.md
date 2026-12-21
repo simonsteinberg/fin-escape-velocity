@@ -31,12 +31,15 @@ they stay unit-testable without rendering a page.
 
 | Module | Role |
 |--------|------|
-| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment/Altersvorsorgedepot/Part-time income), `BAVStrategy`, `DepotPayoutOption`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind` |
-| `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants) |
+| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment/Altersvorsorgedepot/Part-time income), `BAVStrategy`, `DepotPayoutOption`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind`, `FilingStatus` |
+| `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants, income tax tariff, social insurance rates) |
 | `forecast.py` | Core calculation engine — deterministic monthly projection using the above models; returns a pandas DataFrame |
 | `uncertainty.py` | Pure worst/best case range of the total: reruns the forecast at the ends of the user's rate bounds |
 | `pension.py` | Pure DRV state-pension estimate helpers (display-only figures); no I/O, no UI |
 | `altersvorsorge.py` | Pure Altersvorsorgedepot rules (allowances, tax refund, payout instalment, taxable part of a payout); sources in `docs/sources/altersvorsorgedepot.md` |
+| `income_tax.py` | Pure income tax rules (tariff, splitting, solidarity surcharge, taxable income); not used by the forecast yet; sources in `docs/sources/income-tax.md` |
+| `social_insurance.py` | Pure social contributions of employees and pensioners; not used by the forecast yet |
+| `net_pay.py` | Pure net pay of a job and its inverse, net to gross; not used by the forecast yet |
 | `ui_state.py` | Pure UI state: defaults, JSON persistence, coercion, row normalization, and row→`Asset` conversion; no NiceGUI dependency |
 | `ui_view.py` | Pure UI presentation helpers: currency formatting, chart options, yearly display frame, loaders for the bundled `static/` files; no NiceGUI dependency |
 | `static/` | Browser assets: `favicon.svg`, `theme.css` (design tokens, page frame, widget styles; colors go in its token blocks only) and `frame.js` (section rail, chart colors) |

@@ -26,6 +26,18 @@ class BAVStrategy(StrEnum):
     INCOME = "income"
 
 
+class FilingStatus(StrEnum):
+    """How income tax is assessed.
+
+    Attributes:
+        SINGLE: One person (Grundtarif).
+        MARRIED: A couple assessed together (Splittingtarif).
+    """
+
+    SINGLE = "single"
+    MARRIED = "married"
+
+
 class InvestmentKind(StrEnum):
     """How a planned purchase (``AssetType.INVESTMENT``) is paid for.
 

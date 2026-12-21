@@ -16,6 +16,9 @@ version is retired.
   an end age. The amount is in today's money and rises with inflation. In retirement it
   covers living costs first, and the rest repays debt or is invested. Before retirement
   it is invested in full.
+- A calculator for income tax, solidarity surcharge, social contributions and net or gross
+  pay by the law of 2026 ([docs/specs/income-tax.md](docs/specs/income-tax.md)). The
+  forecast does not use it yet, so no result changes.
 - `mise run spec-check`, also part of `mise run check` and CI: every requirement in
   `docs/specs/` needs a test marked with its ID, or a place on the list in
   `docs/specs/untested.md`.
@@ -37,6 +40,8 @@ version is retired.
 
 ### Fixed
 
+- `config.json` values that are not finite (`NaN` or `Infinity`) are rejected. Before, the
+  app loaded some of them without an error.
 - `mise run app` moves on to the next free port when its first one is in use. It used to
   stop with "address already in use".
 - Keeping the Notgroschen at its inflation-adjusted level no longer causes debt when
