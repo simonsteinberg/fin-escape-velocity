@@ -13,6 +13,8 @@ from finev.income_tax import (
     deductible_contributions,
     income_tax,
     marginal_tax_rate,
+    old_age_relief,
+    old_age_relief_base,
     person_taxable_income,
     solidarity_surcharge,
     state_pension_tax_free,
@@ -159,6 +161,15 @@ def test_tax_free_pension_follows_the_start_year(
 
 
 @pytest.mark.spec("INC-06")
+def test_taxable_share_rises_by_half_a_point_a_year() -> None:
+    table = CONFIG.est.besteuerungsanteil_ab_rentenbeginn_jahr
+    shares = [table.at(year) for year in range(2022, 2059)]
+    assert shares == pytest.approx(
+        [0.82 + 0.005 * step for step in range(len(shares))]
+    )
+
+
+@pytest.mark.spec("INC-06")
 def test_pension_increases_are_taxed_in_full() -> None:
     tax_free = state_pension_tax_free(12_000, 2026, CONFIG)
     before, after = (
@@ -183,7 +194,18 @@ def test_payout_from_untaxed_contributions_is_taxed_in_full() -> None:
 
 @pytest.mark.spec("INC-07")
 @pytest.mark.parametrize(
-    ("start_age", "share"), [(60, 0.22), (61, 0.22), (65, 0.18), (67, 0.17)]
+    ("start_age", "share"),
+    [
+        (60, 0.22),
+        (61, 0.22),
+        (62, 0.21),
+        (63, 0.20),
+        (64, 0.19),
+        (65, 0.18),
+        (66, 0.18),
+        (67, 0.17),
+        (68, 0.16),
+    ],
 )
 def test_payout_from_taxed_contributions_is_taxed_by_start_age(
     start_age: int, share: float
@@ -275,3 +297,66 @@ def test_index_scales_the_allowances() -> None:
     assert deductible_contributions(
         paid, CONFIG, sick_pay=True, index=1.8
     ) == pytest.approx(1.8 * 1_900)
+    assert old_age_relief(90_000, 2026, CONFIG, index=1.8) == pytest.approx(
+        1.8 * 608
+    )
+
+
+@pytest.mark.spec("INC-17")
+def test_relief_is_a_share_of_the_income_up_to_a_maximum() -> None:
+    assert old_age_relief(1_000, 2026, CONFIG) == pytest.approx(128)
+    assert old_age_relief(4_750, 2026, CONFIG) == pytest.approx(608)
+    assert old_age_relief(30_000, 2026, CONFIG) == pytest.approx(608)
+    assert old_age_relief(30_000, 2040, CONFIG) == pytest.approx(342)
+    assert old_age_relief(30_000, 2001, CONFIG) == pytest.approx(1_900)
+    assert old_age_relief(30_000, 2058, CONFIG) == 0.0
+    assert old_age_relief(30_000, 2070, CONFIG) == 0.0
+    assert old_age_relief(30_000, None, CONFIG) == 0.0
+
+
+@pytest.mark.spec("INC-17")
+def test_relief_table_follows_the_steps_of_the_law() -> None:
+    # 1.6 points less a year until 2020, 0.8 until 2022, then 0.4.
+    percent = [40.0]
+    for year in range(2006, 2059):
+        step = 1.6 if year <= 2020 else 0.8 if year <= 2022 else 0.4
+        percent.append(percent[-1] - step)
+    shares = CONFIG.est.altersentlastung_satz_ab_jahr
+    limits = CONFIG.est.altersentlastung_hoechstbetrag_euro_ab_jahr
+    years = range(2005, 2059)
+    assert [shares.at(year) * 100 for year in years] == pytest.approx(
+        percent, abs=1e-9
+    )
+    # The maximum is always the relief on 4,750 euros.
+    assert [limits.at(year) for year in years] == pytest.approx(
+        [47.5 * value for value in percent], abs=1e-9
+    )
+
+
+@pytest.mark.spec("INC-17")
+def test_relief_counts_wages_and_fully_taxed_payouts_only() -> None:
+    income = PersonIncome(
+        wages=1_000,
+        state_pension=12_000,
+        state_pension_tax_free=2_000,
+        payouts_taxable=2_000,
+        ertragsanteil_taxable=500,
+    )
+    # Gross wages. The 102 euros lower the state pension first.
+    assert old_age_relief_base(income, CONFIG) == pytest.approx(3_000)
+    # Without other pensions they lower the payouts.
+    payouts = PersonIncome(payouts_taxable=2_000)
+    assert old_age_relief_base(payouts, CONFIG) == pytest.approx(1_898)
+    pensions = PersonIncome(state_pension=20_000, ertragsanteil_taxable=900)
+    assert old_age_relief_base(pensions, CONFIG) == 0.0
+
+
+@pytest.mark.spec("INC-17")
+def test_relief_lowers_the_taxable_income() -> None:
+    income = PersonIncome(
+        state_pension=15_000, payouts_taxable=2_000, ertragsanteil_taxable=500
+    )
+    without = person_taxable_income(income, 1_000, CONFIG)
+    assert without == pytest.approx(17_500 - 102 - 36 - 1_000)
+    relieved = person_taxable_income(income, 1_000, CONFIG, relief_year=2026)
+    assert without - relieved == pytest.approx(0.128 * 2_000)

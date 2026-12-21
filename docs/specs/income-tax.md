@@ -17,7 +17,8 @@ church tax rate are the existing `ETF_SOLIDARITAETSZUSCHLAG` (5.5%) and `ETF_KIR
 |---|---|---|
 | `status` | Filing as single or married (joint assessment) | single |
 | `childless` | Pays the childless surcharge of care insurance | no |
-| `pension_insured` | The job pays into the pension insurance | yes |
+| `pension_insured` | The job pays into the pension insurance. Off means a pensioner with a full old-age pension after the regular retirement age. | yes |
+| `relief_year` | Calendar year after the 64th birthday, for the relief for older people | none (no relief) |
 | `index` | Factor on all euro limits | 1 |
 
 Tax functions take euros per year, contribution functions euros per month.
@@ -37,6 +38,7 @@ difference of two such totals.
 + state pension − its tax-free amount
 + taxable part of VBL, bAV and depot payouts
 − 102                                        (once for all pensions and payouts)
+− relief for people above 64
 − 36
 − deductible contributions
 ```
@@ -51,7 +53,23 @@ The result may be negative. Couples add both results.
 | VBLklassik pension | The part from untaxed contributions in full, the rest only with the Ertragsanteil (17% for a start at 67) | shared 102 EUR |
 
 The allowance for civil service pensions (Versorgungsfreibetrag, § 19 Abs. 2 EStG) does not
-apply to any of them, because they are income under § 22 EStG.
+apply to the state pension, to VBLklassik, to Altersvorsorgedepot payouts and to a bAV as
+Direktversicherung, Pensionskasse or Pensionsfonds, because they are income under § 22 EStG.
+
+**Relief for people above 64** (Altersentlastungsbetrag, § 24a EStG). It is a percentage of
+the gross wages and the fully taxed payouts, up to a maximum per person and year. The
+calendar year after the 64th birthday (`relief_year`) fixes both for life: 12.8% and 608 EUR
+for 2026, 7.2% and 342 EUR for 2040, nothing from 2058. The state pension, payouts taxed with
+the Ertragsanteil and a mini-job do not count. The 102 EUR lower the pensions that do not
+count first. Before `relief_year` there is no relief, so the caller passes none.
+
+> Payouts of 5,000 EUR and no other income, `relief_year` 2026: 12.8% of 4,898 EUR are 627
+> EUR, so the relief is the maximum of 608 EUR. At a taxable income of 30,000 EUR this saves
+> 171 EUR of tax a year.
+
+For a couple the relief is worked out for each partner. For the net pay of a job,
+`relief_base` is the other income that already counts, and the job gets only what is left
+below the maximum.
 
 **VBLklassik.** The share from untaxed contributions differs from person to person. The VBL
 states it when the pension starts. The forecast taxes the whole pension today
@@ -74,7 +92,9 @@ pension and unemployment, 5,812.50 EUR for health and care):
 The childless surcharge (0.6%) is paid by the employee alone, in the transition range on
 the total base. A mini-job counts **with** pension contributions, because that is the rule
 unless the employee opts out. With `pension_insured` off (after the regular retirement age
-with a full pension) there are no pension and unemployment contributions.
+with a full pension) there are no pension and unemployment contributions. These pensioners
+have no claim to sick pay, so they pay the reduced health rate of 14.0% plus the additional
+rate (8.45% as their half), and the health contribution is deductible without the 4% cut.
 
 **Contributions of pensioners** with compulsory insurance (KVdR):
 
@@ -98,7 +118,8 @@ and all contributions start:
 - If a mini-job and a regular job leave the same net, which happens with other income, it
   returns the mini-job.
 
-**Index.** All limits, allowances and tariff zones scale with `index`. If income grows by
+**Index.** All limits, allowances and tariff zones scale with `index`, also the maximum of
+the relief for people above 64. If income grows by
 the same factor, the tax and contribution rates stay the same. The taxable share of the
 state pension does not depend on it and follows the start year.
 
@@ -107,17 +128,17 @@ state pension does not depend on it and follows the start year.
 | Simplification | Effect |
 |---|---|
 | Taxable income and tax are not rounded down to whole euros | Tax too high by less than 2 EUR a year (couples 4 EUR) |
-| No Altersentlastungsbetrag (§ 24a EStG) for people above 64 | Tax too high on wages and fully taxed payouts. The relief ends for people who turn 64 from 2057 on. |
+| A bAV as Direktzusage or Unterstützungskasse is treated like the others, though it is wage income with a Versorgungsfreibetrag | Tax too high. For a start in 2026 the allowance is up to 960 + 288 EUR, about 306 EUR of tax a year at a taxable income of 20,000 EUR. |
 | Church tax is not deducted as a special expense | Tax too high if a church tax rate is set |
 | No child discount in care insurance (0.25 points for the 2nd to 5th child under 25) | Contributions too high for these parents |
 | Higher employee share of care insurance in Saxony ignored | Contributions too low there |
 | Average additional health rate instead of the rate of the user's fund | Either way |
-| Everybody has compulsory statutory health insurance | Too low for voluntary members, who also pay on other income. Wrong for private insurance. |
+| Everybody has compulsory statutory health insurance | Too low for voluntary members, who also pay on other income. Wrong for private insurance. A mini-job gives no health insurance: somebody who lives on savings with only a mini-job and has no family insurance pays as a voluntary member on at least 1,318.33 EUR, about 270 EUR a month, while the calculator shows 581 EUR net for 603 EUR gross. |
 | Pensioners with a job: ceilings apply to pensions and wage separately | Contributions too high above the ceiling |
-| Employed pensioners pay the full health rate, though without sick pay it is lower | Contributions slightly too high |
+| A full old-age pension before the regular retirement age, with a job, is not a case of its own | Health contribution too high by 0.3% of the wage, because there is no claim to sick pay either |
 | The job lasts all twelve months of the year | Tax too high in a year with fewer months |
-| The limit for other contributions (1,900 EUR) applies per person | Tax too high for some couples |
-| Fixed amounts in the law (102, 1,230, 36, 175 and 1,900 EUR) scale with `index` | Tax too low if the law is not changed |
+| The limit for other contributions (1,900 EUR) applies per person, while the law compares the sums of both partners | Either way: up to about 125 EUR a year too low and 100 EUR too high. Too low if only one partner stays below the limit and the other is far above it, too high if the room one partner leaves would cover the other. |
+| Fixed amounts in the law (102, 1,230, 36, 175 and 1,900 EUR, and the maximum of the relief above 64) scale with `index` | Tax too low if the law is not changed |
 | Extra rise of the health ceiling in 2027 is not included | Contributions too low above today's ceiling |
 
 ## Requirements
@@ -139,8 +160,8 @@ state pension does not depend on it and follows the start year.
 - **INC-09** Pension, health and care contributions lower the taxable income. Unemployment
   insurance counts only below the cap.
 - **INC-10** An employee pays half of every rate up to the ceilings, plus the whole
-  childless surcharge. Without pension insurance there are no pension and unemployment
-  contributions.
+  childless surcharge. A pensioner with a full old-age pension pays no pension and
+  unemployment contributions and the reduced health rate, which is deductible in full.
 - **INC-11** A mini-job costs the employee only the own pension share, on at least 175 EUR,
   and no tax.
 - **INC-12** In the transition range the contributions follow the reduced bases of
@@ -151,9 +172,14 @@ state pension does not depend on it and follows the start year.
   pay the full health rate on the part above the allowance and the care rate on the whole
   amount. All pensions share one ceiling.
 - **INC-15** Net pay is gross pay less contributions and the additional tax caused by the
-  job. Net to gross returns the smallest gross pay that leaves at least the wanted net.
+  job. Net to gross returns the smallest gross pay that leaves at least the wanted net, also
+  for huge amounts. Amounts that are not finite and an `index` of 0 or less raise an error.
 - **INC-16** `index` scales every euro limit, so rates do not change when income grows by
   the same factor.
+- **INC-17** People above 64 get the relief of § 24a EStG on gross wages and fully taxed
+  payouts, with the percentage and maximum of the year after their 64th birthday. The state
+  pension and payouts taxed with the Ertragsanteil do not count. Without that year there is
+  no relief.
 
 ## Out of scope
 

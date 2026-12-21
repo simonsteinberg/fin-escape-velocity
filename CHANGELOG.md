@@ -35,6 +35,11 @@ version is retired.
   never used, and investment loans keep their own repayment plan. **Existing forecasts
   with debt show other numbers.** Forecasts that never have debt stay the same.
 
+### Fixed
+
+- `config.json` values that are not finite (`NaN` or `Infinity`) are rejected. Before, the
+  app loaded some of them without an error.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

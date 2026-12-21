@@ -97,6 +97,37 @@ Ertragsanteil:
 > ist bei lebenslangen Renten sowie bei Berufsunfähigkeits-, Erwerbsminderungs- und
 > Hinterbliebenenrenten Nummer 1 Satz 3 Buchstabe a entsprechend anzuwenden
 
+**Relief for people above 64, [§ 24a EStG](https://www.gesetze-im-internet.de/estg/__24a.html)**
+
+> ein nach einem Prozentsatz ermittelter Betrag des Arbeitslohns und der positiven Summe der
+> Einkünfte, die nicht solche aus nichtselbständiger Arbeit sind
+
+Satz 2 lists what does not count. Nr. 2 is the state pension, Nr. 5 the payouts taxed with
+the Ertragsanteil. Nr. 1 (Versorgungsbezüge), Nr. 3 and Nr. 4 concern income that the
+calculator does not have.
+
+> Einkünfte aus Leibrenten im Sinne des § 22 Nummer 1 Satz 3 Buchstabe a;
+
+> Einkünfte im Sinne des § 22 Nummer 5 Satz 2 Buchstabe a.
+
+> Im Fall der Zusammenveranlagung von Ehegatten zur Einkommensteuer sind die Sätze 1 bis 3
+> für jeden Ehegatten gesondert anzuwenden.
+
+The tables `EST_ALTERSENTLASTUNG_SATZ_AB_JAHR` and
+`EST_ALTERSENTLASTUNG_HOECHSTBETRAG_EURO_AB_JAHR` were read from this page by a script. Their
+year is "das auf die Vollendung des 64. Lebensjahres folgende Kalenderjahr".
+
+The wage counts before the 1 230 euros, because the law says "Arbeitslohn". Payouts count as
+"Einkünfte", so after the 102 euros. R 24a EStR deducts these from the life annuities first
+([edition of 2008 at
+Haufe](https://www.haufe.de/id/norm/einkommensteuer-richtlinien-2008-r-24a-altersentlastungsbetrag-HI2091538_p24a.html);
+the official page could not be reached). It also rounds the relief up to whole euros, which
+the calculator does not do.
+
+**Allowance for civil service pensions, [§ 19 Abs. 2
+EStG](https://www.gesetze-im-internet.de/estg/__19.html).** For a start in 2026 the table gives
+12,8 percent, at most 960 euros, and 288 euros on top. Not modelled.
+
 **Mini-job, [§ 40a Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__40a.html)**
 
 > einheitlichen Pauschsteuersatz in Höhe von insgesamt 2 Prozent des Arbeitsentgelts
@@ -110,6 +141,7 @@ The employer owes this tax, and the employee does not declare the wage.
 | Value | Source |
 |---|---|
 | Health 14.6% | [§ 241 SGB V](https://www.gesetze-im-internet.de/sgb_5/__241.html), for state pensions [§ 247 SGB V](https://www.gesetze-im-internet.de/sgb_5/__247.html) |
+| Health 14.0% without a claim to sick pay | [§ 243 SGB V](https://www.gesetze-im-internet.de/sgb_5/__243.html). With a full old-age pension the claim ends ([§ 50 Abs. 1 SGB V](https://www.gesetze-im-internet.de/sgb_5/__50.html)). Occupational pensions keep the general rate ([§ 248 SGB V](https://www.gesetze-im-internet.de/sgb_5/__248.html)). |
 | Average additional health rate 2.9% | [Notice of the Federal Ministry of Health, BAnz AT 10.11.2025 B7](https://www.bundesanzeiger.de/pub/publication/oUJYVk8GYRXybnb9Y4h/content/oUJYVk8GYRXybnb9Y4h/BAnz%20AT%2010.11.2025%20B7.pdf?inline=) |
 | Care 3.6% | [§ 1 PBAV 2025](https://www.gesetze-im-internet.de/pbav_2025/__1.html) |
 | Care surcharge for the childless 0.6 points | [§ 55 Abs. 3 SGB XI](https://www.gesetze-im-internet.de/sgb_11/__55.html) |
@@ -120,7 +152,7 @@ The employer owes this tax, and the employee does not declare the wage.
 GKV-Spitzenverband](https://www.gkv-spitzenverband.de/media/dokumente/service/20260101-faktenblatt-rechengroessen-beitragsrecht.pdf)
 lists the ceilings (8.450,00 and 5.812,50 a month), the mini-job limit (603,00), the end of
 the transition range (2.000,00), the limit and allowance for occupational pensions (197,75
-each) and the minimum base of a mini-job (175,00). It also confirms the rates above.
+each), the minimum base of a mini-job (175,00) and that of voluntary members (1.318,33). It also confirms the rates above.
 
 **Who pays what share**
 
@@ -161,6 +193,17 @@ This is Satz 2. For care insurance
 **Order of the kinds of income at the ceiling,
 [§ 238 SGB V](https://www.gesetze-im-internet.de/sgb_5/__238.html).** The state pension
 comes first, then the occupational pension.
+
+**Allowance before the ceiling.** The [leaflet of the Techniker Krankenkasse for paying
+offices](https://tk.de/resource/blob/2033348/a873ac6abb8ad3d0dc3be9fee005beb7/beratungsblatt-zahlstellenverfahren-data.pdf)
+(02/2026) deducts the allowance first and then applies the ceiling. In its example 2 the state
+pension is 4.312,50 euros, so 1.500 euros are left below the ceiling, and the occupational
+pension is 1.800 euros:
+
+> Da das Ergebnis den VB-max von 1.500 Euro übersteigt, hat der Freibetrag keine Auswirkung
+> auf die Beiträge.
+
+This is the practice of a health fund and not a statute. The tests check the example.
 
 **Transition range, [§ 20 Abs. 2 and 2a SGB IV](https://www.gesetze-im-internet.de/sgb_4/__20.html)**
 
@@ -226,5 +269,3 @@ and joint assessment.
 
 - **The factor on the euro limits** (`index`) is a planning assumption. The law sets the
   limits year by year.
-- **The total allowance when pensions exceed the health ceiling.** The app deducts the
-  allowance before it applies the ceiling. No source was found for this order.

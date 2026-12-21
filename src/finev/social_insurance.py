@@ -55,7 +55,8 @@ def employee_contributions(
         childless: Whether the childless surcharge of care insurance is due.
         pension_insured: False for somebody who draws a full old-age pension
             after the regular retirement age. They pay neither pension nor
-            unemployment insurance.
+            unemployment insurance. Without a claim to sick pay, they pay the
+            reduced health rate.
         index: Factor on all euro limits.
 
     Returns:
@@ -75,6 +76,7 @@ def employee_contributions(
     if not pension_insured:
         pension_base = 0.0
     health_base = min(own_base, sv.bemessungsgrenze_kranken_monat_euro)
+    health_rate = _health_rate(sv, sick_pay=pension_insured)
     care = health_base * sv.pflege_beitragssatz / 2
     if childless:
         care += (
@@ -84,7 +86,7 @@ def employee_contributions(
     return Contributions(
         pension=pension_base * sv.rente_beitragssatz / 2 * index,
         unemployment=pension_base * sv.arbeitslosen_beitragssatz / 2 * index,
-        health=health_base * _health_rate(sv) / 2 * index,
+        health=health_base * health_rate / 2 * index,
         care=care * index,
     )
 
@@ -160,9 +162,18 @@ def pensioner_contributions(
     )
 
 
-def _health_rate(sv: SvConfig) -> float:
-    """Return the health insurance rate with the average additional rate."""
-    return sv.kranken_beitragssatz + sv.kranken_zusatzbeitragssatz
+def _health_rate(sv: SvConfig, *, sick_pay: bool = True) -> float:
+    """Return the health insurance rate with the average additional rate.
+
+    Employees without a claim to sick pay have the reduced rate (§ 243 SGB V).
+    Pensions always have the general rate (§§ 247, 248 SGB V).
+    """
+    rate = (
+        sv.kranken_beitragssatz
+        if sick_pay
+        else sv.kranken_beitragssatz_ermaessigt
+    )
+    return rate + sv.kranken_zusatzbeitragssatz
 
 
 def _mini_job_pension(wage: float, sv: SvConfig) -> float:

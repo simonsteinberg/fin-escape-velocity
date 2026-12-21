@@ -7,11 +7,16 @@ mini-job limit, are described in ``docs/specs/income-tax.md``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from finev.config import FinevConfig
-from finev.income_tax import deductible_contributions, total_tax
+from finev.income_tax import (
+    deductible_contributions,
+    old_age_relief,
+    total_tax,
+)
 from finev.models import FilingStatus
 from finev.social_insurance import employee_contributions
 
@@ -29,10 +34,21 @@ class JobCircumstances:
         other_taxable_income: Taxable income (zvE) of the year without the
             job, of both partners together for a couple. It may be negative
             when deductions are left over, which then lower the tax on the job.
+            Take it from :func:`finev.income_tax.person_taxable_income`, also
+            for a person without other income: that gives -36 for the lump sum
+            for special expenses, which the default 0 leaves out.
         status: Single or joint assessment.
         childless: Whether the childless surcharge of care insurance is due.
-        pension_insured: See
+        pension_insured: False for somebody who draws a full old-age pension
+            after the regular retirement age. They pay no pension and
+            unemployment insurance and have no claim to sick pay, see
             :func:`finev.social_insurance.employee_contributions`.
+        relief_year: Calendar year after the 64th birthday of the person with
+            the job, or None without relief, see
+            :func:`finev.income_tax.old_age_relief`.
+        relief_base: Other income of this person that already counts for the
+            relief, see :func:`finev.income_tax.old_age_relief_base`. The job
+            only adds what is left below the maximum.
         index: Factor on all euro limits.
     """
 
@@ -40,7 +56,23 @@ class JobCircumstances:
     status: FilingStatus = FilingStatus.SINGLE
     childless: bool = False
     pension_insured: bool = True
+    relief_year: int | None = None
+    relief_base: float = 0.0
     index: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Reject values that would give a plausible but wrong result.
+
+        Raises:
+            ValueError: If an amount is not finite, ``relief_base`` is
+                negative or ``index`` is not above zero.
+        """
+        if not math.isfinite(self.other_taxable_income):
+            raise ValueError("other_taxable_income must be finite.")
+        if not (math.isfinite(self.relief_base) and self.relief_base >= 0):
+            raise ValueError("relief_base must be finite and not negative.")
+        if not (math.isfinite(self.index) and self.index > 0):
+            raise ValueError("index must be finite and above 0.")
 
 
 def net_monthly_pay(
@@ -85,7 +117,12 @@ def gross_monthly_pay(
 
     Returns:
         Gross monthly pay in euros, zero without net pay.
+
+    Raises:
+        ValueError: If *net* is not finite.
     """
+    if not math.isfinite(net):
+        raise ValueError("net must be finite.")
     if net <= 0:
         return 0.0
     net_of = _net_function(job, config)
@@ -119,6 +156,8 @@ def _net_function(
     other = job.other_taxable_income / job.index
     other_tax = total_tax(other, config, status=job.status)
     allowance = config.est.arbeitnehmer_pauschbetrag_euro
+    relief_base = job.relief_base / job.index
+    other_relief = old_age_relief(relief_base, job.relief_year, config)
 
     def net_of(gross: float) -> float:
         contributions = employee_contributions(
@@ -131,9 +170,14 @@ def _net_function(
         if gross <= config.sv.minijob_grenze_monat_euro:
             return net
         deductible = deductible_contributions(
-            contributions.scaled(_MONTHS), config, sick_pay=True
+            contributions.scaled(_MONTHS), config, sick_pay=job.pension_insured
         )
-        extra = max(gross * _MONTHS - allowance - deductible, 0.0)
+        wages = gross * _MONTHS
+        relief = (
+            old_age_relief(relief_base + wages, job.relief_year, config)
+            - other_relief
+        )
+        extra = max(wages - allowance - deductible - relief, 0.0)
         tax = total_tax(other + extra, config, status=job.status) - other_tax
         return net - tax / _MONTHS
 
@@ -162,6 +206,8 @@ def _solve(
             guess = (low * high_gap - high * low_gap) / (high_gap - low_gap)
         else:
             guess = (low + high) / 2
+            if guess in (low, high):  # no float left between the bounds
+                return high
         gap = function(guess) - target
         if abs(gap) <= _TOLERANCE_EURO:
             return guess

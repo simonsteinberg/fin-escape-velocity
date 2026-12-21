@@ -14,7 +14,8 @@ forecast and remove the tax rate fields.
 ## Requirements added, changed or removed
 
 - Added: INC-01 to INC-05 (tax), INC-06 to INC-09 (taxable income), INC-10 to INC-14
-  (contributions), INC-15 (net and gross pay), INC-16 (index)
+  (contributions), INC-15 (net and gross pay), INC-16 (index),
+  INC-17 (relief for people above 64)
 - Changed: none
 - Removed: none
 
@@ -36,6 +37,10 @@ No forecast result and nothing in the web app changes.
   costs the employee 3.6% and earns pension points.
 - **The taxed share of a VBL pension is an argument.** It depends on the contributions of
   each person, so there is no value that fits everybody.
+- **The relief for people above 64 takes the calendar year after the 64th birthday.** The law
+  fixes percentage and maximum by it. Payouts taxed with the Ertragsanteil are a field of
+  their own, because they get no relief. The trade-off is that the caller must split a VBL
+  pension.
 
 ## Open questions
 
@@ -45,7 +50,7 @@ pension, and whether the limits grow with inflation or with wages.
 ## Tasks
 
 - [x] Read and record the sources
-- [x] Write the area spec and the failing tests for INC-01 to INC-16
+- [x] Write the area spec and the failing tests for INC-01 to INC-17
 - [x] Add the constants and their validation
 - [x] Add the tax, contribution and net pay modules
 - [x] Compare with the official calculator and the official tables

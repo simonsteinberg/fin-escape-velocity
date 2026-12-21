@@ -45,7 +45,8 @@ def test_contributions_stop_at_the_ceilings() -> None:
 def test_no_pension_contribution_after_the_retirement_age() -> None:
     paid = employee_contributions(3_000, CONFIG, pension_insured=False)
     assert paid.pension == paid.unemployment == 0.0
-    assert paid.total == pytest.approx(316.50)
+    assert paid.health == pytest.approx(253.50)  # (14.0 % + 2.9 %) / 2
+    assert paid.care == pytest.approx(54.00)
     mini = employee_contributions(500, CONFIG, pension_insured=False)
     assert mini.total == 0.0
 
@@ -142,6 +143,18 @@ def test_pensions_share_one_ceiling() -> None:
     assert paid.care == pytest.approx(5_812.50 * 0.036)
     capped = pensioner_contributions(9_000, 0, CONFIG)
     assert capped.health == pytest.approx(5_812.50 * 0.0875)
+
+
+@pytest.mark.spec("INC-14")
+def test_allowance_is_deducted_before_the_ceiling() -> None:
+    # Example 2 of the leaflet of Techniker Krankenkasse for 2026: health
+    # 14.6 % and 2.69 % on 1,500 euros, care 4.2 %.
+    sv = replace(CONFIG.sv, kranken_zusatzbeitragssatz=0.0269)
+    config = replace(CONFIG, sv=sv)
+    both = pensioner_contributions(4_312.50, 1_800, config, childless=True)
+    state = pensioner_contributions(4_312.50, 0, config, childless=True)
+    assert both.health - state.health == pytest.approx(219.00 + 40.35)
+    assert both.care - state.care == pytest.approx(63.00)
 
 
 @pytest.mark.spec("INC-16")

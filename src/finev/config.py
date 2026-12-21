@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import pairwise
@@ -204,6 +206,11 @@ class EstConfig:
             pension by the year it starts (§ 22 Nr. 1 EStG).
         ertragsanteil_ab_rentenbeginn_alter: Taxable share of a pension from
             taxed contributions by the age at its start (§ 22 Nr. 1 EStG).
+        altersentlastung_satz_ab_jahr: Relief for people above 64 as a share of
+            wages and fully taxed payouts, by the calendar year after the 64th
+            birthday (§ 24a EStG).
+        altersentlastung_hoechstbetrag_euro_ab_jahr: Highest relief per person
+            and year, by the same calendar year.
     """
 
     grundfreibetrag_euro: float
@@ -228,6 +235,8 @@ class EstConfig:
     krankengeld_kuerzung: float
     besteuerungsanteil_ab_rentenbeginn_jahr: StepTable
     ertragsanteil_ab_rentenbeginn_alter: StepTable
+    altersentlastung_satz_ab_jahr: StepTable
+    altersentlastung_hoechstbetrag_euro_ab_jahr: StepTable
 
 
 @dataclass(frozen=True)
@@ -243,6 +252,8 @@ class SvConfig:
             together.
         kranken_beitragssatz: General health insurance rate, both halves
             together.
+        kranken_beitragssatz_ermaessigt: Reduced health insurance rate for
+            members without a claim to sick pay, both halves together.
         kranken_zusatzbeitragssatz: Average additional health insurance rate.
         pflege_beitragssatz: Care insurance, without the childless surcharge.
         pflege_kinderlosenzuschlag: Surcharge for childless members.
@@ -264,6 +275,7 @@ class SvConfig:
     rente_beitragssatz: float
     arbeitslosen_beitragssatz: float
     kranken_beitragssatz: float
+    kranken_beitragssatz_ermaessigt: float
     kranken_zusatzbeitragssatz: float
     pflege_beitragssatz: float
     pflege_kinderlosenzuschlag: float
@@ -558,6 +570,14 @@ def _parse_est(raw: dict[str, Any]) -> EstConfig:
         ertragsanteil_ab_rentenbeginn_alter=_require_step_table(
             raw, "EST_ERTRAGSANTEIL_AB_RENTENBEGINN_ALTER"
         ),
+        altersentlastung_satz_ab_jahr=_require_step_table(
+            raw, "EST_ALTERSENTLASTUNG_SATZ_AB_JAHR"
+        ),
+        altersentlastung_hoechstbetrag_euro_ab_jahr=_require_step_table(
+            raw,
+            "EST_ALTERSENTLASTUNG_HOECHSTBETRAG_EURO_AB_JAHR",
+            check=_require_non_negative,
+        ),
     )
 
 
@@ -569,6 +589,9 @@ def _parse_sv(raw: dict[str, Any]) -> SvConfig:
             raw, "SV_ARBEITSLOSEN_BEITRAGSSATZ"
         ),
         kranken_beitragssatz=_require_float(raw, "SV_KRANKEN_BEITRAGSSATZ"),
+        kranken_beitragssatz_ermaessigt=_require_float(
+            raw, "SV_KRANKEN_BEITRAGSSATZ_ERMAESSIGT"
+        ),
         kranken_zusatzbeitragssatz=_require_float(
             raw, "SV_KRANKEN_ZUSATZBEITRAGSSATZ"
         ),
@@ -696,6 +719,8 @@ def _require_float(raw: dict[str, Any], key: str) -> float:
     value = raw[key]
     if not isinstance(value, (int, float)):
         raise ValueError(f"Config value for {key} must be a number.")
+    if not math.isfinite(value):
+        raise ValueError(f"Config value for {key} must be finite.")
     return float(value)
 
 
@@ -706,8 +731,16 @@ def _require_int(raw: dict[str, Any], key: str) -> int:
     return int(value)
 
 
-def _require_step_table(raw: dict[str, Any], key: str) -> StepTable:
-    """Read a table of shares whose keys are ascending whole numbers."""
+def _require_step_table(
+    raw: dict[str, Any],
+    key: str,
+    *,
+    check: Callable[[float, str], None] | None = None,
+) -> StepTable:
+    """Read a table whose keys are ascending whole numbers.
+
+    ``check`` tests every value. Without it, values must be shares.
+    """
     if key not in raw:
         raise KeyError(f"Config missing required key: {key}")
     table = raw[key]
@@ -718,7 +751,7 @@ def _require_step_table(raw: dict[str, Any], key: str) -> StepTable:
         raise ValueError(f"Rows of {key} must be in ascending order.")
     values = tuple(_require_float(table, start) for start in table)
     for start, value in zip(starts, values, strict=True):
-        _require_fraction(value, f"{key} from {start}")
+        (check or _require_fraction)(value, f"{key} from {start}")
     return StepTable(starts=starts, values=values)
 
 
@@ -806,6 +839,11 @@ def _validate_est(est: EstConfig) -> None:
         < est.zone_4_bis_euro
     ):
         raise ValueError("EST tariff zones must be in ascending order.")
+    if (
+        est.altersentlastung_satz_ab_jahr.starts
+        != est.altersentlastung_hoechstbetrag_euro_ab_jahr.starts
+    ):
+        raise ValueError("Both EST_ALTERSENTLASTUNG tables need equal years.")
 
 
 def _validate_sv(sv: SvConfig) -> None:
@@ -814,6 +852,7 @@ def _validate_sv(sv: SvConfig) -> None:
         "rente_beitragssatz",
         "arbeitslosen_beitragssatz",
         "kranken_beitragssatz",
+        "kranken_beitragssatz_ermaessigt",
         "kranken_zusatzbeitragssatz",
         "pflege_beitragssatz",
         "pflege_kinderlosenzuschlag",

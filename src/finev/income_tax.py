@@ -32,13 +32,20 @@ class PersonIncome:
         state_pension_tax_free: The part of it that stays free of tax, see
             :func:`state_pension_tax_free`.
         payouts_taxable: Taxable part of occupational pensions and subsidised
-            payouts (§ 22 Nr. 5 EStG), see :func:`taxable_payout`.
+            payouts (§ 22 Nr. 5 EStG), see :func:`taxable_payout`. The relief
+            for people above 64 counts all of it, so for them the part taxed
+            with the Ertragsanteil belongs into the next field.
+        ertragsanteil_taxable: Taxable part of payouts taxed with the
+            Ertragsanteil, which is
+            ``taxable_payout(amount * (1 - untaxed_share), 0.0, ...)``. It is
+            taxed like ``payouts_taxable`` but gets no relief.
     """
 
     wages: float = 0.0
     state_pension: float = 0.0
     state_pension_tax_free: float = 0.0
     payouts_taxable: float = 0.0
+    ertragsanteil_taxable: float = 0.0
 
 
 def income_tax(
@@ -244,11 +251,62 @@ def deductible_contributions(
     return contributions.pension + max(basic, min(other, cap))
 
 
+def old_age_relief(
+    base: float,
+    relief_year: int | None,
+    config: FinevConfig,
+    *,
+    index: float = 1.0,
+) -> float:
+    """Return the relief for people above 64 (Altersentlastungsbetrag).
+
+    The year fixes the percentage and the maximum for life (§ 24a EStG).
+
+    Args:
+        base: Income of one person that counts, see
+            :func:`old_age_relief_base`.
+        relief_year: Calendar year after the person's 64th birthday, which is
+            the first year with the relief. None means no relief, so pass None
+            for all earlier years.
+        config: Loaded configuration.
+        index: Factor on the maximum.
+
+    Returns:
+        Relief in euros per year, not rounded.
+    """
+    if relief_year is None:
+        return 0.0
+    rate = config.est.altersentlastung_satz_ab_jahr.at(relief_year)
+    limits = config.est.altersentlastung_hoechstbetrag_euro_ab_jahr
+    return min(max(base, 0.0) * rate, limits.at(relief_year) * index)
+
+
+def old_age_relief_base(
+    income: PersonIncome, config: FinevConfig, *, index: float = 1.0
+) -> float:
+    """Return the income that counts for :func:`old_age_relief`.
+
+    Args:
+        income: Gross income of the person in the year.
+        config: Loaded configuration.
+        index: Factor on the lump sum for pensions.
+
+    Returns:
+        Gross wages and fully taxed payouts in euros. The state pension and
+        payouts taxed with the Ertragsanteil do not count. The lump sum for
+        pensions lowers those two first.
+    """
+    return income.wages + min(
+        income.payouts_taxable, _net_pensions(income, config, index)
+    )
+
+
 def person_taxable_income(
     income: PersonIncome,
     deductible: float,
     config: FinevConfig,
     *,
+    relief_year: int | None = None,
     index: float = 1.0,
 ) -> float:
     """Return one person's part of the taxable income (zvE).
@@ -260,6 +318,8 @@ def person_taxable_income(
         income: Gross income of the person in the year.
         deductible: Result of :func:`deductible_contributions`.
         config: Loaded configuration.
+        relief_year: Calendar year after this person's 64th birthday, or None
+            without relief, see :func:`old_age_relief`.
         index: Factor on the allowances.
 
     Returns:
@@ -267,18 +327,32 @@ def person_taxable_income(
         which lowers the joint income of a couple.
     """
     est = config.est
-    pensions = (
-        max(income.state_pension - income.state_pension_tax_free, 0.0)
-        + income.payouts_taxable
-    )
     wages = max(income.wages - est.arbeitnehmer_pauschbetrag_euro * index, 0.0)
-    pensions = max(pensions - est.renten_pauschbetrag_euro * index, 0.0)
+    relief = old_age_relief(
+        old_age_relief_base(income, config, index=index),
+        relief_year,
+        config,
+        index=index,
+    )
     return (
         wages
-        + pensions
+        + _net_pensions(income, config, index)
+        - relief
         - deductible
         - est.sonderausgaben_pauschbetrag_euro * index
     )
+
+
+def _net_pensions(
+    income: PersonIncome, config: FinevConfig, index: float
+) -> float:
+    """Return the taxable pensions and payouts less their lump sum."""
+    pensions = (
+        max(income.state_pension - income.state_pension_tax_free, 0.0)
+        + income.payouts_taxable
+        + income.ertragsanteil_taxable
+    )
+    return max(pensions - config.est.renten_pauschbetrag_euro * index, 0.0)
 
 
 def _scale(status: FilingStatus, index: float) -> float:
