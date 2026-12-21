@@ -11,6 +11,12 @@ import pytest
 from finev.forecast import forecast_wealth
 from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import Asset, AssetType, UserProfile
+from finev.retirement import (
+    WITHDRAWAL_LIMIT,
+    EarliestAge,
+    HighestWithdrawal,
+    RetirementAnswers,
+)
 from finev.ui_view import (
     SERIES_COLOR_COUNT,
     add_total_range,
@@ -24,6 +30,7 @@ from finev.ui_view import (
     forecast_csv,
     forecast_table_columns,
     inline_logo_svg,
+    retirement_texts,
     yearly_display_frame,
     yearly_total_range,
 )
@@ -454,3 +461,77 @@ def test_yearly_range_uses_the_rows_of_the_yearly_view() -> None:
 
     assert sampled["upper"].tolist() == [0, 11, 23]
     assert sampled["lower"].tolist() == [-1, 10, 22]
+
+
+_RETIREMENT_PROFILE = UserProfile(
+    current_age_years=60, retirement_age=65, end_age=90
+)
+
+
+@pytest.mark.parametrize(
+    ("language", "texts"),
+    [
+        (
+            "en",
+            (
+                "63",
+                "Worst case: no age up to 90. Best case: 60 (right away). "
+                "Later is not always better: at 70 you would have to borrow.",
+                "2,430 EUR",
+                "Worst case: less than 10 EUR. "
+                "Best case: 1,000,000,000 EUR or more.",
+            ),
+        ),
+        (
+            "de",
+            (
+                "63",
+                "Schlechtester Fall: kein Alter bis 90. Bester Fall: 60 (ab "
+                "sofort). Später ist nicht immer besser: Mit 70 müsstest du "
+                "dir Geld leihen.",
+                "2,430 EUR",
+                "Schlechtester Fall: weniger als 10 EUR. "
+                "Bester Fall: 1,000,000,000 EUR oder mehr.",
+            ),
+        ),
+    ],
+)
+@pytest.mark.spec("RET-07")
+def test_retirement_texts_name_every_case(
+    language: str, texts: tuple[str, ...]
+) -> None:
+    answers = RetirementAnswers(
+        EarliestAge(normal=63, worst=None, best=60, fails_again_at=70),
+        HighestWithdrawal(normal=2_430, worst=0, best=WITHDRAWAL_LIMIT),
+        has_range=True,
+    )
+
+    result = retirement_texts(
+        answers, _RETIREMENT_PROFILE, make_translator(language)
+    )
+
+    assert (
+        result.age,
+        result.age_note,
+        result.withdrawal,
+        result.withdrawal_note,
+    ) == texts
+
+
+@pytest.mark.spec("RET-07")
+def test_retirement_texts_without_bounds_or_a_solution() -> None:
+    answers = RetirementAnswers(
+        EarliestAge(normal=None, worst=None, best=None, fails_again_at=None),
+        HighestWithdrawal(normal=0, worst=0, best=0),
+        has_range=False,
+    )
+
+    result = retirement_texts(
+        answers, _RETIREMENT_PROFILE, make_translator("en")
+    )
+
+    assert (result.age, result.age_note) == ("no age up to 90", "")
+    assert (result.withdrawal, result.withdrawal_note) == (
+        "less than 10 EUR",
+        "",
+    )

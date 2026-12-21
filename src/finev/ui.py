@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from nicegui import ui
+from nicegui import background_tasks, ui
 
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
@@ -48,6 +49,8 @@ from finev.profile_store import (
 from finev.profile_store import (
     normalize_profile_name as _normalize_profile_name,
 )
+from finev.retirement import RetirementAnswers
+from finev.retirement import search_answers as _search_answers
 from finev.ui_config import (
     ColorScheme,
     UiConfig,
@@ -173,6 +176,9 @@ from finev.ui_view import (
     inline_logo_svg as _inline_logo_svg,
 )
 from finev.ui_view import (
+    retirement_texts as _retirement_texts,
+)
+from finev.ui_view import (
     theme_css as _theme_css,
 )
 from finev.ui_view import (
@@ -184,9 +190,14 @@ from finev.ui_view import (
 from finev.ui_view import (
     yearly_total_range as _yearly_total_range,
 )
+from finev.uncertainty import ForecastInputs
 from finev.uncertainty import total_range as _total_range
 
 _logger = logging.getLogger(__name__)
+
+#: Pause before the retirement search starts. The browser gets the new chart
+#: first, and several quick edits start only one search.
+_RETIREMENT_SEARCH_DELAY_S = 0.3
 
 #: Messages about a moved autosave file that no browser has shown yet. The
 #: request that moves the file can come from a health check or a prefetch.
@@ -1133,6 +1144,11 @@ class _WealthPage:
     state_pension_adjustment_rate_upper: ui.number
     assets_container: ui.column
     summary_label: ui.label
+    retirement_age_answer: ui.label
+    retirement_age_note: ui.label
+    max_withdrawal_caption: ui.label
+    max_withdrawal_answer: ui.label
+    max_withdrawal_note: ui.label
     chart: ui.echart
     table: ui.table
     profile_name_input: ui.input
@@ -1173,6 +1189,11 @@ class _WealthPage:
         )
         self.log_scale: bool = _load_log_scale(cached_state)
         self._age_dependent_notes: list[Callable[[], None]] = []
+        self._retirement_search: asyncio.Task[None] | None = None
+        #: The last answers and the inputs they belong to.
+        self._retirement_answers: (
+            tuple[ForecastInputs, RetirementAnswers] | None
+        ) = None
 
     def _protect_cache(self, load_error: Exception) -> str | None:
         """Make sure autosave cannot replace a file that did not load.
@@ -1768,9 +1789,92 @@ class _WealthPage:
             if refresh is not None:
                 self._age_dependent_notes.append(refresh)
 
-    def _build_forecast_inputs(
-        self,
-    ) -> tuple[UserProfile, list[Asset], WithdrawalPlan]:
+    # ── "When can I retire?" ──────────────────
+    def _build_retirement_answers(self) -> None:
+        """Build the two answers above the chart, still without content."""
+        _panel_header(self.t("retire.title"), self.t("retire.help"), level=3)
+        with ui.element("div").classes("fev-answers").props("role=status"):
+            with ui.element("div"):
+                ui.label(self.t("retire.age")).classes("text-xs fev-muted")
+                self.retirement_age_answer = ui.label().classes("fev-answer")
+                self.retirement_age_note = ui.label().classes("fev-note")
+            with ui.element("div"):
+                self.max_withdrawal_caption = ui.label().classes(
+                    "text-xs fev-muted"
+                )
+                self.max_withdrawal_answer = ui.label().classes("fev-answer")
+                self.max_withdrawal_note = ui.label().classes("fev-note")
+
+    def _drop_retirement_answers(self) -> None:
+        """Stop a running search and take outdated answers off the page."""
+        if self._retirement_search is not None:
+            self._retirement_search.cancel()
+            self._retirement_search = None
+        self.max_withdrawal_caption.text = self.t("retire.withdrawal")
+        for answer in (self.retirement_age_answer, self.max_withdrawal_answer):
+            answer.text = self.t("retire.unavailable")
+        for note in (self.retirement_age_note, self.max_withdrawal_note):
+            note.text = ""
+
+    def _show_retirement_answers(
+        self, profile: UserProfile, answers: RetirementAnswers
+    ) -> None:
+        """Show finished answers."""
+        texts = _retirement_texts(answers, profile, self.t)
+        self.retirement_age_answer.text = texts.age
+        self.retirement_age_note.text = texts.age_note
+        self.max_withdrawal_answer.text = texts.withdrawal
+        self.max_withdrawal_note.text = texts.withdrawal_note
+
+    def _refresh_retirement_answers(self, inputs: ForecastInputs) -> None:
+        """Answer both questions for valid inputs, in the background.
+
+        Args:
+            inputs: Inputs for which the forecast has just succeeded.
+        """
+        profile = inputs[0]
+        if profile.retirement_age > profile.current_age_years:
+            self.max_withdrawal_caption.text = self.t(
+                "retire.withdrawal_at"
+            ).format(age=profile.retirement_age)
+        known = self._retirement_answers
+        if known is not None and known[0] == inputs:
+            self._show_retirement_answers(profile, known[1])
+            return
+        for answer in (self.retirement_age_answer, self.max_withdrawal_answer):
+            answer.text = self.t("retire.pending")
+        self._retirement_search = background_tasks.create(
+            self._search_retirement_answers(inputs),
+            name="retirement search",
+        )
+
+    async def _search_retirement_answers(self, inputs: ForecastInputs) -> None:
+        """Run the search in small steps, so that the page keeps reacting.
+
+        A new forecast cancels this task (:meth:`_drop_retirement_answers`),
+        so it can only ever show answers for the inputs on the page.
+        """
+        await asyncio.sleep(_RETIREMENT_SEARCH_DELAY_S)
+        search = _search_answers(*inputs)
+        try:
+            while True:
+                next(search)
+                await asyncio.sleep(0)
+                if self.retirement_age_answer.is_deleted:
+                    return
+        except StopIteration as finished:
+            answers: RetirementAnswers = finished.value
+        except Exception:
+            # Another age or withdrawal can fail where the entered one works,
+            # for example with an amount that gets too large.
+            self._retirement_search = None
+            self._drop_retirement_answers()
+            _logger.exception("The retirement search failed")
+            return
+        self._retirement_answers = (inputs, answers)
+        self._show_retirement_answers(inputs[0], answers)
+
+    def _build_forecast_inputs(self) -> ForecastInputs:
         """Assemble the forecast inputs from the current widget values.
 
         Reads the profile, asset rows, and withdrawal/state-pension inputs and
@@ -1833,6 +1937,7 @@ class _WealthPage:
 
     def run_forecast(self) -> None:
         """Run the forecast and update the UI outputs."""
+        self._drop_retirement_answers()
         try:
             profile, assets, withdrawal = self._build_forecast_inputs()
             # State-pension estimates (display-only). The business math lives
@@ -1949,6 +2054,7 @@ class _WealthPage:
                 lower=_format_currency(lower, ""),
                 upper=_format_currency(upper, profile.currency),
             )
+        self._refresh_retirement_answers((profile, assets, withdrawal))
         self._save_state()
 
     def export_forecast_csv(self) -> None:
@@ -2350,6 +2456,7 @@ class _WealthPage:
                                     e.value
                                 ),
                             ).props("dense")
+                        self._build_retirement_answers()
                         # Tight margins keep the age axis in view on laptops.
                         ui.label(self.t("disclaimer.notice")).classes(
                             "text-xs fev-muted -my-2"

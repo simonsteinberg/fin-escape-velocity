@@ -289,6 +289,21 @@ body {
   border-top: 1px solid var(--border);
 }
 .fev-muted { color: var(--ink-muted); }
+/* "When can I retire?": two answers side by side, or stacked when
+ * narrow. A note keeps its line while it is empty, so the chart below
+ * does not jump. */
+.fev-answers {
+  display: grid; gap: var(--space-2) var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.fev-answer {
+  font-size: 19px; line-height: 26px; font-weight: var(--weight-bold);
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.fev-note {
+  min-height: 16px; font-size: 12px; line-height: 16px;
+  color: var(--ink-muted);
+}
 
 /* Quasar surfaces. */
 .q-card, .q-menu {

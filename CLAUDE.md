@@ -37,8 +37,12 @@ go only in the token blocks of `static/theme.css`.
 | `config.py` | Loads and validates `config.json` |
 | `forecast.py` | Engine: deterministic monthly projection, returns a DataFrame |
 | `uncertainty.py` | Worst and best case of the total: reruns the forecast at the ends of the rate bounds |
+| `retirement.py` | Earliest retirement age and highest withdrawal without borrowing; pauses after every engine run |
 | `pension.py` | DRV state-pension estimates (display only) |
 | `altersvorsorge.py` | Altersvorsorgedepot rules (sources in `docs/sources/altersvorsorgedepot.md`) |
+| `income_tax.py` | Income tax and surcharge (sources in `docs/sources/income-tax.md`); not used by the forecast yet |
+| `social_insurance.py` | Social contributions; not used by the forecast yet |
+| `net_pay.py` | Net pay of a job and its inverse; not used by the forecast yet |
 | `ui_state.py` | UI defaults, JSON persistence, coercion, row to `Asset` conversion |
 | `ui_view.py` | Currency formatting, chart options, yearly display frame, loaders for `static/` |
 | `static/` | `favicon.svg`, `theme.css` (design tokens, widget styles), `frame.js` (section rail, chart colors) |
@@ -46,7 +50,7 @@ go only in the token blocks of `static/theme.css`.
 | `profile_store.py` | Named settings profiles behind the `ProfileStore` ABC (`LocalDiskProfileStore`) |
 | `ui_config.py` | Loads and validates `ui_config.json` (layout width, color scheme) |
 | `ui.py` | NiceGUI page: `_WealthPage` controller; `build_wealth_page()` is the entry point |
-| `app.py` | Server launcher: free port in 8081 to 8130, or `WEALTH_APP_PORT` |
+| `app.py` | Server launcher on `127.0.0.1`: free port in 8081 to 8130 (or `WEALTH_APP_PORT`); opens the browser unless `WEALTH_APP_OPEN_BROWSER=0` |
 | `cli.py` | Console entry point: default scenario, prints yearly totals |
 | `greet.py` | `finev-version` script; `get_version()` reads the installed package metadata |
 

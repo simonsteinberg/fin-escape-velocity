@@ -12,16 +12,25 @@ version is retired.
 
 ### Added
 
+- **When can I retire?** above the chart: the earliest retirement age, and the highest
+  monthly withdrawal at your retirement age, at which you never borrow money for living
+  costs. With bounds on the rates you also see the worst and the best case.
 - New asset type **Part-time income**: a monthly income after taxes between a start and
   an end age. The amount is in today's money and rises with inflation. In retirement it
   covers living costs first, and the rest repays debt or is invested. Before retirement
   it is invested in full.
+- A calculator for income tax, solidarity surcharge, social contributions and net or gross
+  pay by the law of 2026 ([docs/specs/income-tax.md](docs/specs/income-tax.md)). The
+  forecast does not use it yet, so no result changes.
 - `mise run spec-check`, also part of `mise run check` and CI: every requirement in
   `docs/specs/` needs a test marked with its ID, or a place on the list in
   `docs/specs/untested.md`.
 
 ### Changed
 
+- `mise run app` prints a single URL and opens it in the default browser, on WSL the
+  Windows one. Set `WEALTH_APP_OPEN_BROWSER=0` to start without a browser. The app now
+  listens on `127.0.0.1` only, so other devices on the network can no longer reach it.
 - Split the design document into `docs/ARCHITECTURE.md` and one spec per area in
   `docs/specs/`, without changing any rule. Every requirement has a new stable ID;
   `docs/specs/README.md` maps the old numbers to the new ones. The template for
@@ -33,6 +42,16 @@ version is retired.
   shares for this is taxed as usual. A bAV, a Notgroschen and an Altersvorsorgedepot are
   never used, and investment loans keep their own repayment plan. **Existing forecasts
   with debt show other numbers.** Forecasts that never have debt stay the same.
+
+### Fixed
+
+- `config.json` values that are not finite (`NaN` or `Infinity`) are rejected. Before, the
+  app loaded some of them without an error.
+- `mise run app` moves on to the next free port when its first one is in use. It used to
+  stop with "address already in use".
+- Keeping the Notgroschen at its inflation-adjusted level no longer causes debt when
+  the other assets cover the top-up before tax but not after it. The top-up is now
+  skipped in such a month.
 
 ## [0.7.0] - 2026-12-20
 

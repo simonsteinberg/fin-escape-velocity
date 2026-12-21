@@ -33,7 +33,8 @@ class _Case(Enum):
     FAVOURABLE = "favourable"
 
 
-_Inputs = tuple[UserProfile, list[Asset], WithdrawalPlan]
+#: Arguments of one forecast run.
+ForecastInputs = tuple[UserProfile, list[Asset], WithdrawalPlan]
 
 
 def _pick(
@@ -131,7 +132,9 @@ def _cases_for(assets: list[Asset]) -> list[tuple[_Case, _Case]]:
     return cases
 
 
-def _inputs_for(inputs: _Inputs, case: _Case, inflation: _Case) -> _Inputs:
+def _inputs_for(
+    inputs: ForecastInputs, case: _Case, inflation: _Case
+) -> ForecastInputs:
     """Return the forecast inputs of a case.
 
     Args:
@@ -150,6 +153,30 @@ def _inputs_for(inputs: _Inputs, case: _Case, inflation: _Case) -> _Inputs:
         [_asset_for(asset, case) for asset in assets],
         withdrawal,
     )
+
+
+def bounded_cases(
+    profile: UserProfile,
+    assets: Iterable[Asset],
+    withdrawal: WithdrawalPlan | None = None,
+) -> list[ForecastInputs]:
+    """Return the inputs of every case, without bounds and without repeats.
+
+    Args:
+        profile: User profile, with optional inflation bounds.
+        assets: Asset definitions, with optional gain bounds.
+        withdrawal: Withdrawal plan, with optional pension adjustment bounds.
+
+    Returns:
+        The normal case first, then the cases in which a bound moves a rate.
+    """
+    inputs = (profile, list(assets), withdrawal or WithdrawalPlan())
+    cases = [_inputs_for(inputs, _Case.NORMAL, _Case.NORMAL)]
+    for case, inflation in _cases_for(inputs[1]):
+        case_inputs = _inputs_for(inputs, case, inflation)
+        if case_inputs not in cases:
+            cases.append(case_inputs)
+    return cases
 
 
 def total_range(
@@ -176,16 +203,14 @@ def total_range(
         A frame with the columns ``lower`` and ``upper`` and the index of
         ``base``, or ``None`` when no bound moves a rate.
     """
-    inputs = (profile, list(assets), withdrawal or WithdrawalPlan())
-    done = [_inputs_for(inputs, _Case.NORMAL, _Case.NORMAL)]
-    totals = [base["total"]]
-    for case, inflation in _cases_for(inputs[1]):
-        case_inputs = _inputs_for(inputs, case, inflation)
-        if case_inputs not in done:
-            done.append(case_inputs)
-            totals.append(forecast_wealth(*case_inputs)["total"])
-    if len(totals) == 1:
+    # The normal case is the base forecast, which has already been run.
+    others = bounded_cases(profile, assets, withdrawal)[1:]
+    if not others:
         return None
+    totals = [
+        base["total"],
+        *(forecast_wealth(*inputs)["total"] for inputs in others),
+    ]
     runs = pd.concat(totals, axis="columns")
     return pd.DataFrame(
         {

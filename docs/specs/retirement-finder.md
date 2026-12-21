@@ -1,0 +1,138 @@
+# When can I retire?
+
+## Purpose
+
+Two answers above the chart: the earliest retirement age, and the highest withdrawal at
+the entered retirement age, at which the plan never borrows for living costs.
+
+## Inputs and defaults
+
+None of its own. The search uses the inputs of the page and never changes them.
+
+## Rules
+
+### What works
+
+A plan **works** if it never borrows for living costs until the end age: in every
+retirement month, the pensions, the other income and the withdrawable assets cover the
+withdrawal of that month (`forecast.borrows_for_living_costs`).
+
+- **Borrowing counts, not the total.** Borrowed living costs count even if the debt is
+  repaid or capped later ([debt.md](debt.md#rules)).
+- **Other debt does not count by itself.** A purchase or a loan payment
+  ([investments.md](investments.md#rules)) can cause debt and a negative total while the
+  pensions still pay the living costs. It counts from the moment it leaves too little for
+  them, because the money was spent or repays the debt.
+- **Protected money is not available:** a Notgroschen, and a bAV or an
+  Altersvorsorgedepot outside its payout, as in every withdrawal
+  ([withdrawals.md](withdrawals.md#rules)).
+- **Rounding.** Less than one cent over the whole plan does not count.
+
+Without living costs nothing can be borrowed for them, so a withdrawal of 0 always works.
+
+### Earliest retirement age
+
+The first whole year of age that works with the entered withdrawal, from the current age
+to the end age. All ages are tried in this order, so no earlier one works.
+
+- The current age means "right away". This is also the answer for someone who has
+  already retired and whose plan works.
+- Contributions run until the tested age, or longer for a depot that keeps paying after an
+  early retirement ([altersvorsorgedepot.md](altersvorsorgedepot.md)). All other inputs
+  stay as entered, also the start ages of pensions, payouts and part-time income. The
+  early-retirement penalty of the state pension depends on its own start age.
+- Retiring at the end age means one month of living costs. If even that does not work,
+  the answer is "no age up to the end age".
+- **A later age can fail again.** Example without growth: 6,000 EUR in Cash, a withdrawal
+  of 100 EUR, and 5,000 EUR a month into a Notgroschen that is topped up by 12% a year.
+  Retiring at 60 works until 64. One more year of work makes the Notgroschen so large that
+  its top-ups use up the cash. The page shows the earliest age and names the first later
+  age that fails (normal case only).
+
+### Highest withdrawal
+
+The highest monthly withdrawal in today's money that works at the entered retirement age,
+in steps of 10 (`WITHDRAWAL_STEP`). It is rounded down, so the shown amount itself has
+been tried and works. The entered withdrawal has no influence.
+
+- **0 means less than one step.** The page then says "less than 10 EUR".
+- **No upper limit.** The search stops at 1,000,000,000 (`WITHDRAWAL_LIMIT`), and the page
+  says "or more".
+- **A higher amount can work where a lower one fails**, because it leaves too little
+  for a top-up of a Notgroschen, which is then skipped. The search first finds the highest amount for the same plan
+  without top-ups by bisection. That plan always has at least as much money for living
+  costs, so no higher amount can work. From there, every step of the real plan is tried
+  downwards.
+- **Assumption.** The bisection assumes that, without top-ups, spending more never
+  leaves more money later. This could fail in theory when the assets run empty in between,
+  because later income is then spread differently across them. If it did, a higher amount
+  might exist, but the shown amount itself still works. No such plan is known.
+
+### Worst and best case
+
+If a bound moves a rate, both searches run for every case of the total's range
+(`uncertainty.bounded_cases`, [uncertainty.md](uncertainty.md#calculation)): the normal
+one and two more, or four more with an active part-time income. The worst case is the
+latest age and the lowest withdrawal of all cases, the best case the earliest age and the
+highest withdrawal. The worst case is "no age" as soon as one case has none.
+
+### Display in the web app
+
+The answers stand between the summary line and the chart, side by side or stacked when
+narrow, with a help icon that explains the rule and its limits.
+
+- **The chart comes first.** The search (`retirement.search_answers`) is a generator that
+  pauses after every forecast. The page runs it as a background task on the event loop,
+  0.3 seconds after the chart, and lets other events pass at each pause. Until it is done,
+  the page says "Calculating ...".
+- **Only current answers are shown.** Every new forecast first stops the running search
+  and removes the answers. With invalid inputs, or if the search itself fails, the page
+  says "Not available for these inputs". Unchanged inputs, for example after a switch to
+  the log scale, get the known answers back without a new search.
+
+The answers are not saved and not part of the CSV export or the CLI.
+
+## Decisions
+
+- **The rule is about borrowing for living costs, not about the total.** A total above
+  zero can hide months of borrowing, and a total below zero can come from a purchase.
+- **Rejected: bisection over the ages.** It misses the earliest age when a later one
+  fails.
+- **Rejected: a button.** The answers would be missing until someone looks for them.
+- **Rejected: a thread or a process for the search.** A thread competes for the same
+  interpreter lock, and a process needs all inputs and is harder to stop. The cost is
+  that one search step can delay another event.
+
+## Requirements
+
+- **RET-01** The app shows the earliest whole-year retirement age, from the current age to
+  the end age, at which the entered withdrawal never needs borrowing for living costs. It
+  says so if there is none.
+- **RET-02** The app shows the highest monthly withdrawal in today's money that never
+  needs borrowing for living costs at the entered retirement age
+  ([assumption](#highest-withdrawal)). It is rounded down to a multiple of 10 and the
+  shown amount itself works. An amount below 10 and one without an upper limit are named
+  as such.
+- **RET-03** Borrowing for living costs counts even if it is repaid later. Debt from a
+  purchase or a loan payment counts only once it leaves too little for living costs.
+- **RET-04** Both answers are right for plans in which a later age or a higher withdrawal
+  works differently from its neighbours: no earlier age works, and the first later age that
+  fails is named. They match trying every value in random plans.
+- **RET-05** With bounds, the worst and the best case are the extremes of the cases used
+  for the range of the total, and the normal answer lies within them.
+- **RET-06** The search changes no input. It works for people who have already retired,
+  for start months within a year and for an end age right after the current age.
+- **RET-07** The page shows the answers, the worst and best case and the rule above the
+  chart, in English and German, also at 390px.
+- **RET-08** The chart is updated before the search starts. An edit stops the running
+  search, and the page never shows answers for other inputs than the current ones, also not
+  after an input error.
+
+## Out of scope
+
+- Probabilities, and the order of good and bad years. All rates are fixed.
+- Finding a different saving rate, pension start age or asset mix.
+
+## Sources
+
+None. The rule is a choice of this app and uses no tax figures of its own.

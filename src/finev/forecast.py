@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -37,6 +37,10 @@ if TYPE_CHECKING:
 #: Column with the allowances and the tax refund of an Altersvorsorgedepot in
 #: the month they are credited; present only while such a depot is active.
 DEPOT_SUBSIDY_COLUMN = "depot_subsidy"
+
+#: Living costs below this sum over the whole plan do not count as borrowed:
+#: no smaller amount can be paid, and rounding errors must not count.
+_SMALLEST_PAYMENT = 0.01
 
 
 @dataclass(frozen=True)
@@ -701,7 +705,9 @@ class _MonthlyState:
 
     ``debt`` is the outstanding borrowed amount (a non-negative number) that
     accrues once withdrawals exhaust the assets; total wealth is the asset sum
-    minus this debt, so it may be negative.
+    minus this debt, so it may be negative. ``borrowed_living_costs`` adds up
+    the part of it that paid for living costs. It only ever grows: neither a
+    repayment nor the insolvency floor undoes that the money was borrowed.
     """
 
     balances: list[float]
@@ -714,6 +720,7 @@ class _MonthlyState:
     # the loan is repaid.
     loan_balances: dict[int, float] = field(default_factory=dict)
     debt: float = 0.0
+    borrowed_living_costs: float = 0.0
     taxes: float = 0.0
     net_cashflow: float = 0.0
     depot_subsidy: float = 0.0
@@ -1437,7 +1444,9 @@ def _apply_withdrawal(
     )
     if withdrawal_target <= 0:
         return
-    _draw_from_assets(params, state, withdrawal_target, age_months)
+    state.borrowed_living_costs += _draw_from_assets(
+        params, state, withdrawal_target, age_months
+    )
 
 
 def _apply_investments(
@@ -1485,7 +1494,7 @@ def _draw_from_assets(
     state: _MonthlyState,
     net_target: float,
     age_months: int,
-) -> None:
+) -> float:
     """Fund a net cash need from the withdrawable assets, after tax.
 
     Sells assets (see :func:`_sell_assets`) and borrows any remainder they
@@ -1499,6 +1508,9 @@ def _draw_from_assets(
         state: Mutable monthly state (balances, cost bases, debt, tax counters).
         net_target: The net amount that must actually be paid out, > 0.
         age_months: Age in months for the current forecast month.
+
+    Returns:
+        The borrowed amount; zero if the assets cover the need.
     """
     net_from_assets = _sell_assets(
         params, state, net_target, _withdrawable_indices(params, age_months)
@@ -1508,6 +1520,8 @@ def _draw_from_assets(
     if shortfall > 0:
         state.debt += shortfall
         state.net_cashflow -= shortfall
+        return shortfall
+    return 0.0
 
 
 def _sell_assets(
@@ -1649,8 +1663,8 @@ def _apply_notgroschen_topup(
     needs nothing.
 
     The top-up is discretionary: it is skipped in any month the remaining
-    withdrawable assets cannot cover it, so keeping the buffer level never
-    drives the forecast into debt.
+    withdrawable assets cannot cover it after the tax on their sale, so it
+    never borrows.
     """
     for index, asset in params.notgroschen_indices:
         if not asset.notgroschen_keep_inflation:
@@ -1667,21 +1681,21 @@ def _apply_notgroschen_topup(
         needed = balance * ((1 + monthly_inflation) / (1 + monthly_gain) - 1)
         if needed <= 0:
             continue
-        available = sum(
-            state.balances[i]
-            for i in _withdrawable_indices(params, age_months)
-        )
-        if needed > available:
+        sources = _withdrawable_indices(params, age_months)
+        available = float(sum(state.balances[i] for i in sources))
+        # ``needed`` must arrive after tax, so the sale has to be larger.
+        gross = _gross_up_withdrawal(params, state, sources, needed, available)
+        if gross > available:
             continue
-        _draw_from_assets(params, state, needed, age_months)
-        # The draw books its amount as money leaving the portfolio, but a
-        # top-up only moves it between the user's own assets, so that entry is
-        # reversed: net cashflow must show the month's actual spending, not the
-        # internal transfer. Any tax the draw incurred stays in ``taxes``, the
-        # same split the bAV transfer uses.
-        state.net_cashflow += needed
-        state.balances[index] += needed
-        state.cost_bases[index] += needed
+        raised = _sell_assets(params, state, needed, sources)
+        # The sale books its proceeds as money leaving the portfolio, but a
+        # top-up only moves them between the user's own assets, so that entry
+        # is reversed: net cashflow must show the month's actual spending, not
+        # the internal transfer. Any tax the sale incurred stays in ``taxes``,
+        # the same split the bAV transfer uses.
+        state.net_cashflow += raised
+        state.balances[index] += raised
+        state.cost_bases[index] += raised
 
 
 def _apply_bav_transfer(
@@ -1851,16 +1865,16 @@ def _build_row(
     return row
 
 
-def forecast_wealth(
+def _simulate(
     profile: UserProfile,
     assets: Iterable[Asset],
-    withdrawal: WithdrawalPlan | None = None,
-) -> pd.DataFrame:
-    """Forecast monthly balances per asset and total.
+    withdrawal: WithdrawalPlan | None,
+) -> Iterator[tuple[_EngineParams, _MonthlyState, int]]:
+    """Run the monthly pipeline and hand over the state after every month.
 
     The monthly timeline is an ordered pipeline of per-month steps (inheritance,
     contributions or withdrawal, debt repayment, bAV transfer, bAV income,
-    growth); each step is a small pure function operating on the shared
+    growth); each step is a small function operating on the shared
     :class:`_MonthlyState`.
 
     Args:
@@ -1868,13 +1882,12 @@ def forecast_wealth(
         assets: Asset definitions and cashflows.
         withdrawal: Withdrawal configuration after retirement.
 
-    Returns:
-        DataFrame with monthly balances, net cashflow, taxes, and totals, plus
-        :data:`DEPOT_SUBSIDY_COLUMN` when an Altersvorsorgedepot is active.
+    Yields:
+        The run's context, the state, and the age in months, starting with the
+        seeded state. The state is the same object each time.
 
     Raises:
         ValueError: If inputs are invalid.
-        OverflowError: If an input is so large that a result is not finite.
     """
     metadata = _validate_profile(profile)
     assets_list = _validate_assets(assets)
@@ -1888,12 +1901,9 @@ def forecast_wealth(
     state = _initial_state(params)
 
     months = metadata.end_age_months - metadata.start_age_months
-    rows: list[dict[str, float | int]] = []
     for month_index in range(months + 1):
         age_months = metadata.start_age_months + month_index
-        age_years = age_months // 12
-        age_month_in_year = age_months % 12
-        if month_index > 0 and age_month_in_year == 0:
+        if month_index > 0 and age_months % 12 == 0:
             state.remaining_etf_allowance = params.etf_annual_allowance
 
         state.taxes = 0.0
@@ -1934,13 +1944,74 @@ def forecast_wealth(
             _apply_debt_interest(params, state)
             _apply_insolvency_floor(params, state)
 
-        rows.append(
-            _build_row(
-                params, state, month_index, age_years, age_month_in_year
-            )
+        yield params, state, age_months
+
+
+def forecast_wealth(
+    profile: UserProfile,
+    assets: Iterable[Asset],
+    withdrawal: WithdrawalPlan | None = None,
+) -> pd.DataFrame:
+    """Forecast monthly balances per asset and total.
+
+    Args:
+        profile: User profile values for the forecast.
+        assets: Asset definitions and cashflows.
+        withdrawal: Withdrawal configuration after retirement.
+
+    Returns:
+        DataFrame with monthly balances, net cashflow, taxes, and totals, plus
+        :data:`DEPOT_SUBSIDY_COLUMN` when an Altersvorsorgedepot is active.
+
+    Raises:
+        ValueError: If inputs are invalid.
+        OverflowError: If an input is so large that a result is not finite.
+    """
+    rows = [
+        _build_row(
+            params, state, month_index, age_months // 12, age_months % 12
         )
+        for month_index, (params, state, age_months) in enumerate(
+            _simulate(profile, assets, withdrawal)
+        )
+    ]
 
     forecast = pd.DataFrame(rows)
     if not forecast.map(math.isfinite).all(axis=None):
         raise OverflowError("The forecast exceeds the largest number")
     return forecast
+
+
+def borrows_for_living_costs(
+    profile: UserProfile,
+    assets: Iterable[Asset],
+    withdrawal: WithdrawalPlan | None = None,
+) -> bool:
+    """Return whether the plan borrows for living costs in any month.
+
+    That is the case when the pensions, the other income and the withdrawable
+    assets of a retirement month do not cover its withdrawal. Debt from a
+    purchase or a loan payment does not count by itself. It counts as soon as
+    it leaves too little for the living costs.
+
+    Runs the same months as :func:`forecast_wealth`, but stops at the first
+    such month and builds no frame, so it is much faster.
+
+    Args:
+        profile: User profile values for the forecast.
+        assets: Asset definitions and cashflows.
+        withdrawal: Withdrawal configuration after retirement.
+
+    Returns:
+        Whether at least one cent is borrowed for living costs.
+
+    Raises:
+        ValueError: If inputs are invalid.
+        OverflowError: If an input is so large that a result is not finite.
+    """
+    for _, state, _ in _simulate(profile, assets, withdrawal):
+        if not math.isfinite(sum(state.balances) - state.debt):
+            raise OverflowError("The forecast exceeds the largest number")
+        if state.borrowed_living_costs >= _SMALLEST_PAYMENT:
+            return True
+    return False
