@@ -54,7 +54,8 @@ You can also add part-time income with a start age, an end age and a monthly
 amount after taxes. It rises with inflation and covers living costs first.
 
 Each rate has a slider from -1 to +1 that sets a scenario rate of
-rate × (1 + slider). The chart then shades the area between the total with
+rate × (1 + slider). The thumb bubble shows that rate, and a click on the "0" below
+the slider resets it. The chart then shades the area between the total with
 your rates and the total of the scenario.
 
 Above the chart, "When can I retire?" shows the earliest retirement age and the

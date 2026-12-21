@@ -58,10 +58,14 @@ interval and says nothing about how likely a result is.
 
 **Sliders.** Each slider sits in one half-width cell next to its rate. The scenario rate
 stands above the slider, for example `Scenario: 9.0%`, and follows the slider while it is
-dragged and the rate while it is typed. The forecast runs again when the slider is
-released, not while it moves, with the value at the release. The slider has no fill,
-because its value is a change in either direction, only a label at 0. Each slider has an accessible name made of its rate and the
-word "scenario". Below 560px the rate and its slider take a full row each.
+dragged and the rate while it is typed. The bubble on the thumb shows the same scenario
+rate (`9.0%`), never the slider value; without a rate there is no bubble. The forecast
+runs again when the slider is released, not while it moves, with the value at the
+release. The slider has no fill, because its value is a change in either direction, only
+a label at 0. That label is a button: one click, tap, Enter or Space sets the slider to 0
+and runs the forecast as a release does. Each slider has an accessible name made of its
+rate and the word "scenario", and each button one that says it resets that slider. Below
+560px the rate and its slider take a full row each.
 
 **Area of the total.** While a slider moves a rate, a transparent area in the color of
 the total line lies between the forecast total and the scenario total, month by month
@@ -92,6 +96,12 @@ title has a help icon that explains the area.
   inputs per rate made the panels long, and the cases mixed every rate at its
   unfavourable end, which needed extra runs for a part-time income. One slider per rate
   gives one scenario that the user sets directly.
+- **Rejected: the slider value in the thumb bubble.** A value such as 0.5 says nothing
+  without the rate; the scenario rate is what the user sets.
+- **Rejected: formatting the bubble in the browser.** It would repeat the scenario rule
+  and its rounding in JavaScript; the server already sends every move back to the slider.
+- **Rejected: a separate reset button.** The label at 0 marks the target already and
+  needs no extra space.
 - **Rejected: a symmetric ± range per slider.** It brings back two cases per rate and
   hides which direction the user expects.
 - **Rejected: a scenario line for every series.** The chart would have twice as many
@@ -128,3 +138,11 @@ title has a help icon that explains the area.
 - **SCEN-05** States and profiles saved with the earlier lower and upper bounds load with
   all sliders at 0 and an unchanged forecast. When a row changes type and its gain rate
   moves to the new default, its slider goes back to 0.
+- **SCEN-06** The thumb bubble of a scenario slider shows the scenario rate with the
+  decimals of the text above the slider, never the slider value: while dragging, after
+  the rate changes, after a reset and after inputs are loaded or reset. Without a valid
+  rate there is no bubble. The bubble is not cut off at either end of the slider.
+- **SCEN-07** One click or tap on the label 0 below a scenario slider, or Enter or Space
+  on it, sets that slider to exactly 0, updates the scenario rate, runs the forecast
+  again and saves the value. The label shows a pointer cursor and has a translated
+  tooltip and accessible name.

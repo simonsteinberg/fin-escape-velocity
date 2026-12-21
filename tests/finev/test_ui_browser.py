@@ -927,3 +927,169 @@ def test_retirement_answers_fit_on_a_phone(
       return box.top >= 0 && box.bottom <= innerHeight
         && tip.scrollHeight <= tip.clientHeight + 1;
     }""")
+
+
+def _inflation_slider(page: Page, t: Any) -> tuple[Any, Any]:
+    """Return the cell of the inflation slider and its thumb."""
+    name = t("rate.slider").format(rate=t("profile.inflation"))
+    slider = page.get_by_role("slider", name=name)
+    return page.locator(".fev-scenario").filter(has=slider), slider
+
+
+@pytest.mark.spec("SCEN-06")
+@pytest.mark.parametrize("width", [1600, 390])
+def test_the_bubble_shows_the_scenario_rate(
+    browser: Browser, app_url: str, width: int
+) -> None:
+    page = _open(browser, app_url, width=width)
+    cell, slider = _inflation_slider(page, make_translator("en"))
+    bubble = cell.locator(".q-slider__label")
+    text = bubble.locator(".q-slider__text")
+    slider.focus()
+    expect(text).to_have_text("2.00%")
+
+    for key, shown in (("End", "4.00%"), ("Home", "0.00%")):
+        page.keyboard.press(key)
+        expect(text).to_have_text(shown)
+        expect(bubble).to_be_visible()
+        page.wait_for_timeout(500)  # The bubble moves with a transition.
+        box = text.bounding_box()
+        assert box is not None
+        # Inside the window and not cut off by an ancestor.
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width
+        assert text.evaluate(
+            """(node) => {
+              const box = node.getBoundingClientRect();
+              for (let up = node.parentElement; up; up = up.parentElement) {
+                if (getComputedStyle(up).overflowX === "visible") continue;
+                const clip = up.getBoundingClientRect();
+                if (box.left < clip.left || box.right > clip.right)
+                  return false;
+              }
+              return true;
+            }"""
+        )
+
+    # While the mouse drags, before the release.
+    track = cell.locator(".q-slider__track-container").bounding_box()
+    assert track is not None
+    middle = track["y"] + track["height"] / 2
+    page.mouse.move(track["x"] + 2, middle)
+    page.mouse.down()
+    page.mouse.move(track["x"] + track["width"] * 0.75, middle, steps=5)
+    expect(text).to_have_text("3.00%")
+    page.mouse.up()
+    page.close()
+
+
+@pytest.mark.spec("SCEN-07")
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_a_click_on_zero_resets_the_slider(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    language: str,
+    touch: bool,
+) -> None:
+    state_path = tmp_path / "state.json"
+    state_path.write_text(
+        json.dumps(
+            {
+                "language": language,
+                "profile": {"average_inflation_rate_slider": 0.5},
+            }
+        )
+    )
+    t = make_translator(language)
+    page = browser.new_page(
+        viewport={"width": 390 if touch else 1600, "height": 900},
+        has_touch=touch,
+        is_mobile=touch,
+    )
+    page.goto(app_url)
+    page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
+    cell, slider = _inflation_slider(page, t)
+    expect(slider).to_have_attribute("aria-valuenow", "0.5")
+    name = t("rate.reset").format(rate=t("profile.inflation"))
+    zero = page.get_by_role("button", name=name)
+    expect(zero).to_have_text("0")
+    expect(zero).to_have_attribute("title", name)
+    expect(zero).to_have_css("cursor", "pointer")
+
+    def saved() -> Any:
+        state = json.loads(state_path.read_text())
+        return state["profile"]["average_inflation_rate_slider"]
+
+    # Off center: a press that only moved the slider would miss 0. The top
+    # pixel row borders the track, so stay just below it.
+    if touch:
+        zero.tap(position={"x": 2, "y": 5})
+    else:
+        zero.click(position={"x": 2, "y": 5})
+
+    expect(slider).to_have_attribute("aria-valuenow", "0")
+    expect(cell.locator(".fev-scenario-rate")).to_have_text(
+        t("rate.scenario").format(rate="2.00%")
+    )
+    expect(cell.locator(".q-slider__text")).to_have_text("2.00%")
+    page.wait_for_timeout(1000)  # No late slider event moves it again.
+    assert slider.get_attribute("aria-valuenow") == "0"
+    assert saved() == 0
+    page.close()
+
+
+@pytest.mark.spec("SCEN-07")
+@pytest.mark.parametrize("key", ["Enter", "Space"])
+def test_the_keyboard_resets_the_slider(
+    browser: Browser, app_url: str, tmp_path: Path, key: str
+) -> None:
+    page = _open(browser, app_url)
+    t = make_translator("en")
+    _, slider = _inflation_slider(page, t)
+    slider.focus()
+    page.keyboard.press("End")
+    expect(slider).to_have_attribute("aria-valuenow", "1")
+    name = t("rate.reset").format(rate=t("profile.inflation"))
+    page.get_by_role("button", name=name).focus()
+    page.keyboard.press(key)
+
+    expect(slider).to_have_attribute("aria-valuenow", "0")
+    page.wait_for_timeout(1000)
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert state["profile"]["average_inflation_rate_slider"] == 0
+    page.close()
+
+
+@pytest.mark.spec("SCEN-06")
+def test_the_bubble_follows_a_profile_load_and_a_reset(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    (tmp_path / "state.json").write_text(
+        json.dumps({"profile": {"average_inflation_rate_slider": 0.5}})
+    )
+    page = _open(browser, app_url)
+    t = make_translator("en")
+    cell, slider = _inflation_slider(page, t)
+    text = cell.locator(".q-slider__text")
+    expect(text).to_have_text("3.00%")
+
+    def open_file_window() -> None:
+        page.get_by_role("button", name=t("nav.file")).click()
+
+    open_file_window()
+    page.get_by_label(t("file.profile_name")).fill("moved")
+    page.get_by_role("button", name=t("file.save"), exact=True).click()
+    page.keyboard.press("Escape")
+
+    page.get_by_role("button", name=t("assets.reset"), exact=True).click()
+    expect(slider).to_have_attribute("aria-valuenow", "0")
+    expect(text).to_have_text("2.00%")
+
+    open_file_window()
+    page.get_by_label(t("file.saved_profiles")).click()
+    page.get_by_role("option", name="moved").click()
+    page.get_by_role("button", name=t("file.load"), exact=True).click()
+    expect(slider).to_have_attribute("aria-valuenow", "0.5")
+    expect(text).to_have_text("3.00%")
+    page.close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -343,6 +344,15 @@ def _commit_on_enter(
 #: Step of every scenario slider.
 _SLIDER_STEP = 0.05
 
+#: The "0" under a scenario slider, as a button that resets it. Quasar moves
+#: the slider to any press inside it, so the events must not reach it.
+_ZERO_LABEL_SLOT = """
+<button type="button" class="fev-slider-zero" :class="props.marker.classes"
+  :style="props.marker.style" aria-label="{name}" title="{name}"
+  @mousedown.stop @touchstart.stop @keydown.stop
+  @click.stop="$parent.$emit('reset')">0</button>
+"""
+
 
 def _scenario_slider(
     value: float,
@@ -356,13 +366,15 @@ def _scenario_slider(
 
     The slider fills the grid cell next to its rate. On phones the rate and
     the slider take a full row each (see ``static/theme.css``). The scenario
-    rate follows the slider while it is dragged; the forecast reruns only
-    when the slider is released.
+    rate, also shown in the thumb bubble, follows the slider while it is
+    dragged; the forecast reruns only when the slider is released or reset
+    with the "0" below it.
 
     Args:
         value: Current slider value, from -1 to +1.
         rate_pct: Returns the entered rate in percent, or ``None``.
-        commit: Called with the slider value when the slider is released.
+        commit: Called with the slider value when the slider is released
+            or reset.
         rate_label: Label of the rate, for the accessible name.
         decimals: Decimals of the shown scenario rate.
         t: Translator mapping a catalog key to its localized label.
@@ -377,26 +389,35 @@ def _scenario_slider(
             ui.slider(min=-1, max=1, step=_SLIDER_STEP, value=value)
             .classes("w-full")
             .props(
-                'label aria-label="'
+                'aria-label="'
                 + t("rate.slider").format(rate=rate_label)
                 + '"'
                 # The value is a change in either direction, so no fill
-                # from -1: only a label at 0.
+                # from -1: only a label at 0, which resets it.
                 + " selection-color=transparent"
                 + """ :marker-labels="{0: '0'}\""""
             )
+        )
+        slider.add_slot(
+            "marker-label",
+            _ZERO_LABEL_SLOT.format(
+                name=html.escape(t("rate.reset").format(rate=rate_label))
+            ),
         )
 
     def refresh() -> None:
         try:
             rate = float(rate_pct())
         except TypeError, ValueError:
+            shown = ""
             label.text = ""
-            return
-        scenario = _scenario_rate(rate, float(slider.value or 0))
-        label.text = t("rate.scenario").format(
-            rate=f"{scenario:.{decimals}f}%"
-        )
+        else:
+            scenario = _scenario_rate(rate, float(slider.value or 0))
+            shown = f"{scenario:.{decimals}f}%"
+            label.text = t("rate.scenario").format(rate=shown)
+        # On its own the thumb bubble shows the raw slider value.
+        slider.props["label"] = bool(shown)
+        slider.props["label-value"] = shown
 
     slider.on_value_change(lambda _: refresh())
 
@@ -406,7 +427,12 @@ def _scenario_slider(
         slider.value = event.args
         commit(event.args)
 
+    def reset() -> None:
+        slider.value = 0
+        commit(0)
+
     slider.on("change", release)
+    slider.on("reset", reset)
     refresh()
     return slider, refresh
 
