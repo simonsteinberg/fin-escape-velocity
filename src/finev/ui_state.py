@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,8 +26,19 @@ from finev.models import (
     DepotPayoutOption,
     InheritanceRelationship,
     InvestmentKind,
+    StatePension,
+    UserProfile,
+    WithdrawalPlan,
 )
+from finev.pension import estimate_monthly_growth_per_working_year
 from finev.ui_config import ColorScheme
+from finev.ui_scenario import has_slider, is_whole
+
+#: Key of the scenario values in a row, the profile and the withdrawal state.
+SCENARIO_FIELD = "scenario"
+
+#: Relative slider of a gain rate in states saved before scenario values.
+_OLD_GAIN_SLIDER = "annual_gain_rate_slider"
 
 #: Lower bound (in percent) for an annual rate entered on an asset row. The
 #: engine rejects any rate at or below -100%, so the UI clamps just above it.
@@ -69,10 +81,6 @@ _JOB_ROW_DEFAULTS: dict[str, Any] = {
 
 #: Highest tax rate (in percent) a depot row accepts; the engine rejects 100%.
 MAX_DEPOT_TAX_RATE_PCT = 99.0
-
-#: Scenario slider of an asset row's gain rate, from -1 to +1. Only types
-#: with a running balance use it.
-GAIN_SLIDER_FIELD = "annual_gain_rate_slider"
 
 #: Gross amount of the inheritance in the default scenario. Well inside the
 #: 400 000 € Klasse-I Freibetrag for a child, so the starting example is
@@ -140,7 +148,6 @@ def new_asset_row() -> dict[str, Any]:
         "current_value": 0.0,
         "unrealized_gains": 0.0,
         "annual_gain_rate_pct": default_gain_pct(AssetType.ETF),
-        GAIN_SLIDER_FIELD: 0.0,
         "monthly_contribution": 0.0,
         "monthly_contribution_growth_pct": 0.0,
         "active": True,
@@ -166,6 +173,7 @@ def new_asset_row() -> dict[str, Any]:
         "investment_monthly_payment": DEFAULT_INVESTMENT_MONTHLY_PAYMENT,
         **_DEPOT_ROW_DEFAULTS,
         **_JOB_ROW_DEFAULTS,
+        SCENARIO_FIELD: {},
     }
 
 
@@ -298,10 +306,10 @@ def default_profile_state() -> dict[str, Any]:
         "end_age": 100,
         "currency": "EUR",
         "average_inflation_rate_pct": 2.0,
-        "average_inflation_rate_slider": 0.0,
         "debt_interest_rate_pct": 8.0,
         "annual_income": 40000.0,
         "annual_salary_growth_pct": 0.5,
+        SCENARIO_FIELD: {},
     }
 
 
@@ -313,7 +321,7 @@ def default_withdrawal_state() -> dict[str, Any]:
         "state_pension_growth_per_working_year": 0.0,
         "state_pension_start_age": 67,
         "state_pension_adjustment_rate_pct": 1.0,
-        "state_pension_adjustment_rate_slider": 0.0,
+        SCENARIO_FIELD: {},
     }
 
 
@@ -331,22 +339,65 @@ def coerce_float(value: Any, field_name: str) -> float:
     return number
 
 
-def coerce_slider(value: Any, field_name: str) -> float:
-    """Convert a scenario slider value, clamped to -1 to +1.
+def coerce_scenario(value: Any, field_name: str) -> dict[str, Any]:
+    """Convert stored scenario values, keeping only inputs with a slider.
 
     Args:
-        value: The cached or edited value; empty means 0.
+        value: The stored object; empty means no scenario values.
         field_name: Name of the field for the error message.
 
     Returns:
-        The slider value.
+        The scenario values by field name, ``int`` for ages and counts.
 
     Raises:
-        ValueError: If the value is not a finite number.
+        ValueError: If it is not an object or a value is not a number.
     """
     if value in (None, ""):
-        return 0.0
-    return min(max(coerce_float(value, field_name), -1.0), 1.0)
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(
+            f"Cached state field '{field_name}' must be an object"
+        )
+    result: dict[str, Any] = {}
+    for key, raw in value.items():
+        name = str(key)
+        if not has_slider(name):
+            continue
+        label = f"{field_name}.{name}"
+        if isinstance(raw, bool):
+            raise ValueError(f"Cached state field '{label}' must be a number")
+        if is_whole(name):
+            result[name] = coerce_int(raw, label)
+        else:
+            result[name] = coerce_float(raw, label)
+    return result
+
+
+def _old_slider_value(
+    raw: dict[str, Any], slider: str, field: str, rate_pct: Any
+) -> dict[str, float]:
+    """Convert a relative slider of an older state into a scenario value.
+
+    Args:
+        raw: The stored object with the slider.
+        slider: Key of the slider, from -1 to +1.
+        field: Key of the rate in percent.
+        rate_pct: The rate in percent the slider scaled.
+
+    Returns:
+        ``{field: rate * (1 + slider)}``, or nothing for a slider at 0.
+
+    Raises:
+        ValueError: If the slider is not a finite number.
+    """
+    value = raw.get(slider)
+    if value in (None, ""):
+        return {}
+    factor = min(max(coerce_float(value, slider), -1.0), 1.0)
+    if factor == 0:
+        return {}
+    rate = float(rate_pct or 0)
+    return {field: round(rate * (1 + factor), 9)}
 
 
 def coerce_int(value: Any, field_name: str) -> int:
@@ -659,9 +710,6 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "current_value": current_value,
         "unrealized_gains": unrealized_gains,
         "annual_gain_rate_pct": annual_gain_rate_pct,
-        GAIN_SLIDER_FIELD: coerce_slider(
-            row.get(GAIN_SLIDER_FIELD), f"assets.{GAIN_SLIDER_FIELD}"
-        ),
         "monthly_contribution": monthly_contribution,
         "monthly_contribution_growth_pct": monthly_contribution_growth_pct,
         "active": active,
@@ -693,6 +741,10 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
             field: _coerce_job_field(field, row.get(field))
             for field in _JOB_ROW_DEFAULTS
         },
+        SCENARIO_FIELD: _old_slider_value(
+            row, _OLD_GAIN_SLIDER, "annual_gain_rate_pct", annual_gain_rate_pct
+        )
+        | coerce_scenario(row.get(SCENARIO_FIELD), "assets.scenario"),
     }
 
 
@@ -748,10 +800,6 @@ def load_profile_state(cached_state: dict[str, Any] | None) -> dict[str, Any]:
             raw_profile.get("average_inflation_rate_pct"),
             "profile.average_inflation_rate_pct",
         )
-    profile_state["average_inflation_rate_slider"] = coerce_slider(
-        raw_profile.get("average_inflation_rate_slider"),
-        "profile.average_inflation_rate_slider",
-    )
     if raw_profile.get("debt_interest_rate_pct") not in (None, ""):
         profile_state["debt_interest_rate_pct"] = coerce_float(
             raw_profile.get("debt_interest_rate_pct"),
@@ -766,6 +814,12 @@ def load_profile_state(cached_state: dict[str, Any] | None) -> dict[str, Any]:
             raw_profile.get("annual_salary_growth_pct"),
             "profile.annual_salary_growth_pct",
         )
+    profile_state[SCENARIO_FIELD] = _old_slider_value(
+        raw_profile,
+        "average_inflation_rate_slider",
+        "average_inflation_rate_pct",
+        profile_state["average_inflation_rate_pct"],
+    ) | coerce_scenario(raw_profile.get(SCENARIO_FIELD), "profile.scenario")
     return profile_state
 
 
@@ -819,9 +873,13 @@ def load_withdrawal_state(
             raw_withdrawal.get("state_pension_adjustment_rate_pct"),
             "withdrawal.state_pension_adjustment_rate_pct",
         )
-    withdrawal_state["state_pension_adjustment_rate_slider"] = coerce_slider(
-        raw_withdrawal.get("state_pension_adjustment_rate_slider"),
-        "withdrawal.state_pension_adjustment_rate_slider",
+    withdrawal_state[SCENARIO_FIELD] = _old_slider_value(
+        raw_withdrawal,
+        "state_pension_adjustment_rate_slider",
+        "state_pension_adjustment_rate_pct",
+        withdrawal_state["state_pension_adjustment_rate_pct"],
+    ) | coerce_scenario(
+        raw_withdrawal.get(SCENARIO_FIELD), "withdrawal.scenario"
     )
     return withdrawal_state
 
@@ -856,8 +914,42 @@ def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _scenario_diff[T: (Asset, UserProfile, StatePension)](
+    entered: T, moved: T
+) -> T:
+    """Return the entered item with the changed fields as scenario values."""
+    changed = {
+        item.name: getattr(moved, item.name)
+        for item in fields(entered)
+        if item.name != SCENARIO_FIELD
+        and getattr(moved, item.name) != getattr(entered, item.name)
+    }
+    return replace(entered, scenario=changed) if changed else entered
+
+
 def asset_from_row(row: dict[str, Any]) -> Asset:
-    """Build an Asset instance from a UI row definition."""
+    """Build an Asset instance from a UI row definition.
+
+    The scenario values of an active row become those of the asset, in the
+    fields of the asset they change (a VBL point count changes the pension,
+    unrealized gains change the cost basis).
+
+    Args:
+        row: The asset row.
+
+    Returns:
+        The asset.
+    """
+    asset = _asset_from_values(row)
+    scenario = row.get(SCENARIO_FIELD) or {}
+    if not scenario or not asset.active:
+        return asset
+    moved = _asset_from_values({**row, **scenario})
+    return _scenario_diff(asset, moved)
+
+
+def _asset_from_values(row: dict[str, Any]) -> Asset:
+    """Build an Asset instance from the entered values of a UI row."""
     asset_type = AssetType(str(row.get("type")))
     active = bool(row.get("active", True))
     name = str(row.get("name", "")).strip()
@@ -960,9 +1052,6 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
         annual_rate = None
     else:
         annual_rate = float(rate_pct) / 100
-    gain_slider = coerce_slider(
-        row.get(GAIN_SLIDER_FIELD), f"assets.{GAIN_SLIDER_FIELD}"
-    )
     current_value = float(row.get("current_value") or 0)
     unrealized_gains = float(row.get("unrealized_gains") or 0)
     unrealized_gains = min(unrealized_gains, current_value)
@@ -991,7 +1080,6 @@ def asset_from_row(row: dict[str, Any]) -> Asset:
         current_value=current_value if active else 0.0,
         initial_cost_basis=initial_cost_basis if active else 0.0,
         annual_gain_rate=annual_rate,
-        annual_gain_rate_slider=gain_slider,
         monthly_contribution=float(row.get("monthly_contribution") or 0)
         if active
         else 0.0,
@@ -1021,14 +1109,16 @@ def apply_type_change_defaults(
 
     Call this *before* writing the new type onto ``row`` (it reads the previous
     type to decide whether the gain rate was left at its default and should
-    therefore track the new type's default). The slider of a replaced rate goes
-    back to 0, because it was set for the old type.
+    therefore track the new type's default). The row loses its scenario
+    values, because they were set for the old type.
 
     Args:
         row: The asset row being edited (mutated in place).
         new_type: The asset type the row is changing to.
     """
     previous_type = AssetType(str(row.get("type")))
+    if new_type != previous_type:
+        row[SCENARIO_FIELD] = {}
     if new_type != AssetType.INHERITANCE:
         current_default = (
             default_gain_pct(previous_type)
@@ -1036,10 +1126,7 @@ def apply_type_change_defaults(
             else default_gain_pct(new_type)
         )
         if row.get("annual_gain_rate_pct") in (None, "", current_default):
-            new_default = default_gain_pct(new_type)
-            if new_default != current_default:
-                row[GAIN_SLIDER_FIELD] = 0.0
-            row["annual_gain_rate_pct"] = new_default
+            row["annual_gain_rate_pct"] = default_gain_pct(new_type)
         if row.get("unrealized_gains") in (None, ""):
             row["unrealized_gains"] = 0.0
         if row.get("monthly_contribution_growth_pct") in (None, ""):
@@ -1107,8 +1194,8 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         return _coerce_depot_field(field, value)
     if field in _JOB_ROW_DEFAULTS:
         return _coerce_job_field(field, value)
-    if field == GAIN_SLIDER_FIELD:
-        return coerce_slider(value, f"assets.{field}")
+    if field == SCENARIO_FIELD:
+        return coerce_scenario(value, f"assets.{field}")
     if field == "bav_strategy":
         try:
             return BAVStrategy(str(value)).value
@@ -1162,3 +1249,88 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
             return ""
         return max(min(float(value), 100.0), 0.0)
     return value
+
+
+def _profile_from_values(values: dict[str, Any]) -> UserProfile:
+    """Build the profile from the entered values of the profile tile."""
+    return UserProfile(
+        current_age_years=int(values.get("current_age_years") or 0),
+        current_age_months=int(values.get("current_age_months") or 0),
+        retirement_age=int(values.get("retirement_age") or 0),
+        end_age=int(values.get("end_age") or 0),
+        currency=str(values.get("currency") or "EUR"),
+        average_inflation_rate=float(
+            values.get("average_inflation_rate_pct") or 0.0
+        )
+        / 100,
+        debt_interest_rate=float(values.get("debt_interest_rate_pct") or 0.0)
+        / 100,
+    )
+
+
+def _pension_from_values(values: dict[str, Any]) -> StatePension:
+    """Build the state pension from the entered values of its inputs."""
+    monthly_growth = estimate_monthly_growth_per_working_year(
+        float(values.get("annual_income") or 0), get_config().drv
+    )
+    return StatePension(
+        current_monthly_amount=float(
+            values.get("state_pension_current_monthly_amount") or 0
+        ),
+        monthly_growth_per_working_year=float(monthly_growth),
+        salary_growth_rate=float(values.get("annual_salary_growth_pct") or 0)
+        / 100,
+        start_age=int(values.get("state_pension_start_age") or 67),
+        adjustment_rate=float(
+            values.get("state_pension_adjustment_rate_pct") or 0.0
+        )
+        / 100,
+    )
+
+
+def forecast_inputs(
+    rows: list[dict[str, Any]],
+    profile: dict[str, Any],
+    withdrawal: dict[str, Any],
+) -> tuple[UserProfile, list[Asset], WithdrawalPlan]:
+    """Build the forecast inputs, with scenario values, from the UI state.
+
+    The profile tile shows the monthly withdrawal and the state pension tile
+    the annual income, so each tile's scenario values are applied to the
+    values of both dicts.
+
+    Args:
+        rows: The asset rows.
+        profile: The profile state, as ``load_profile_state`` returns it.
+        withdrawal: The withdrawal state, as ``load_withdrawal_state``
+            returns it.
+
+    Returns:
+        The profile, the assets and the withdrawal plan, with a state
+        pension, each with its scenario values.
+    """
+    values = {**profile, **withdrawal}
+    values.pop(SCENARIO_FIELD, None)
+    scenario = {
+        **(profile.get(SCENARIO_FIELD) or {}),
+        **(withdrawal.get(SCENARIO_FIELD) or {}),
+    }
+    moved = {**values, **scenario}
+    user = _scenario_diff(
+        _profile_from_values(values), _profile_from_values(moved)
+    )
+    pension = _scenario_diff(
+        _pension_from_values(values), _pension_from_values(moved)
+    )
+    entered_withdrawal = float(values.get("monthly_withdrawal") or 0)
+    moved_withdrawal = float(moved.get("monthly_withdrawal") or 0)
+    plan = WithdrawalPlan(
+        monthly_withdrawal=entered_withdrawal,
+        state_pension=pension,
+        scenario=(
+            {"monthly_withdrawal": moved_withdrawal}
+            if moved_withdrawal != entered_withdrawal
+            else {}
+        ),
+    )
+    return user, [asset_from_row(row) for row in rows], plan

@@ -21,6 +21,8 @@ from finev.ui_state import default_asset_rows, default_profile_state
 
 _DAMAGED = {
     "slider": '{"profile": {"average_inflation_rate_slider": "abc"}}',
+    "scenario": '{"profile": {"scenario": {"retirement_age": "abc"}}}',
+    "scenario-type": '{"assets": [{"scenario": [1]}]}',
     "number": '{"profile": {"annual_income": "abc"}}',
     "infinite": '{"profile": {"annual_income": 1e999}}',
     "infinite-age": '{"profile": {"end_age": 1e999}}',

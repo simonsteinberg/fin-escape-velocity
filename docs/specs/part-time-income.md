@@ -12,8 +12,9 @@ Income from part-time work during a period the user chooses, before or in retire
 | End age (`job_end_age`) | 67 | Whole years, above the start age. |
 | Monthly income after taxes (`job_monthly_income`) | 0 EUR | In today's money, finite and ≥ 0. |
 
-A part-time income holds no running balance. It has no gain rate, no slider, no
-contribution, no output column and no chart line.
+A part-time income holds no running balance. It has no gain rate, no contribution, no
+output column and no chart line. Its income and both ages have scenario sliders (see
+[uncertainty.md](uncertainty.md)).
 
 ## Rules
 
@@ -84,7 +85,7 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
 - **JOB-04** Before retirement the whole income goes to the asset that also receives a
   pension starting before retirement.
 - **JOB-05** Several incomes add up, also when they overlap. An inactive income has no
-  effect. An income has no balance column and no slider.
+  effect. An income has no balance column.
 - **JOB-06** `net_cashflow` contains only the part of the income that is credited. Without
   growth, interest and tax, total wealth changes by exactly the income minus the living
   costs.

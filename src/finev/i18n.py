@@ -86,8 +86,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.annual_gain": "Annual gain (%)",
         "rate.scenario": "Scenario: {rate}",
         "rate.slider": "{rate}: scenario slider",
-        "rate.reset": "{rate}: reset scenario slider to 0",
+        "rate.reset": "{rate}: reset the scenario value",
         "rate.reset_label": "Reset",
+        "tile.reset_scenario": "Reset scenario",
+        "tile.reset_scenario_name": "{tile}: reset scenario",
         "asset.monthly_contribution": "Monthly contribution",
         "asset.contribution_growth": "Annual contribution change (%)",
         "asset.notgroschen": "Emergency fund (Notgroschen)",
@@ -286,7 +288,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "retire.scenario_difference": "/ {value} ({difference})",
         "retire.scenario_label": "Scenario:",
         "retire.scenario_note": (
-            "Faded: the scenario of the sliders. First value: your rates."
+            "Faded: the scenario of the sliders. First value: your inputs."
         ),
         "retire.fails_again": (
             "Later is not always better: at {age} you would have to borrow."
@@ -454,8 +456,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.annual_gain": "Jährliche Rendite (%)",
         "rate.scenario": "Szenario: {rate}",
         "rate.slider": "{rate}: Schieberegler für das Szenario",
-        "rate.reset": "{rate}: Schieberegler für das Szenario auf 0 zurücksetzen",
+        "rate.reset": "{rate}: Szenariowert zurücksetzen",
         "rate.reset_label": "Zurücksetzen",
+        "tile.reset_scenario": "Szenario zurücksetzen",
+        "tile.reset_scenario_name": "{tile}: Szenario zurücksetzen",
         "asset.monthly_contribution": "Monatlicher Beitrag",
         "asset.contribution_growth": "Jährliche Beitragsanpassung (%)",
         "asset.notgroschen": "Notgroschen (Sicherheitspuffer)",
@@ -488,7 +492,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.type_part_time_income": "Teilzeiteinkommen",
         "asset.job_start_age": "Startalter",
         "asset.job_end_age": "Endalter",
-        "asset.job_monthly_income": "Monatliches Einkommen nach Steuern",
+        "asset.job_monthly_income": "Monatseinkommen nach Steuern",
         "asset.avd_children": "Kinder mit Kindergeld",
         "asset.avd_child_benefit_end_age": "Dein Alter am Kindergeld-Ende",
         "asset.avd_marginal_tax_rate": "Grenzsteuersatz heute (%)",

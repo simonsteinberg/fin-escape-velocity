@@ -106,7 +106,9 @@ everything follows the active scheme, including auto-resolved dark. Quasar's own
 petrol. Every ink and the accent keep a WCAG contrast of at least 4.5:1 on every
 surface of both schemes (checked in `test_ui_theme.py`). The font stack names
 Figtree first (used only where it is installed), then Roboto, which NiceGUI serves
-locally; the app loads nothing from an external host.
+locally; the app loads nothing from an external host. The Assets card is painted
+with `--surface-well` and each asset tile with the brighter `--surface-raised`, so
+that the parameters of one asset read as one block.
 
 The two answers between the summary row and the chart are described in
 [retirement-finder.md](retirement-finder.md#display-in-the-web-app). The sliders and the

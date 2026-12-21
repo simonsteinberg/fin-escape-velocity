@@ -21,7 +21,7 @@ def _valid_profile() -> UserProfile:
     return UserProfile(current_age_years=30, retirement_age=65, end_age=90)
 
 
-def _valid_asset(**overrides: float | str | AssetType | None) -> Asset:
+def _valid_asset(**overrides: object) -> Asset:
     data = {
         "name": "ETF",
         "asset_type": AssetType.ETF,
@@ -504,95 +504,90 @@ def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
         _validate_withdrawal(withdrawal)
 
 
-@pytest.mark.parametrize(
-    ("slider", "message"),
-    [
-        (
-            {"annual_gain_rate_slider": 1.01},
-            r"Asset 'ETF' annual gain rate slider must be between -1 and \+1",
-        ),
-        (
-            {"annual_gain_rate_slider": -1.5},
-            "Asset 'ETF' annual gain rate slider must be between",
-        ),
-        (
-            {"annual_gain_rate_slider": float("nan")},
-            r"annual gain rate slider must be between -1 and \+1",
-        ),
-        (
-            {"annual_gain_rate": -0.6, "annual_gain_rate_slider": 1.0},
-            r"Asset 'ETF' annual gain rate \(-60%\) gives a scenario rate "
-            r"of -120%, which must be greater than -100%",
-        ),
-    ],
-)
-@pytest.mark.spec("FCST-04", "SCEN-04")
-def test_validate_assets_rejects_a_bad_slider(
-    slider: dict[str, float], message: str
+def _scenario_run(
+    profile: UserProfile | None = None,
+    assets: list[Asset] | None = None,
+    plan: WithdrawalPlan | None = None,
 ) -> None:
-    with pytest.raises(ValueError, match=message):
-        _validate_assets([_valid_asset(**slider)])
-
-
-def test_validate_assets_accepts_sliders_at_the_ends() -> None:
-    _validate_assets(
-        [
-            _valid_asset(annual_gain_rate_slider=-1.0),
-            _valid_asset(name="Up", annual_gain_rate_slider=1.0),
-            # Without an own rate the type default is scaled.
-            _valid_asset(
-                name="Default",
-                annual_gain_rate=None,
-                annual_gain_rate_slider=0.5,
-            ),
-        ]
+    forecast_wealth(
+        profile or UserProfile(current_age_years=30),
+        [_valid_asset()] if assets is None else assets,
+        plan or WithdrawalPlan(),
     )
 
 
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [
+        (
+            {"annual_gain_rate": "high"},
+            "Asset 'ETF' scenario value of 'annual_gain_rate' must be a num",
+        ),
+        (
+            {"annual_gain_rate": True},
+            "scenario value of 'annual_gain_rate' must be a number",
+        ),
+        (
+            {"annual_gain_rate": float("nan")},
+            "scenario value of 'annual_gain_rate' must be a finite number",
+        ),
+        (
+            {"annual_gain_rate": -1.2},
+            r"Scenario: Asset 'ETF' annual gain rate must be greater",
+        ),
+        (
+            {"bav_retirement_age": 64.5},
+            "scenario value of 'bav_retirement_age' must be a whole number",
+        ),
+        ({"name": 1.0}, "Asset 'ETF' has no number field 'name'"),
+        ({"active": 1.0}, "Asset 'ETF' has no number field 'active'"),
+        ({"price": 1.0}, "Asset 'ETF' has no number field 'price'"),
+    ],
+)
+@pytest.mark.spec("FCST-04", "SCEN-04")
+def test_forecast_rejects_a_bad_asset_scenario_value(
+    scenario: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        _scenario_run(assets=[_valid_asset(scenario=scenario)])
+
+
 @pytest.mark.spec("SCEN-04")
-def test_validate_assets_ignores_the_slider_of_an_inactive_asset() -> None:
-    _validate_assets(
-        [
+def test_forecast_ignores_the_scenario_of_an_inactive_asset() -> None:
+    _scenario_run(
+        assets=[
             _valid_asset(
                 name="Off",
                 active=False,
-                annual_gain_rate=-0.6,
-                annual_gain_rate_slider=5.0,
+                scenario={"annual_gain_rate": -5.0, "x": "y"},
             )
         ]
     )
 
 
 @pytest.mark.spec("FCST-04", "SCEN-04")
-def test_validate_profile_rejects_a_bad_inflation_slider() -> None:
+def test_forecast_rejects_a_bad_profile_scenario_value() -> None:
     profile = UserProfile(
-        current_age_years=30, average_inflation_rate_slider=2.0
+        current_age_years=30, scenario={"retirement_age": 101}
     )
     with pytest.raises(
-        ValueError, match="Average inflation rate slider must be between"
+        ValueError,
+        match="Scenario: End age must be at or after retirement age",
     ):
-        _validate_profile(profile)
-    deflation = UserProfile(
-        current_age_years=30,
-        average_inflation_rate=-0.7,
-        average_inflation_rate_slider=0.5,
-    )
-    with pytest.raises(
-        ValueError, match=r"Average inflation rate \(-70%\) gives a scenario"
-    ):
-        _validate_profile(deflation)
+        _scenario_run(profile=profile)
+    with pytest.raises(ValueError, match="Profile scenario value"):
+        _scenario_run(
+            profile=UserProfile(
+                current_age_years=30, scenario={"end_age": "old"}
+            )
+        )
 
 
 @pytest.mark.spec("FCST-04", "SCEN-04")
-def test_validate_withdrawal_rejects_a_bad_adjustment_slider() -> None:
-    pension = StatePension(adjustment_rate_slider=-1.2)
-    with pytest.raises(
-        ValueError, match="State pension adjustment rate slider must be"
-    ):
-        _validate_withdrawal(WithdrawalPlan(state_pension=pension))
-    falling = StatePension(adjustment_rate=-0.9, adjustment_rate_slider=0.2)
-    with pytest.raises(
-        ValueError,
-        match=r"State pension adjustment rate \(-90%\) gives a scenario",
-    ):
-        _validate_withdrawal(WithdrawalPlan(state_pension=falling))
+def test_forecast_rejects_a_bad_pension_scenario_value() -> None:
+    pension = StatePension(scenario={"start_age": 62})
+    with pytest.raises(ValueError, match="Scenario: State pension start age"):
+        _scenario_run(plan=WithdrawalPlan(state_pension=pension))
+    plan = WithdrawalPlan(scenario={"monthly_withdrawal": "a lot"})
+    with pytest.raises(ValueError, match="Withdrawal scenario value"):
+        _scenario_run(plan=plan)

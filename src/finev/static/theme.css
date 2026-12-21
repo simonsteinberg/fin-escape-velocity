@@ -319,9 +319,26 @@ body {
   font: inherit; color: inherit; cursor: pointer;
 }
 .fev-slider-reset:hover { color: var(--brand); text-decoration: underline; }
+/* At an end of the track the Reset button stays inside the slider. */
+.q-slider__marker-labels.fev-reset-start { transform: none; }
+.q-slider__marker-labels.fev-reset-end { transform: translateX(-100%); }
 .fev-slider-reset:focus-visible {
   outline: 2px solid var(--brand); border-radius: 2px;
 }
+/* Inputs with their scenario sliders: input left, slider right. */
+.fev-params {
+  display: grid; width: 100%; align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--space-3); row-gap: var(--space-1);
+}
+.fev-param-wide { grid-column: 1 / -1; }
+/* Two short inputs without slider share a row. */
+.fev-param-pair {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+/* The quiet Reset scenario button of a tile. */
+.fev-tile-reset { flex: none; }
 /* Read by screen readers, not shown. */
 .fev-sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -339,9 +356,12 @@ body {
   box-shadow: var(--shadow-resting);
 }
 .q-menu, .q-dialog .q-card { box-shadow: var(--shadow-float); }
+/* The assets card steps back so that each asset tile stands out as a
+ * brighter block, in both schemes. */
+.q-card.fev-assets { background: var(--surface-well); }
 .fev-asset {
   padding: var(--space-2); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-card); background: var(--surface-raised);
 }
 .q-tooltip {
   background: var(--surface-raised); color: var(--ink-soft);
@@ -418,9 +438,9 @@ body {
   .fev-actions .fev-btn { width: var(--control-md); padding: 0; }
   .fev-actions .fev-btn .q-icon.on-left { margin-right: 0; }
   .fev-segments .q-btn { padding: 0 var(--space-2); }
-  /* A rate and its scenario slider take one row each, or the slider
+  /* An input and its scenario slider take one row each, or the slider
    * is too short to set. */
-  .fev-scenario, :has(+ .fev-scenario) { grid-column: 1 / -1; }
+  .fev-params { grid-template-columns: minmax(0, 1fr); }
   /* Beats Quasar's layered .block, like the focus rule above. */
   @layer theme {
     .fev-actions .fev-btn .block { display: none !important; }

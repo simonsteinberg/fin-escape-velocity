@@ -53,10 +53,12 @@ In the app you can also add a state-subsidised pension depot
 You can also add part-time income with a start age, an end age and a monthly
 amount after taxes. It rises with inflation and covers living costs first.
 
-Each rate has a slider from -1 to +1 that sets a scenario rate of
-rate × (1 + slider). The thumb bubble shows that rate, and the "Reset" button below
-the slider resets it. The chart then shades the area between the total with
-your rates and the total of the scenario.
+Each numerical input (except the current age and the end age) has a slider next
+to it that picks a scenario value, such as a gain of 9% instead of 6% or a
+retirement age of 65. The thumb bubble shows that value, the "Reset" button below
+the slider removes it, and "Reset scenario" removes all scenario values of one
+tile. The chart then shades the area between the total with your inputs and the
+total of the scenario.
 
 Above the chart, "When can I retire?" shows the earliest retirement age and the
 highest monthly withdrawal at which you never borrow money for living costs. The

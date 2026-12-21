@@ -30,6 +30,7 @@ from finev.retirement import (
     RetirementAnswers,
     search_answers,
 )
+from finev.uncertainty import without_scenario
 
 type Inputs = tuple[UserProfile, list[Asset], WithdrawalPlan]
 
@@ -267,7 +268,7 @@ def test_a_depot_that_keeps_paying_in_retirement_is_respected(
 
 def _random_inputs(rng: random.Random) -> Inputs:
     """Draw a short plan, so that every age and amount can be tried."""
-    profile, assets, plan = _random_case(rng)
+    profile, assets, plan = without_scenario(*_random_case(rng))
     age = rng.randint(58, 66)
     profile = replace(
         profile,
@@ -314,12 +315,12 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
 
 
 @pytest.mark.spec("RET-09")
-def test_scenario_answers_use_the_scenario_rates() -> None:
+def test_scenario_answers_use_the_scenario_values() -> None:
     profile = _profile(
         retirement_age=63,
         end_age=75,
         average_inflation_rate=0.02,
-        average_inflation_rate_slider=1.0,
+        scenario={"average_inflation_rate": 0.04},
     )
     etf = Asset(
         "ETF",
@@ -327,12 +328,12 @@ def test_scenario_answers_use_the_scenario_rates() -> None:
         60_000.0,
         monthly_contribution=500.0,
         annual_gain_rate=0.04,
-        annual_gain_rate_slider=-0.5,
+        scenario={"annual_gain_rate": 0.02},
     )
     inputs = (profile, [etf], _plan(1_200))
     entered = (
-        replace(profile, average_inflation_rate_slider=0.0),
-        [replace(etf, annual_gain_rate_slider=0.0)],
+        replace(profile, scenario={}),
+        [replace(etf, scenario={})],
         inputs[2],
     )
     scenario = (
@@ -360,14 +361,45 @@ def test_no_age_in_one_of_the_two() -> None:
     # 10,000 a month for a single month at 62. At 20% inflation the price
     # level is 1.44 by then, at 40% it is 1.96.
     higher = _profile(
-        end_age=62, average_inflation_rate=0.2, average_inflation_rate_slider=1
+        end_age=62,
+        average_inflation_rate=0.2,
+        scenario={"average_inflation_rate": 0.4},
     )
-    lower = replace(higher, average_inflation_rate_slider=-1.0)
+    lower = replace(higher, scenario={"average_inflation_rate": 0.0})
 
     age = _answers(higher, [_cash(15_000)], _plan(10_000)).age
     assert (age.entered, age.scenario) == (62, None)
     age = _answers(lower, [_cash(10_000)], _plan(10_000)).age
     assert (age.entered, age.scenario) == (None, 62)
+
+
+@pytest.mark.spec("SCEN-10")
+def test_each_search_drops_the_scenario_of_its_own_value() -> None:
+    profile = _profile(retirement_age=63, end_age=75)
+    cash = [_cash(150_000)]
+    plan = _plan(1_200)
+    plain = _answers(profile, cash, plan)
+    later = _answers(replace(profile, retirement_age=70), cash, plan)
+    lower = _answers(profile, cash, _plan(600))
+
+    moved_age = _answers(
+        replace(profile, scenario={"retirement_age": 70}), cash, plan
+    )
+    moved_amount = _answers(
+        profile, cash, replace(plan, scenario={"monthly_withdrawal": 600.0})
+    )
+
+    assert moved_age.has_scenario
+    # The age search ignores the scenario retirement age; the withdrawal
+    # search uses it.
+    assert moved_age.age.scenario == plain.age.entered
+    assert moved_age.withdrawal.scenario == later.withdrawal.entered
+    assert moved_age.withdrawal.scenario != plain.withdrawal.entered
+    # The withdrawal search ignores the scenario withdrawal; the age search
+    # uses it.
+    assert moved_amount.withdrawal.scenario == plain.withdrawal.entered
+    assert moved_amount.age.scenario == lower.age.entered
+    assert moved_amount.age.scenario != plain.age.entered
 
 
 @pytest.mark.parametrize(

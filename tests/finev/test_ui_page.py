@@ -140,11 +140,18 @@ def test_commit_on_enter_wires_enter_blur_and_change_to_current_value() -> (
     assert committed == [456, 456, 456]
 
 
-def test_commit_profile_edit_reruns_immediately(page: _WealthPage) -> None:
+def test_commit_profile_edit_reruns_immediately(
+    page: _WealthPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Committing a profile/withdrawal text field re-runs the forecast now,
-    # without rebuilding the asset rows.
+    # without rebuilding the asset rows. The unit fixture builds no tiles.
+    monkeypatch.setattr(
+        page,
+        "_settle_tile_scenarios",
+        lambda: _calls(page).append("settle"),
+    )
     page._commit_profile_edit("ignored")
-    assert _calls(page) == ["immediate"]
+    assert _calls(page) == ["settle", "immediate"]
 
 
 def test_cycle_color_scheme_advances_persists_and_updates_widgets(
@@ -272,6 +279,13 @@ class _FakeWidget:
         """No-op to match the NiceGUI widget API."""
 
 
+class _FakeTile:
+    """Stand-in for the scenario sliders of a tile during tests."""
+
+    def refresh(self) -> None:
+        """No-op: the unit fixture renders no sliders."""
+
+
 def test_reset_state_restores_defaults_and_clears_cache(
     page: _WealthPage, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -283,7 +297,6 @@ def test_reset_state_restores_defaults_and_clears_cache(
         "end_age",
         "currency",
         "average_inflation_rate",
-        "average_inflation_rate_slider",
         "debt_interest_rate",
         "withdrawal_input",
         "annual_income",
@@ -294,9 +307,9 @@ def test_reset_state_restores_defaults_and_clears_cache(
         "state_pension_achieved_display",
         "state_pension_start_age",
         "state_pension_adjustment_rate",
-        "state_pension_adjustment_rate_slider",
     ):
         setattr(page, name, _FakeWidget())
+    page.profile_tile = page.pension_tile = _FakeTile()  # type: ignore[assignment]
     cleared: list[bool] = []
     monkeypatch.setattr(
         "finev.ui._clear_cached_state", lambda: cleared.append(True)
@@ -324,7 +337,6 @@ _WIDGET_NAMES = (
     "end_age",
     "currency",
     "average_inflation_rate",
-    "average_inflation_rate_slider",
     "debt_interest_rate",
     "withdrawal_input",
     "annual_income",
@@ -335,7 +347,6 @@ _WIDGET_NAMES = (
     "state_pension_achieved_display",
     "state_pension_start_age",
     "state_pension_adjustment_rate",
-    "state_pension_adjustment_rate_slider",
 )
 
 
@@ -343,6 +354,7 @@ def _wire_widgets(page: _WealthPage) -> None:
     """Give the controller fake widgets so handlers can read/write them."""
     for name in _WIDGET_NAMES:
         setattr(page, name, _FakeWidget())
+    page.profile_tile = page.pension_tile = _FakeTile()  # type: ignore[assignment]
     page.profile_name_input = _FakeWidget()  # type: ignore[assignment]
     page.profile_select = _FakeWidget()  # type: ignore[assignment]
 
@@ -420,44 +432,44 @@ def test_load_profile_applies_saved_state(
 
 
 @pytest.mark.spec("SCEN-01")
-def test_sliders_survive_a_named_profile_and_a_reset(
+def test_scenario_values_survive_a_named_profile_and_a_reset(
     page: _WealthPage,
     notifications: list[tuple[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _wire_valid_profile(page)
-    page.average_inflation_rate_slider.value = -0.25
-    page.state_pension_adjustment_rate_slider.value = 1.0
-    page.update_asset_row(0, "annual_gain_rate_slider", 0.5)
+    page.profile_scenario = {"average_inflation_rate_pct": 1.5}
+    page.pension_scenario = {"state_pension_start_age": 65}
+    page.update_asset_row(0, "scenario", {"annual_gain_rate_pct": 5.0})
     page.profile_name_input.value = "moved"
     page.save_profile()
     monkeypatch.setattr("finev.ui._clear_cached_state", lambda: None)
 
     page.reset_state()
-    assert page.average_inflation_rate_slider.value == 0.0
-    assert page.state_pension_adjustment_rate_slider.value == 0.0
-    assert page.asset_rows[0]["annual_gain_rate_slider"] == 0.0
+    assert page.profile_scenario == {}
+    assert page.pension_scenario == {}
+    assert page.asset_rows[0]["scenario"] == {}
 
     page.profile_select.value = "moved"
     page.load_profile()
-    assert page.average_inflation_rate_slider.value == -0.25
-    assert page.state_pension_adjustment_rate_slider.value == 1.0
-    assert page.asset_rows[0]["annual_gain_rate_slider"] == 0.5
+    assert page.profile_scenario == {"average_inflation_rate_pct": 1.5}
+    assert page.pension_scenario == {"state_pension_start_age": 65}
+    assert page.asset_rows[0]["scenario"] == {"annual_gain_rate_pct": 5.0}
 
 
-@pytest.mark.spec("SCEN-01")
-def test_sliders_reach_the_engine(page: _WealthPage) -> None:
+@pytest.mark.spec("SCEN-01", "SCEN-02")
+def test_scenario_values_reach_the_engine(page: _WealthPage) -> None:
     _wire_valid_profile(page)
-    page.average_inflation_rate_slider.value = 0.5
-    page.state_pension_adjustment_rate_slider.value = -1
-    page.update_asset_row(0, "annual_gain_rate_slider", 0.25)
+    page.profile_scenario = {"average_inflation_rate_pct": 3.0}
+    page.pension_scenario = {"state_pension_start_age": 65}
+    page.update_asset_row(0, "scenario", {"annual_gain_rate_pct": 5.0})
 
     profile, assets, withdrawal = page._build_forecast_inputs()
 
-    assert profile.average_inflation_rate_slider == 0.5
+    assert profile.scenario == {"average_inflation_rate": 0.03}
     assert withdrawal.state_pension is not None
-    assert withdrawal.state_pension.adjustment_rate_slider == -1.0
-    assert assets[0].annual_gain_rate_slider == 0.25
+    assert withdrawal.state_pension.scenario == {"start_age": 65}
+    assert assets[0].scenario == {"annual_gain_rate": 0.05}
 
 
 def test_load_profile_without_selection_warns(

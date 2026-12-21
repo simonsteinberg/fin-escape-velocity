@@ -21,10 +21,12 @@ from finev.ui_state import (
     apply_type_change_defaults,
     asset_from_row,
     coerce_asset_field,
+    coerce_scenario,
     default_asset_rows,
     default_gain_pct,
     default_profile_state,
     default_withdrawal_state,
+    forecast_inputs,
     load_asset_rows,
     load_color_scheme,
     load_language,
@@ -344,9 +346,9 @@ def test_depot_fields_are_clamped_to_the_legal_limits(
 
 
 @pytest.mark.spec("SCEN-05")
-def test_states_with_the_old_bounds_load_with_sliders_at_zero() -> None:
+def test_states_with_the_old_bounds_load_without_scenario_values() -> None:
     row = new_asset_row()
-    del row["annual_gain_rate_slider"]
+    del row["scenario"]
     state = {
         "assets": [
             row
@@ -368,18 +370,47 @@ def test_states_with_the_old_bounds_load_with_sliders_at_zero() -> None:
 
     assets = load_asset_rows(state)
     assert assets == [new_asset_row()]
-    assert assets[0]["annual_gain_rate_slider"] == 0.0
+    assert assets[0]["scenario"] == {}
     assert load_profile_state(state) == default_profile_state() | {
         "average_inflation_rate_pct": 2.5
     }
     assert load_withdrawal_state(state) == default_withdrawal_state() | {
         "state_pension_adjustment_rate_pct": 1.5
     }
-    assert default_profile_state()["average_inflation_rate_slider"] == 0.0
-    assert (
-        default_withdrawal_state()["state_pension_adjustment_rate_slider"]
-        == 0.0
-    )
+    assert default_profile_state()["scenario"] == {}
+    assert default_withdrawal_state()["scenario"] == {}
+
+
+@pytest.mark.spec("SCEN-05")
+def test_old_relative_sliders_load_as_scenario_values() -> None:
+    row = new_asset_row() | {"annual_gain_rate_pct": 6.0}
+    del row["scenario"]
+    state = {
+        "assets": [
+            row | {"annual_gain_rate_slider": 0.5},
+            row | {"annual_gain_rate_slider": 0.0},
+        ],
+        "profile": {
+            "average_inflation_rate_pct": 2.0,
+            "average_inflation_rate_slider": -0.25,
+        },
+        "withdrawal": {
+            "state_pension_adjustment_rate_pct": 1.0,
+            "state_pension_adjustment_rate_slider": 1.0,
+        },
+    }
+
+    first, second = load_asset_rows(state)
+
+    assert first["scenario"] == {"annual_gain_rate_pct": 9.0}
+    assert second["scenario"] == {}
+    assert load_profile_state(state)["scenario"] == {
+        "average_inflation_rate_pct": 1.5
+    }
+    assert load_withdrawal_state(state)["scenario"] == {
+        "state_pension_adjustment_rate_pct": 2.0
+    }
+    assert asset_from_row(first).scenario == {"annual_gain_rate": 0.09}
 
 
 @pytest.mark.spec("FCST-03", "FCST-07")
@@ -395,13 +426,22 @@ def test_inactive_row_keeps_its_values_for_the_reactivation() -> None:
 
 
 @pytest.mark.spec("SCEN-01")
-def test_sliders_round_trip_through_json() -> None:
+def test_scenario_values_round_trip_through_json() -> None:
     state = {
-        "assets": [new_asset_row() | {"annual_gain_rate_slider": 0.5}],
+        "assets": [
+            new_asset_row()
+            | {
+                "current_value": 1_000.0,
+                "scenario": {
+                    "annual_gain_rate_pct": 7.5,
+                    "current_value": 1_500.0,
+                },
+            }
+        ],
         "profile": default_profile_state()
-        | {"average_inflation_rate_slider": -0.25},
+        | {"scenario": {"retirement_age": 60}},
         "withdrawal": default_withdrawal_state()
-        | {"state_pension_adjustment_rate_slider": 1.0},
+        | {"scenario": {"state_pension_start_age": 65}},
     }
 
     loaded = json.loads(json.dumps(state))
@@ -409,50 +449,97 @@ def test_sliders_round_trip_through_json() -> None:
     assert load_asset_rows(loaded) == state["assets"]
     assert load_profile_state(loaded) == state["profile"]
     assert load_withdrawal_state(loaded) == state["withdrawal"]
-    assert asset_from_row(state["assets"][0]).annual_gain_rate_slider == 0.5
+    # The unrealized gains stay, so the cost basis follows the value.
+    assert asset_from_row(state["assets"][0]).scenario == {
+        "current_value": 1_500.0,
+        "initial_cost_basis": 1_500.0,
+        "annual_gain_rate": 0.075,
+    }
 
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [(None, 0.0), ("", 0.0), (0.4, 0.4), (3, 1.0), (-7, -1.0)],
+    [
+        (None, {}),
+        ("", {}),
+        ({"retirement_age": "61"}, {"retirement_age": 61}),
+        ({"current_value": 3}, {"current_value": 3.0}),
+        ({"name": 3, "unknown": 1.0}, {}),
+    ],
 )
-def test_a_slider_is_clamped_and_empty_means_zero(
-    value: object, expected: float
-) -> None:
-    row = new_asset_row()
-    assert coerce_asset_field(row, "annual_gain_rate_slider", value) == (
-        expected
-    )
-
-
 @pytest.mark.spec("SCEN-04")
-def test_a_slider_that_is_not_a_number_is_refused() -> None:
-    with pytest.raises(ValueError, match="annual_gain_rate_slider"):
-        coerce_asset_field(new_asset_row(), "annual_gain_rate_slider", "abc")
-
-
-@pytest.mark.spec("SCEN-05")
-def test_type_change_resets_the_slider_of_a_replaced_default() -> None:
-    row = new_asset_row() | {"annual_gain_rate_slider": 0.5}
-    apply_type_change_defaults(row, AssetType.BAV)
-    assert row["annual_gain_rate_pct"] == 2.0
-    assert row["annual_gain_rate_slider"] == 0.0
+def test_stored_scenario_values_are_coerced(
+    value: object, expected: dict[str, float]
+) -> None:
+    assert coerce_scenario(value, "scenario") == expected
 
 
 @pytest.mark.parametrize(
-    ("rate", "new_type"),
-    [(5.0, AssetType.BAV), (6.0, AssetType.ALTERSVORSORGEDEPOT)],
+    "value",
+    [["x"], {"current_value": "abc"}, {"current_value": True}],
 )
-def test_type_change_keeps_the_slider_of_an_unchanged_rate(
-    rate: float, new_type: AssetType
-) -> None:
+@pytest.mark.spec("SCEN-04")
+def test_a_scenario_that_is_not_numbers_is_refused(value: object) -> None:
+    with pytest.raises(ValueError, match="scenario"):
+        coerce_asset_field(new_asset_row(), "scenario", value)
+
+
+@pytest.mark.spec("SCEN-05")
+def test_type_change_drops_the_scenario_values() -> None:
+    row = new_asset_row() | {"scenario": {"annual_gain_rate_pct": 7.0}}
+    apply_type_change_defaults(row, AssetType.BAV)
+    assert row["scenario"] == {}
+
+
+def test_inactive_row_has_no_scenario_values() -> None:
     row = new_asset_row() | {
-        "annual_gain_rate_pct": rate,
-        "annual_gain_rate_slider": 0.5,
+        "active": False,
+        "scenario": {"annual_gain_rate_pct": 7.0},
     }
-    apply_type_change_defaults(row, new_type)
-    assert row["annual_gain_rate_pct"] == rate
-    assert row["annual_gain_rate_slider"] == 0.5
+    assert asset_from_row(row).scenario == {}
+
+
+@pytest.mark.spec("SCEN-02")
+def test_tile_scenarios_become_domain_scenarios() -> None:
+    profile = default_profile_state() | {
+        "scenario": {
+            "retirement_age": 62,
+            "monthly_withdrawal": 1_200.0,
+            "average_inflation_rate_pct": 3.0,
+        }
+    }
+    withdrawal = default_withdrawal_state() | {
+        "scenario": {
+            "annual_income": 60_000.0,
+            "state_pension_start_age": 65,
+            "state_pension_adjustment_rate_pct": 2.0,
+        }
+    }
+
+    user, _, plan = forecast_inputs([], profile, withdrawal)
+    plain_user, _, plain_plan = forecast_inputs(
+        [],
+        profile | {"scenario": {}},
+        withdrawal | {"scenario": {}},
+    )
+
+    assert plain_user.scenario == {}
+    assert plain_plan.scenario == {}
+    assert plain_plan.state_pension is not None
+    assert plain_plan.state_pension.scenario == {}
+    assert user.scenario == {
+        "retirement_age": 62,
+        "average_inflation_rate": 0.03,
+    }
+    assert plan.scenario == {"monthly_withdrawal": 1_200.0}
+    assert plan.state_pension is not None
+    assert set(plan.state_pension.scenario) == {
+        "monthly_growth_per_working_year",
+        "start_age",
+        "adjustment_rate",
+    }
+    assert plan.state_pension.scenario["start_age"] == 65
+    assert user.retirement_age == plain_user.retirement_age
 
 
 @pytest.mark.spec("JOB-08")

@@ -14,7 +14,6 @@ The statutory state pension (DRV).
 | Average annual salary increase | 0.5% (UI) / 0.005 (model) | Compounds the pension earned per working year, so later working years are worth more than earlier ones ([Rules](#rules)). May be negative; must be > −100%. |
 | Start age | Yes | Must be **63–67** inclusive. |
 | Annual pension adjustment (*Rentenanpassung p.a.*) | 1% (UI) / 0.01 (model) | Annual growth applied to the accrued pension over time, **independent of price inflation**. When below the inflation rate, the pension loses real value. Must be > −100%. |
-| Slider of the adjustment | 0 | From −1 to +1; only for the scenario of the total ([uncertainty.md](uncertainty.md#rules)). |
 | Tax rate | Optional | Defaults to `DRV_BRUTTO_RENTE_STEUERSATZ` when omitted; must be in `[0, 1)`. |
 
 DRV parameters (from `config.json`): `DRV_RENTENABSCHLAG_PRO_JAHR` (early-retirement

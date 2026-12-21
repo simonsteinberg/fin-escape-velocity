@@ -12,7 +12,11 @@ from dataclasses import dataclass, replace
 
 from finev.forecast import borrows_for_living_costs
 from finev.models import Asset, UserProfile, WithdrawalPlan
-from finev.uncertainty import ForecastInputs, scenario_inputs
+from finev.uncertainty import (
+    ForecastInputs,
+    scenario_inputs,
+    without_scenario,
+)
 
 #: Withdrawals are tried, and therefore rounded down, in steps of this many
 #: units of the currency.
@@ -66,8 +70,8 @@ class RetirementAnswers:
     Attributes:
         age: The earliest retirement age.
         withdrawal: The highest withdrawal at the entered retirement age.
-        has_scenario: Whether a slider moves a rate, so that there are
-            scenario answers to show.
+        has_scenario: Whether a scenario value differs from its entered
+            value, so that there are scenario answers to show.
     """
 
     age: EarliestAge
@@ -86,10 +90,12 @@ def search_answers(
     caller can do other work in between or drop the search.
 
     Args:
-        profile: User profile, with the slider of the inflation rate.
-        assets: Asset definitions, with the sliders of their gain rates.
-        withdrawal: Withdrawal plan, with the slider of the pension
-            adjustment.
+        profile: User profile, with its scenario values.
+        assets: Asset definitions, with their scenario values.
+        withdrawal: Withdrawal plan, with its scenario values and those of
+            the state pension. The age search ignores the scenario value of
+            the retirement age, the withdrawal search that of the monthly
+            withdrawal.
 
     Yields:
         Nothing; every ``yield`` is a pause.
@@ -102,20 +108,28 @@ def search_answers(
         OverflowError: If an input is so large that a result is not finite.
     """
     asset_list = list(assets)
-    entered: ForecastInputs = (
-        profile,
-        asset_list,
-        withdrawal or WithdrawalPlan(),
-    )
-    scenario = scenario_inputs(*entered)
+    plan = withdrawal or WithdrawalPlan()
+    entered = without_scenario(profile, asset_list, plan)
+    scenario = scenario_inputs(profile, asset_list, plan)
     age = yield from _earliest_age(entered)
     amount = yield from _highest_withdrawal(entered)
     fails_again_at = yield from _next_failing_age(entered, age)
     scenario_age: int | None = None
     scenario_amount: int | None = None
     if scenario is not None:
-        scenario_age = yield from _earliest_age(scenario)
-        scenario_amount = yield from _highest_withdrawal(scenario)
+        # Each search keeps the scenario value of the value it searches out.
+        age_case = scenario_inputs(
+            _drop(profile, "retirement_age"), asset_list, plan
+        )
+        amount_case = scenario_inputs(
+            profile, asset_list, _drop(plan, "monthly_withdrawal")
+        )
+        scenario_age = age
+        if age_case is not None:
+            scenario_age = yield from _earliest_age(age_case)
+        scenario_amount = amount
+        if amount_case is not None:
+            scenario_amount = yield from _highest_withdrawal(amount_case)
     return RetirementAnswers(
         age=EarliestAge(
             entered=age,
@@ -125,6 +139,14 @@ def search_answers(
         withdrawal=HighestWithdrawal(entered=amount, scenario=scenario_amount),
         has_scenario=scenario is not None,
     )
+
+
+def _drop[T: (UserProfile, WithdrawalPlan)](item: T, name: str) -> T:
+    """Return the item without the scenario value of one field."""
+    if name not in item.scenario:
+        return item
+    rest = {key: v for key, v in item.scenario.items() if key != name}
+    return replace(item, scenario=rest)
 
 
 def _works_at_age(case: ForecastInputs, age: int) -> _Search[bool]:

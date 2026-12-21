@@ -22,8 +22,8 @@ area. The engine's step order and the limits of `spec-check` are in
 
 Data flows one way: **models → config/forecast/pension → UI/CLI**. `ui.py`, `cli.py`
 and `app.py` are presentation only and must not contain domain math. The pure helpers
-`ui_state`, `ui_view`, `i18n`, `profile_store` and `ui_config` have no NiceGUI
-dependency, so they are tested without rendering a page.
+`ui_state`, `ui_scenario`, `ui_view`, `i18n`, `profile_store` and `ui_config` have no
+NiceGUI dependency, so they are tested without rendering a page.
 
 `config.json` is the source of all German tax constants: when a tax rule changes, edit
 it, not the Python. `ui_config.json` is the source of the presentation settings. Colors
@@ -36,13 +36,14 @@ go only in the token blocks of `static/theme.css`.
 | `models.py` | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums |
 | `config.py` | Loads and validates `config.json` |
 | `forecast.py` | Engine: deterministic monthly projection, returns a DataFrame |
-| `uncertainty.py` | Scenario of the total: reruns the forecast with every rate scaled by its slider |
+| `uncertainty.py` | Scenario of the total: reruns the forecast with the scenario values of the sliders |
 | `retirement.py` | Earliest retirement age and highest withdrawal without borrowing; pauses after every engine run |
 | `pension.py` | DRV state-pension estimates (display only) |
 | `altersvorsorge.py` | Altersvorsorgedepot rules (sources in `docs/sources/altersvorsorgedepot.md`) |
 | `income_tax.py` | Income tax and surcharge (sources in `docs/sources/income-tax.md`); not used by the forecast yet |
 | `social_insurance.py` | Social contributions; not used by the forecast yet |
 | `net_pay.py` | Net pay of a job and its inverse; not used by the forecast yet |
+| `ui_scenario.py` | Slider positions, limits and formatting of the scenario values; settles them after an edit |
 | `ui_state.py` | UI defaults, JSON persistence, coercion, row to `Asset` conversion |
 | `ui_view.py` | Currency formatting, chart options, yearly display frame, loaders for `static/` |
 | `static/` | `favicon.svg`, `theme.css` (design tokens, widget styles), `frame.js` (section rail, chart colors) |

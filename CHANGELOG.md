@@ -10,6 +10,18 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- Every numerical input has a scenario slider next to it, except the current age and the end age: ages, amounts, today's balances, counts, shares and rates. The slider picks the scenario value itself, such as a retirement age of 65 or a gain of 9%, and only offers valid values (a depot payout start only 65 to 70).
+- Each tile with sliders has a "Reset scenario" button that removes the scenario values of that tile only.
+
+### Changed
+
+- **Breaking:** the relative rate sliders (`rate * (1 + slider)`) are replaced by scenario values. Saved states and profiles with a moved slider load with the same scenario rate. `UserProfile`, `Asset` and `StatePension` lose their `*_slider` fields; they and `WithdrawalPlan` get a `scenario` mapping of field name to value; `ui_state.forecast_inputs` builds the domain objects from the UI state.
+- Inputs and their sliders stand in two columns, input left and slider right; on a phone the slider stands under its input.
+- The German label of the part-time monthly income is "Monatseinkommen nach Steuern", so it fits next to its slider.
+- Each asset tile has a brighter background than the Assets card around it, so it is easier to see which parameters belong to which asset.
+
 ## [0.10.1] - 2026-12-21
 
 ### Changed

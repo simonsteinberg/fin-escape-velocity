@@ -70,14 +70,14 @@ been tried and works. The entered withdrawal has no influence.
 
 ### Scenario
 
-If a slider moves a rate (`uncertainty.scenario_inputs`,
+If there is a scenario (`uncertainty.scenario_inputs`,
 [uncertainty.md](uncertainty.md#calculation)), both searches also run with the scenario
-rates. The page then shows each answer as "entered / scenario (difference)", for example
-`50 / 53 (+3)` or `2,450 EUR / 2,980 EUR (+530 EUR)`. The first value uses the entered
-rates, the second the scenario. The difference is left out where one of the two values
-is not a number: "no age up to the end age", "less than 10 EUR" and "or more". "Right
-away" is still an age and keeps its difference. The first later age that fails is named
-for the entered rates only.
+values, except that of the value being searched. The page then shows each answer as
+"entered / scenario (difference)", for example `50 / 53 (+3)` or `2,450 EUR / 2,980 EUR
+(+530 EUR)`. The first value uses the entered values, the second the scenario. The
+difference is left out where one of the two values is not a number: "no age up to the
+end age", "less than 10 EUR" and "or more". "Right away" is still an age and keeps its
+difference. The first later age that fails is named for the entered values only.
 
 ### Display in the web app
 
@@ -131,10 +131,10 @@ The answers are not saved and not part of the CSV export or the CLI.
 - **RET-08** The chart is updated before the search starts. An edit stops the running
   search, and the page never shows answers for other inputs than the current ones, also not
   after an input error.
-- **RET-09** With a scenario, both answers are also found with the scenario rates and
+- **RET-09** With a scenario, both answers are also found with the scenario values and
   shown as "entered / scenario (difference)", the scenario part faded and marked as
   such. There is no difference where a value is not a number, and the first later age
-  that fails is named for the entered rates only. Without a scenario, only the entered
+  that fails is named for the entered values only. Without a scenario, only the entered
   answers are shown.
 
 ## Out of scope
