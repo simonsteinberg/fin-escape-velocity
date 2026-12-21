@@ -31,13 +31,16 @@ they stay unit-testable without rendering a page.
 
 | Module | Role |
 |--------|------|
-| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment/Altersvorsorgedepot/Part-time income), `BAVStrategy`, `DepotPayoutOption`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind` |
-| `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants) |
+| `models.py` | Domain types: `UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`; enums for `AssetType` (ETF/bAV/Cash/Inheritance/VBLklassik/Investment/Altersvorsorgedepot/Part-time income), `BAVStrategy`, `DepotPayoutOption`, `AllocationStrategy`, `InheritanceRelationship`, `InvestmentKind`, `FilingStatus` |
+| `config.py` | Loads and validates `config.json` — static German tax parameters (Abgeltungssteuer, Soli, Erbschaftsteuer brackets by heir class, DRV constants, income tax tariff, social insurance rates) |
 | `forecast.py` | Core calculation engine — deterministic monthly projection using the above models; returns a pandas DataFrame |
 | `uncertainty.py` | Pure worst/best case range of the total: reruns the forecast at the ends of the user's rate bounds |
 | `retirement.py` | Pure search for the earliest retirement age and the highest withdrawal without borrowing for living costs; a generator that pauses after every engine run |
 | `pension.py` | Pure DRV state-pension estimate helpers (display-only figures); no I/O, no UI |
 | `altersvorsorge.py` | Pure Altersvorsorgedepot rules (allowances, tax refund, payout instalment, taxable part of a payout); sources in `docs/sources/altersvorsorgedepot.md` |
+| `income_tax.py` | Pure income tax rules (tariff, splitting, solidarity surcharge, taxable income); not used by the forecast yet; sources in `docs/sources/income-tax.md` |
+| `social_insurance.py` | Pure social contributions of employees and pensioners; not used by the forecast yet |
+| `net_pay.py` | Pure net pay of a job and its inverse, net to gross; not used by the forecast yet |
 | `ui_state.py` | Pure UI state: defaults, JSON persistence, coercion, row normalization, and row→`Asset` conversion; no NiceGUI dependency |
 | `ui_view.py` | Pure UI presentation helpers: currency formatting, chart options, yearly display frame, loaders for the bundled `static/` files; no NiceGUI dependency |
 | `static/` | Browser assets: `favicon.svg`, `theme.css` (design tokens, page frame, widget styles; colors go in its token blocks only) and `frame.js` (section rail, chart colors) |
@@ -45,7 +48,7 @@ they stay unit-testable without rendering a page.
 | `profile_store.py` | Named settings-profile storage behind a pluggable `ProfileStore` ABC (`LocalDiskProfileStore` persists each profile as JSON); layered on top of the single autosaved working state in `ui_state` |
 | `ui_config.py` | Loads and validates `ui_config.json` — presentation-only UI settings (layout max width, color scheme); maps the scheme to NiceGUI's dark-mode value and the width to a CSS declaration, plus the navbar toggle's cycle/icon helpers; no NiceGUI dependency |
 | `ui.py` | NiceGUI page: the `_WealthPage` controller class holds widget refs + state and binds event handlers as methods (unit-testable); `build_wealth_page()` is the thin entry point. Delegates all logic to the engine and `ui_state`/`ui_view` |
-| `app.py` | NiceGUI server launcher; auto-selects a free port in 8081–8130; respects `WEALTH_APP_PORT` env var |
+| `app.py` | NiceGUI server launcher on `127.0.0.1`; auto-selects a free port in 8081–8130 and opens the browser; respects the `WEALTH_APP_PORT` and `WEALTH_APP_OPEN_BROWSER` (`0`: do not open) env vars |
 | `cli.py` | Console entry point: builds a default scenario and prints yearly totals |
 | `greet.py` | Tiny version entry point (`finev-version` script); `get_version()` is the runtime version source read from installed package metadata |
 
@@ -116,7 +119,7 @@ When asked to work in a git worktree, create it under `.worktree/<worktree-name>
 | `mise run test-e2e` | Run only the end-to-end tests that launch the CLI/app entry points |
 | `mise run coverage` | Run tests with coverage report |
 | `mise run coverage-ci` | Run tests producing JUnit XML + HTML/XML coverage artifacts (CI) |
-| `mise run app` | Start the NiceGUI web app |
+| `mise run app` | Start the NiceGUI web app and open it in the browser (set `WEALTH_APP_OPEN_BROWSER=0` in automated runs) |
 | `mise run run` | Run the CLI forecast |
 | `mise run kill` | Kill any running app instance |
 | `mise run version` | Print the current project version |

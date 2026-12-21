@@ -30,7 +30,8 @@ gross(month)  = vbl_monthly_pension + working_years × vbl_monthly_growth_per_wo
 net(month)    = gross(month) × (1 − tax_rate)
 ```
 
-`tax_rate` defaults to `VBL_BRUTTO_RENTE_STEUERSATZ` (fully income-taxed). From
+`tax_rate` defaults to `VBL_BRUTTO_RENTE_STEUERSATZ` (fully income-taxed, although by law the part
+from taxed contributions is taxed less, see [income-tax.md](income-tax.md#rules)). From
 retirement onward the combined net VBL pension across all active VBLklassik assets
 reduces the withdrawal target ([withdrawals.md](withdrawals.md#rules) step 2); for any
 months where a VBL pension starts before retirement, that net amount is instead invested

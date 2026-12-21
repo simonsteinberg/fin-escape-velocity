@@ -1,6 +1,9 @@
+import json
+from pathlib import Path
+
 import pytest
 
-from finev.config import get_config
+from finev.config import CONFIG_PATH, StepTable, get_config, load_config
 
 
 @pytest.mark.spec("TAX-01")
@@ -73,3 +76,56 @@ def test_inheritance_tax_unknown_relationship_raises() -> None:
     config = get_config()
     with pytest.raises(KeyError):
         config.inheritance_tax.compute_tax(100_000.0, "unknown")
+
+
+def _write_config(path: Path, **changes: object) -> Path:
+    raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    target = path / "config.json"
+    target.write_text(json.dumps(raw | changes), encoding="utf-8")
+    return target
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"EST_ZONE_2_BIS_EURO": 5_000.0},
+        {"EST_ZONE_4_SATZ": 42.0},
+        {"EST_GRUNDFREIBETRAG_EURO": 0.0},
+        {"EST_ERTRAGSANTEIL_AB_RENTENBEGINN_ALTER": {}},
+        {"EST_ERTRAGSANTEIL_AB_RENTENBEGINN_ALTER": {"60": 22.0}},
+        {"EST_ERTRAGSANTEIL_AB_RENTENBEGINN_ALTER": {"61": 0.2, "60": 0.2}},
+        {"EST_ALTERSENTLASTUNG_SATZ_AB_JAHR": {"2026": 12.8}},
+        {"EST_ALTERSENTLASTUNG_SATZ_AB_JAHR": {"2026": 0.128}},
+        {"EST_ALTERSENTLASTUNG_HOECHSTBETRAG_EURO_AB_JAHR": {"2026": -1}},
+        {"SV_RENTE_BEITRAGSSATZ": 18.6},
+        {"SV_KRANKEN_BEITRAGSSATZ_ERMAESSIGT": 14.0},
+        {"SV_MINIJOB_GRENZE_MONAT_EURO": 2_500.0},
+    ],
+)
+def test_invalid_tax_parameters_are_rejected(
+    tmp_path: Path, changes: dict[str, object]
+) -> None:
+    with pytest.raises(ValueError):
+        load_config(_write_config(tmp_path, **changes))
+
+
+def test_step_table_returns_the_row_a_key_falls_into() -> None:
+    table = StepTable(starts=(60, 62, 63), values=(0.22, 0.21, 0.20))
+    assert [table.at(age) for age in (50, 60, 61, 62, 99)] == [
+        0.22,
+        0.22,
+        0.22,
+        0.21,
+        0.20,
+    ]
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "key", ["EST_SOLI_FREIGRENZE_EURO", "DRV_RENTE_PRO_RENTENPUNKT_EURO"]
+)
+def test_values_that_are_not_finite_are_rejected(
+    tmp_path: Path, key: str, value: float
+) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        load_config(_write_config(tmp_path, **{key: value}))
