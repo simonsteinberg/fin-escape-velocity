@@ -2465,7 +2465,7 @@ class _WealthPage:
                             ).classes("col-span-2")
 
                     with ui.card().classes(
-                        "w-full p-3 fev-section"
+                        "w-full p-3 fev-section fev-assets"
                     ) as assets_card:
                         _panel_header(
                             self.t("assets.section"),

@@ -339,9 +339,12 @@ body {
   box-shadow: var(--shadow-resting);
 }
 .q-menu, .q-dialog .q-card { box-shadow: var(--shadow-float); }
+/* The assets card steps back so that each asset tile stands out as a
+ * brighter block, in both schemes. */
+.q-card.fev-assets { background: var(--surface-well); }
 .fev-asset {
   padding: var(--space-2); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-card); background: var(--surface-raised);
 }
 .q-tooltip {
   background: var(--surface-raised); color: var(--ink-soft);

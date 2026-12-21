@@ -10,6 +10,10 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- Each asset tile has a brighter background than the Assets card around it, so it is easier to see which parameters belong to which asset.
+
 ## [0.10.1] - 2026-12-21
 
 ### Changed

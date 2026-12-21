@@ -87,6 +87,27 @@ def test_text_and_accent_colors_are_readable(scheme: str) -> None:
         assert _contrast(tokens["--brand-contrast"], tokens[fill]) >= 4.5
 
 
+def _background_token(selector: str) -> str:
+    """Return the surface token a rule paints ``selector`` with."""
+    pattern = (
+        rf"(?m)^{re.escape(selector)} \{{[^}}]*?"
+        r"background: var\((--[\w-]+)\)"
+    )
+    match = re.search(pattern, _rules(theme_css()))
+    assert match, selector
+    return match[1]
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_asset_tiles_are_brighter_than_their_card(scheme: str) -> None:
+    tokens = _scheme(scheme)
+    tile = tokens[_background_token(".fev-asset")]
+    card = tokens[_background_token(".q-card.fev-assets")]
+
+    # Contrast against black grows with luminance.
+    assert _contrast(tile, "#000000") > _contrast(card, "#000000")
+
+
 def test_dark_scheme_redefines_every_color_role() -> None:
     light, dark = _tokens("body"), _tokens(".body--dark")
     quasar = {key for key in light if key.startswith("--q-")}
