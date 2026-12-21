@@ -28,6 +28,8 @@ from finev.models import (
     StatePension,
     UserProfile,
     WithdrawalPlan,
+    WithScenario,
+    with_scenario,
 )
 from finev.pension import accrued_pension_growth
 
@@ -76,7 +78,12 @@ def _allocate_amount(
     return [(index, share) for index in indices]
 
 
-def _annual_to_monthly_rate(annual_rate: float) -> float:
+#: Earliest and latest start age of the state pension that the engine takes.
+STATE_PENSION_MIN_START_AGE = 63
+STATE_PENSION_MAX_START_AGE = 67
+
+
+def annual_to_monthly_rate(annual_rate: float) -> float:
     """Convert an annual rate to an effective monthly rate.
 
     Args:
@@ -104,45 +111,8 @@ def _compound_growth_multiplier(
     Returns:
         Compound multiplier to apply to a today's-currency amount.
     """
-    monthly_rate = _annual_to_monthly_rate(annual_rate)
+    monthly_rate = annual_to_monthly_rate(annual_rate)
     return (1 + monthly_rate) ** months_since_start
-
-
-def scenario_rate(rate: float, slider: float) -> float:
-    """Return the scenario rate of a rate and its slider.
-
-    Args:
-        rate: The entered rate as a decimal fraction.
-        slider: The slider value, from -1 to +1.
-
-    Returns:
-        ``rate * (1 + slider)``.
-    """
-    return rate * (1 + slider)
-
-
-def _validate_slider(label: str, rate: float, slider: float) -> None:
-    """Check a scenario slider and the scenario rate it gives.
-
-    Args:
-        label: Name of the rate for the error message.
-        rate: The rate the forecast uses.
-        slider: The slider value of the rate.
-
-    Raises:
-        ValueError: If the slider is outside -1 to +1 or not a number, or the
-            scenario rate is at or below -100%.
-    """
-    # Negated so that "not a number" is rejected as well.
-    if not -1 <= slider <= 1:
-        raise ValueError(f"{label} slider must be between -1 and +1")
-    scenario = scenario_rate(rate, slider)
-    if not scenario > -1:
-        raise ValueError(
-            f"{label} ({rate * 100:g}%) gives a scenario rate of "
-            f"{scenario * 100:g}%, which must be greater than -100%; "
-            "change the slider or the rate"
-        )
 
 
 def _validate_profile(profile: UserProfile) -> ForecastMetadata:
@@ -169,11 +139,6 @@ def _validate_profile(profile: UserProfile) -> ForecastMetadata:
         raise ValueError("End age must be at or after retirement age")
     if profile.average_inflation_rate <= -1:
         raise ValueError("Average inflation rate must be greater than -100%")
-    _validate_slider(
-        "Average inflation rate",
-        profile.average_inflation_rate,
-        profile.average_inflation_rate_slider,
-    )
     if profile.debt_interest_rate < 0:
         raise ValueError("Debt interest rate must be non-negative")
 
@@ -231,7 +196,7 @@ def _validate_investment(asset: Asset) -> None:
         )
     # A payment that does not even cover the first month's interest leaves the
     # loan growing forever, so the plan is rejected rather than projected.
-    first_interest = asset.investment_amount * _annual_to_monthly_rate(
+    first_interest = asset.investment_amount * annual_to_monthly_rate(
         asset.investment_interest_rate
     )
     if asset.investment_monthly_payment <= first_interest:
@@ -429,12 +394,6 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
             raise ValueError(
                 f"Asset '{asset.name}' annual gain rate must be greater than -100%"
             )
-        if asset.active:
-            _validate_slider(
-                f"Asset '{asset.name}' annual gain rate",
-                asset.effective_annual_gain_rate(),
-                asset.annual_gain_rate_slider,
-            )
         if (
             asset.initial_cost_basis is not None
             and asset.initial_cost_basis < 0
@@ -491,15 +450,17 @@ def _validate_withdrawal(withdrawal: WithdrawalPlan) -> None:
         raise ValueError("State pension amount must be non-negative")
     if state_pension.monthly_growth_per_working_year < 0:
         raise ValueError("State pension growth must be non-negative")
-    if not 63 <= state_pension.start_age <= 67:
-        raise ValueError("State pension start age must be between 63 and 67")
+    if not (
+        STATE_PENSION_MIN_START_AGE
+        <= state_pension.start_age
+        <= STATE_PENSION_MAX_START_AGE
+    ):
+        raise ValueError(
+            "State pension start age must be between "
+            f"{STATE_PENSION_MIN_START_AGE} and {STATE_PENSION_MAX_START_AGE}"
+        )
     if state_pension.adjustment_rate <= -1:
         raise ValueError("State pension adjustment rate must be above -100%")
-    _validate_slider(
-        "State pension adjustment rate",
-        state_pension.adjustment_rate,
-        state_pension.adjustment_rate_slider,
-    )
     if state_pension.salary_growth_rate <= -1:
         raise ValueError("Salary growth rate must be greater than -100%")
     if (
@@ -507,6 +468,86 @@ def _validate_withdrawal(withdrawal: WithdrawalPlan) -> None:
         and not 0 <= state_pension.tax_rate < 1
     ):
         raise ValueError("State pension tax rate must be between 0 and 1")
+
+
+def _check_scenario_values(item: WithScenario, label: str) -> None:
+    """Check that every scenario value names a number field and is a number.
+
+    Args:
+        item: The profile, asset, state pension or withdrawal plan.
+        label: Name of the item for the error message.
+
+    Raises:
+        ValueError: If a scenario value is not a finite number, is not a whole
+            number where the field holds one, or names no number field.
+    """
+    for name, value in item.scenario.items():
+        entered_value = getattr(item, name, "")
+        if name == "scenario" or not (
+            entered_value is None
+            or (
+                isinstance(entered_value, int | float)
+                and not isinstance(entered_value, bool)
+            )
+        ):
+            raise ValueError(f"{label} has no number field '{name}'")
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(
+                f"{label} scenario value of '{name}' must be a number"
+            )
+        if not math.isfinite(value):
+            raise ValueError(
+                f"{label} scenario value of '{name}' must be a finite number"
+            )
+        if isinstance(entered_value, int) and not isinstance(value, int):
+            raise ValueError(
+                f"{label} scenario value of '{name}' must be a whole number"
+            )
+
+
+def _validate_scenario(
+    profile: UserProfile,
+    assets: list[Asset],
+    withdrawal: WithdrawalPlan,
+) -> None:
+    """Validate the scenario values with the rules of the entered ones.
+
+    The forecast never uses them; it only refuses inputs whose scenario could
+    not run. The scenario values of an inactive asset are not checked.
+
+    Args:
+        profile: User profile, with its scenario values.
+        assets: Asset definitions, with their scenario values.
+        withdrawal: Withdrawal plan, with its scenario values and those of
+            the state pension.
+
+    Raises:
+        ValueError: If a scenario value is not a number or breaks a rule.
+    """
+    active = [asset for asset in assets if asset.active]
+    pension = withdrawal.state_pension
+    items: list[tuple[WithScenario, str]] = [
+        (profile, "Profile"),
+        (withdrawal, "Withdrawal"),
+        *((asset, f"Asset '{asset.name}'") for asset in active),
+    ]
+    if pension is not None:
+        items.append((pension, "State pension"))
+    if not any(item.scenario for item, _ in items):
+        return
+    for item, label in items:
+        _check_scenario_values(item, label)
+    try:
+        _validate_profile(with_scenario(profile))
+        _validate_assets(
+            [
+                with_scenario(asset) if asset.active else asset
+                for asset in assets
+            ]
+        )
+        _validate_withdrawal(with_scenario(withdrawal))
+    except ValueError as error:
+        raise ValueError(f"Scenario: {error}") from None
 
 
 def _working_years_so_far(
@@ -915,7 +956,7 @@ def _build_engine_params(
         _InvestmentPlan(
             index=index,
             asset=asset,
-            monthly_interest_rate=_annual_to_monthly_rate(
+            monthly_interest_rate=annual_to_monthly_rate(
                 asset.investment_interest_rate
             ),
         )
@@ -950,7 +991,7 @@ def _build_engine_params(
     )
 
     monthly_rates = [
-        _annual_to_monthly_rate(asset.effective_annual_gain_rate())
+        annual_to_monthly_rate(asset.effective_annual_gain_rate())
         for asset in assets_list
     ]
     return _EngineParams(
@@ -982,7 +1023,7 @@ def _build_engine_params(
         etf_taxable_share=config.etf.taxable_share,
         etf_annual_allowance=config.etf.steuerfreibetrag_euro,
         bav_tax_rate=config.capital_gains_tax_rate,
-        debt_monthly_rate=_annual_to_monthly_rate(profile.debt_interest_rate),
+        debt_monthly_rate=annual_to_monthly_rate(profile.debt_interest_rate),
         insolvency_floor=config.insolvency.schwelle_euro,
     )
 
@@ -1676,7 +1717,7 @@ def _apply_notgroschen_topup(
         balance = state.balances[index]
         if balance <= 0:
             continue
-        monthly_inflation = _annual_to_monthly_rate(
+        monthly_inflation = annual_to_monthly_rate(
             asset.notgroschen_inflation_rate
         )
         monthly_gain = params.monthly_rates[index]
@@ -1895,6 +1936,7 @@ def _simulate(
     assets_list = _validate_assets(assets)
     withdrawal = withdrawal or WithdrawalPlan()
     _validate_withdrawal(withdrawal)
+    _validate_scenario(profile, assets_list, withdrawal)
     config = get_config()
 
     params = _build_engine_params(

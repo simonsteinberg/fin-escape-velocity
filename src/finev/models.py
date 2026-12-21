@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 
@@ -140,9 +141,9 @@ class UserProfile:
         debt_interest_rate: Annual interest rate (as a decimal) charged on
             negative total wealth — the cost of borrowing once assets are
             depleted. Compounds monthly on any outstanding debt.
-        average_inflation_rate_slider: Scenario slider of the inflation rate,
-            from -1 to +1. The scenario uses ``rate * (1 + slider)`` (see
-            :mod:`finev.uncertainty`); the forecast itself ignores it.
+        scenario: Scenario values by field name, for the scenario of the
+            total only (see :mod:`finev.uncertainty`); the forecast itself
+            ignores them.
     """
 
     current_age_years: int
@@ -152,7 +153,7 @@ class UserProfile:
     currency: str = "EUR"
     average_inflation_rate: float = 0.02
     debt_interest_rate: float = 0.08
-    average_inflation_rate_slider: float = 0.0
+    scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True)
@@ -244,9 +245,8 @@ class Asset:
             below the current age means that it is already running.
         job_end_age: Age (years) at which the income ends; the last payment
             falls in the month before.
-        annual_gain_rate_slider: Scenario slider of the annual gain rate,
-            from -1 to +1, for asset types with a running balance. Only the
-            scenario of the total uses it (see :mod:`finev.uncertainty`).
+        scenario: Scenario values by field name. Only the scenario of the
+            total uses them (see :mod:`finev.uncertainty`).
     """
 
     name: str
@@ -290,7 +290,7 @@ class Asset:
     job_monthly_income: float = 0.0
     job_start_age: int = 60
     job_end_age: int = 67
-    annual_gain_rate_slider: float = 0.0
+    scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 
     def effective_cost_basis(self) -> float:
         """Return the starting cost basis for this asset.
@@ -360,9 +360,8 @@ class StatePension:
             year's salary, so a growing salary earns progressively more; 0
             (the default) keeps every working year worth the same. Must be
             greater than -100%.
-        adjustment_rate_slider: Scenario slider of the adjustment rate, from
-            -1 to +1. Only the scenario of the total uses it (see
-            :mod:`finev.uncertainty`).
+        scenario: Scenario values by field name. Only the scenario of the
+            total uses them (see :mod:`finev.uncertainty`).
     """
 
     current_monthly_amount: float = 0.0
@@ -371,7 +370,7 @@ class StatePension:
     tax_rate: float | None = None
     adjustment_rate: float = 0.01
     salary_growth_rate: float = 0.0
-    adjustment_rate_slider: float = 0.0
+    scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True)
@@ -382,8 +381,49 @@ class WithdrawalPlan:
         monthly_withdrawal: Amount withdrawn each month after retirement.
         allocation_strategy: Strategy for allocating withdrawals.
         state_pension: Optional state pension inputs.
+        scenario: Scenario values by field name, such as
+            ``monthly_withdrawal``. Only the scenario of the total uses them
+            (see :mod:`finev.uncertainty`).
     """
 
     monthly_withdrawal: float = 0.0
     allocation_strategy: AllocationStrategy = AllocationStrategy.PROPORTIONAL
     state_pension: StatePension | None = None
+    scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
+
+
+#: Domain types that carry scenario values.
+type WithScenario = UserProfile | Asset | StatePension | WithdrawalPlan
+
+
+def entered[T: WithScenario](item: T) -> T:
+    """Return the item without scenario values, also in a state pension.
+
+    Args:
+        item: A profile, asset, state pension or withdrawal plan.
+
+    Returns:
+        The item with the entered values only.
+    """
+    if isinstance(item, WithdrawalPlan) and item.state_pension is not None:
+        item = replace(item, state_pension=entered(item.state_pension))
+    if not item.scenario:
+        return item
+    return replace(item, scenario={})
+
+
+def with_scenario[T: WithScenario](item: T) -> T:
+    """Return the item with its scenario values in place of the entered ones.
+
+    Args:
+        item: A profile, asset, state pension or withdrawal plan.
+
+    Returns:
+        The item with every scenario value applied and none left; a state
+        pension of a withdrawal plan gets its own scenario values.
+    """
+    if isinstance(item, WithdrawalPlan) and item.state_pension is not None:
+        item = replace(item, state_pension=with_scenario(item.state_pension))
+    if not item.scenario:
+        return item
+    return replace(item, **item.scenario, scenario={})  # type: ignore[arg-type]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 import pandas as pd
@@ -266,13 +267,36 @@ def test_scenario_uses_its_own_inflation() -> None:
     assets = [_cash(), _job(1_000, 60, 63)]
     plan = WithdrawalPlan(monthly_withdrawal=1_500)
     profile = _profile(
-        average_inflation_rate=0.02, average_inflation_rate_slider=1.0
+        average_inflation_rate=0.02,
+        scenario={"average_inflation_rate": 0.04},
     )
 
     scenario = scenario_total(profile, assets, plan)
 
     assert scenario is not None
     assert scenario.tolist() == pytest.approx(totals(0.04).tolist())
+
+
+@pytest.mark.spec("JOB-02", "SCEN-02")
+def test_scenario_income_and_ages_of_a_job() -> None:
+    plain = _job(1_000, 60, 63)
+    moved = replace(
+        plain,
+        scenario={
+            "job_monthly_income": 500.0,
+            "job_start_age": 61,
+            "job_end_age": 62,
+        },
+    )
+    plan = WithdrawalPlan(monthly_withdrawal=1_500)
+
+    scenario = scenario_total(_profile(), [_cash(), moved], plan)
+
+    assert scenario is not None
+    expected = forecast_wealth(_profile(), [_cash(), _job(500, 61, 62)], plan)[
+        "total"
+    ]
+    assert scenario.tolist() == pytest.approx(expected.tolist())
 
 
 @pytest.mark.spec("JOB-05")
