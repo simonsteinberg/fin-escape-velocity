@@ -10,6 +10,24 @@ version is retired.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** every lower and upper bound of a rate is replaced by one slider from
+  -1 to +1: the annual gain of ETF, bAV, Cash and Altersvorsorgedepot rows, the pension
+  adjustment and the inflation. The slider sets the rate of one scenario,
+  `rate * (1 + slider)`, shown next to it (6% with 0.5 gives 9%). The lines, the table,
+  the CSV and the CLI keep your entered rates. The shaded area of the total now lies
+  between your total and the scenario total, and the tooltip and the summary name the
+  scenario total.
+- **When can I retire?** shows each answer for your rates and, faded, for the
+  scenario with the difference, such as `50 / 53 (+3)`. It replaces the worst and the
+  best case.
+
+### Removed
+
+- Saved lower and upper bounds. Saved states and profiles that have them still load,
+  with every slider at 0; the bounds are dropped.
+
 ## [0.8.0] - 2026-12-21
 
 ### Added
