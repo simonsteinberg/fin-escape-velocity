@@ -268,6 +268,34 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.total": "Total at age {age}: {amount}",
         "forecast.total_range": " (range: {lower} to {upper})",
         "chart.range": "{value} ({lower} to {upper})",
+        # Retirement age and withdrawal above the chart
+        "retire.title": "When can I retire?",
+        "retire.age": "Earliest retirement age",
+        "retire.withdrawal": "Highest monthly withdrawal",
+        "retire.withdrawal_at": (
+            "Highest monthly withdrawal if you retire at {age}"
+        ),
+        "retire.pending": "Calculating ...",
+        "retire.unavailable": "Not available for these inputs",
+        "retire.no_age": "no age up to {end}",
+        "retire.now": "{age} (right away)",
+        "retire.no_withdrawal": "less than {amount}",
+        "retire.no_limit": "{amount} or more",
+        "retire.cases": "Worst case: {worst}. Best case: {best}.",
+        "retire.fails_again": (
+            "Later is not always better: at {age} you would have to borrow."
+        ),
+        "retire.help": (
+            "One rule for both answers: until the end age, you never borrow "
+            "money for your living costs. Your savings may be used up by "
+            "then. The first answer uses the withdrawal you entered, the "
+            "second the retirement age you entered, in today's money and "
+            "rounded down to the nearest 10. Contributions run until the "
+            "tested age. All other inputs stay the same, also the start ages "
+            "of pensions. Debt from a purchase counts only if it leaves too "
+            "little to live on. A Notgroschen is never spent. This is no "
+            "promise: real returns vary, and early losses hurt most."
+        ),
         # Forecast table columns
         "table.year": "Year",
         "table.age": "Age",
@@ -613,6 +641,36 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.total": "Gesamt mit {age}: {amount}",
         "forecast.total_range": " (Spanne: {lower} bis {upper})",
         "chart.range": "{value} ({lower} bis {upper})",
+        # Retirement age and withdrawal above the chart
+        "retire.title": "Wann kann ich in Rente gehen?",
+        "retire.age": "Frühestes Renteneintrittsalter",
+        "retire.withdrawal": "Höchste monatliche Entnahme",
+        "retire.withdrawal_at": (
+            "Höchste monatliche Entnahme bei Rente mit {age}"
+        ),
+        "retire.pending": "Wird berechnet ...",
+        "retire.unavailable": "Mit diesen Eingaben nicht verfügbar",
+        "retire.no_age": "kein Alter bis {end}",
+        "retire.now": "{age} (ab sofort)",
+        "retire.no_withdrawal": "weniger als {amount}",
+        "retire.no_limit": "{amount} oder mehr",
+        "retire.cases": ("Schlechtester Fall: {worst}. Bester Fall: {best}."),
+        "retire.fails_again": (
+            "Später ist nicht immer besser: Mit {age} müsstest du dir Geld "
+            "leihen."
+        ),
+        "retire.help": (
+            "Eine Regel für beide Antworten: Bis zum Endalter leihst du dir "
+            "nie Geld für deinen Lebensunterhalt. Dein Erspartes kann dann "
+            "aufgebraucht sein. Die erste Antwort nutzt deine eingegebene "
+            "Entnahme, die zweite dein eingegebenes Renteneintrittsalter, in "
+            "heutigem Geld und auf 10 abgerundet. Eingezahlt wird bis zum "
+            "geprüften Alter. Alles andere bleibt gleich, auch das "
+            "Startalter von Renten. Schulden aus einer Anschaffung zählen "
+            "nur, wenn zu wenig zum Leben bleibt. Ein Notgroschen wird nie "
+            "ausgegeben. Das ist kein Versprechen: Renditen schwanken, und "
+            "frühe Verluste schaden am meisten."
+        ),
         # Forecast table columns
         "table.year": "Jahr",
         "table.age": "Alter",

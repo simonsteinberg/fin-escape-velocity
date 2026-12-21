@@ -27,7 +27,9 @@ end age (default 100), accounting for:
   refund and two payout options,
 - inheritance events with **Erbschaftsteuer** by heir class,
 - an optional worst to best case range of the total, from user-defined bounds on
-  the rates.
+  the rates,
+- the earliest retirement age and the highest withdrawal without borrowing for living
+  costs ([retirement-finder.md](specs/retirement-finder.md)).
 
 It ships as both a NiceGUI web app and a CLI, backed by a single pure forecasting
 engine.
@@ -91,7 +93,7 @@ Limits of a single area are in the "Out of scope" section of its
 The domain flows in one direction:
 
 ```
-models → config / altersvorsorge / social_insurance / income_tax / net_pay / forecast / uncertainty / pension → ui_state / ui_view → ui / cli / app
+models → config / altersvorsorge / social_insurance / income_tax / net_pay / forecast / uncertainty / retirement / pension → ui_state / ui_view → ui / cli / app
 ```
 
 Business logic stays in the pure engine modules. The presentation modules
@@ -104,6 +106,7 @@ contain no domain math.
 | [`config.py`](../src/finev/config.py) | Loads and validates `config.json` into frozen typed dataclasses; exposes ETF/DRV/Erbschaftsteuer/income tax/social insurance parameters and derived rates. | ✅ |
 | [`forecast.py`](../src/finev/forecast.py) | The calculation engine: validates inputs, builds an immutable per-run context, runs the monthly pipeline, returns a pandas `DataFrame`. | ✅ |
 | [`uncertainty.py`](../src/finev/uncertainty.py) | Worst and best case of the total: builds the scenarios from the rate bounds, runs the engine and returns the lower and upper total per month. | ✅ |
+| [`retirement.py`](../src/finev/retirement.py) | Search for the earliest retirement age and the highest withdrawal without borrowing for living costs. Picks the plans to try, the engine decides. | ✅ |
 | [`pension.py`](../src/finev/pension.py) | DRV state-pension **display** estimates (growth-per-working-year, early-retirement penalty, pension at start). No I/O. | ✅ |
 | [`altersvorsorge.py`](../src/finev/altersvorsorge.py) | Altersvorsorgedepot rules: allowances, tax refund, contribution maximum, payout instalment and the taxable part of a payout. No I/O, no timeline. | ✅ |
 | [`income_tax.py`](../src/finev/income_tax.py) | Income tax tariff, solidarity surcharge, tax saving of a deduction and taxable income. Not used by the forecast yet. No I/O, no timeline. | ✅ |

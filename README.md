@@ -56,6 +56,10 @@ amount after taxes. It rises with inflation and covers living costs first.
 Rates can take an optional lower and upper bound. The chart then shades the
 range of the total between the worst and the best case within these bounds.
 
+Above the chart, "When can I retire?" shows the earliest retirement age and the
+highest monthly withdrawal at which you never borrow money for living costs. The
+rule is in [docs/specs/retirement-finder.md](docs/specs/retirement-finder.md).
+
 To customize the console defaults, edit `src/finev/cli.py`.
 
 ## Disclaimer

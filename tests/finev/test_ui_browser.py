@@ -850,3 +850,41 @@ def test_part_time_income_updates_the_chart_and_survives_a_reload(
     expect(income).to_have_value("1200")
     expect(row.get_by_role("combobox")).to_have_value(type_label)
     assert page.evaluate(total_at_end) == after
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("RET-07")
+def test_retirement_answers_fit_on_a_phone(
+    browser: Browser, app_url: str, tmp_path: Path, language: str
+) -> None:
+    (tmp_path / "state.json").write_text(
+        json.dumps(_BOUNDED_STATE | {"language": language})
+    )
+    t = make_translator(language)
+    page = _open(browser, app_url, width=390)
+
+    expect(page.get_by_role("heading", name=t("retire.title"))).to_be_visible()
+    cases = page.locator(".fev-note", has_text=t("retire.cases").split(":")[0])
+    expect(cases).to_have_count(2, timeout=30_000)
+    assert page.evaluate("""() => {
+      const answers = document.querySelector(".fev-answers");
+      const chart = document.querySelector(".fev-chart");
+      const texts = [...answers.querySelectorAll(":scope > div > *")];
+      return texts.length === 6
+        && texts.every((text) => text.scrollWidth <= text.clientWidth
+          && text.getBoundingClientRect().right <= innerWidth)
+        && answers.getBoundingClientRect().bottom
+          <= chart.getBoundingClientRect().top;
+    }""")
+
+    # The whole help text fits on the screen.
+    heading = page.get_by_role("heading", name=t("retire.title"))
+    heading.locator("xpath=following-sibling::i").hover()
+    tip = page.get_by_role("tooltip").filter(has_text=t("retire.help"))
+    expect(tip).to_be_visible()
+    page.wait_for_timeout(500)
+    assert tip.evaluate("""(tip) => {
+      const box = tip.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight
+        && tip.scrollHeight <= tip.clientHeight + 1;
+    }""")
