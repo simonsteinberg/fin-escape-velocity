@@ -140,10 +140,9 @@ class UserProfile:
         debt_interest_rate: Annual interest rate (as a decimal) charged on
             negative total wealth — the cost of borrowing once assets are
             depleted. Compounds monthly on any outstanding debt.
-        average_inflation_rate_lower: Optional lower bound of the inflation
-            rate. Like every bound it only widens the range of the total (see
+        average_inflation_rate_slider: Scenario slider of the inflation rate,
+            from -1 to +1. The scenario uses ``rate * (1 + slider)`` (see
             :mod:`finev.uncertainty`); the forecast itself ignores it.
-        average_inflation_rate_upper: Optional upper bound, see above.
     """
 
     current_age_years: int
@@ -153,8 +152,7 @@ class UserProfile:
     currency: str = "EUR"
     average_inflation_rate: float = 0.02
     debt_interest_rate: float = 0.08
-    average_inflation_rate_lower: float | None = None
-    average_inflation_rate_upper: float | None = None
+    average_inflation_rate_slider: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -246,10 +244,9 @@ class Asset:
             below the current age means that it is already running.
         job_end_age: Age (years) at which the income ends; the last payment
             falls in the month before.
-        annual_gain_rate_lower: Optional lower bound of the annual gain rate,
-            for asset types with a running balance. It only widens the range
-            of the total (see :mod:`finev.uncertainty`).
-        annual_gain_rate_upper: Optional upper bound, see above.
+        annual_gain_rate_slider: Scenario slider of the annual gain rate,
+            from -1 to +1, for asset types with a running balance. Only the
+            scenario of the total uses it (see :mod:`finev.uncertainty`).
     """
 
     name: str
@@ -293,8 +290,7 @@ class Asset:
     job_monthly_income: float = 0.0
     job_start_age: int = 60
     job_end_age: int = 67
-    annual_gain_rate_lower: float | None = None
-    annual_gain_rate_upper: float | None = None
+    annual_gain_rate_slider: float = 0.0
 
     def effective_cost_basis(self) -> float:
         """Return the starting cost basis for this asset.
@@ -364,9 +360,9 @@ class StatePension:
             year's salary, so a growing salary earns progressively more; 0
             (the default) keeps every working year worth the same. Must be
             greater than -100%.
-        adjustment_rate_lower: Optional lower bound of the adjustment rate. It
-            only widens the range of the total (see :mod:`finev.uncertainty`).
-        adjustment_rate_upper: Optional upper bound, see above.
+        adjustment_rate_slider: Scenario slider of the adjustment rate, from
+            -1 to +1. Only the scenario of the total uses it (see
+            :mod:`finev.uncertainty`).
     """
 
     current_monthly_amount: float = 0.0
@@ -375,8 +371,7 @@ class StatePension:
     tax_rate: float | None = None
     adjustment_rate: float = 0.01
     salary_growth_rate: float = 0.0
-    adjustment_rate_lower: float | None = None
-    adjustment_rate_upper: float | None = None
+    adjustment_rate_slider: float = 0.0
 
 
 @dataclass(frozen=True)

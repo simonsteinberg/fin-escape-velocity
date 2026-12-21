@@ -22,7 +22,7 @@ files start from the [spec template](../templates/spec.md).
 | [Investments (planned purchases)](investments.md) | `INV` | Planned purchases, paid at once or financed by a loan. |
 | [Notgroschen (protected emergency buffer)](notgroschen.md) | `NOTG` | A Cash asset that is kept as an emergency buffer. |
 | [Debt and Privatinsolvenz (negative total wealth)](debt.md) | `DEBT` | What happens when the assets cannot cover the withdrawals, and how the debt is repaid. |
-| [Range of the total (worst and best case)](uncertainty.md) | `RANGE` | The worst and best case of the total, and how the web app shows them. |
+| [Scenario of the total](uncertainty.md) | `SCEN` | One scenario with a slider per rate, and how the web app shows its total. |
 | [When can I retire?](retirement-finder.md) | `RET` | The earliest retirement age and the highest withdrawal without borrowing for living costs. |
 | [Web app](web-ui.md) | `UI` | The NiceGUI page: layout, chart, theme, help, disclaimer, languages and CSV export. |
 | [Saved state and settings profiles](saved-state.md) | `SAVE` | What the web app stores on disk: the autosaved working state and the named settings profiles. |
@@ -82,7 +82,7 @@ twice, for two different criteria.
 | FR19 | NOTG-01 | [notgroschen.md](notgroschen.md#requirements) |
 | FR20 | AVD-01 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | FR21 | UI-02 | [web-ui.md](web-ui.md#requirements) |
-| FR22 | RANGE-01 | [uncertainty.md](uncertainty.md#requirements) |
+| FR22 | RANGE-01 (removed, see SCEN-01) | [uncertainty.md](uncertainty.md#requirements) |
 | FR23 | AVD-02 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | FR24 | UI-03 | [web-ui.md](web-ui.md#requirements) |
 | AC1 | FCST-05 | [forecast.md](forecast.md#requirements) |
@@ -114,9 +114,9 @@ twice, for two different criteria.
 | AC26 | AVD-05 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | AC27 | AVD-06 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | AC28 | UI-05 | [web-ui.md](web-ui.md#requirements) |
-| AC29 | RANGE-02 | [uncertainty.md](uncertainty.md#requirements) |
-| AC30 | RANGE-03 | [uncertainty.md](uncertainty.md#requirements) |
-| AC31 | RANGE-04 | [uncertainty.md](uncertainty.md#requirements) |
+| AC29 | RANGE-02 (removed, see SCEN-02) | [uncertainty.md](uncertainty.md#requirements) |
+| AC30 | RANGE-03 (removed, see SCEN-03) | [uncertainty.md](uncertainty.md#requirements) |
+| AC31 | RANGE-04 (removed, see SCEN-05) | [uncertainty.md](uncertainty.md#requirements) |
 | AC32 | AVD-07 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | AC33 | AVD-08 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |
 | AC34 | AVD-09 | [altersvorsorgedepot.md](altersvorsorgedepot.md#requirements) |

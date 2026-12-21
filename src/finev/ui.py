@@ -12,6 +12,7 @@ from nicegui import background_tasks, ui
 
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
+from finev.forecast import scenario_rate as _scenario_rate
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -68,6 +69,9 @@ from finev.ui_config import (
     scheme_to_dark_mode as _scheme_to_dark_mode,
 )
 from finev.ui_state import (
+    GAIN_SLIDER_FIELD as _GAIN_SLIDER_FIELD,
+)
+from finev.ui_state import (
     MAX_DEPOT_TAX_RATE_PCT as _MAX_DEPOT_TAX_RATE_PCT,
 )
 from finev.ui_state import (
@@ -122,16 +126,13 @@ from finev.ui_state import (
     normalize_asset_row as _normalize_asset_row,
 )
 from finev.ui_state import (
-    percent_to_fraction as _percent_to_fraction,
-)
-from finev.ui_state import (
     save_cached_state as _save_cached_state,
 )
 from finev.ui_state import (
     set_aside_cached_state as _set_aside_cached_state,
 )
 from finev.ui_view import (
-    add_total_range as _add_total_range,
+    add_scenario_band as _add_scenario_band,
 )
 from finev.ui_view import (
     asset_value_columns as _asset_value_columns,
@@ -188,10 +189,10 @@ from finev.ui_view import (
     yearly_display_frame as _yearly_display_frame,
 )
 from finev.ui_view import (
-    yearly_total_range as _yearly_total_range,
+    yearly_scenario_band as _yearly_scenario_band,
 )
 from finev.uncertainty import ForecastInputs
-from finev.uncertainty import total_range as _total_range
+from finev.uncertainty import scenario_total as _scenario_total
 
 _logger = logging.getLogger(__name__)
 
@@ -339,73 +340,94 @@ def _commit_on_enter(
     return widget
 
 
-def _rate_bound_inputs(
-    values: tuple[float | None, float | None],
-    commits: tuple[Callable[[Any], None], Callable[[Any], None]],
+#: Step of every scenario slider.
+_SLIDER_STEP = 0.05
+
+
+def _scenario_slider(
+    value: float,
+    rate_pct: Callable[[], Any],
+    commit: Callable[[Any], None],
     rate_label: str,
     decimals: int,
     t: Callable[[str], str],
-) -> tuple[ui.number, ui.number]:
-    """Render the optional lower and upper bound of a rate side by side.
+) -> tuple[ui.slider, Callable[[], None]]:
+    """Render the scenario slider of a rate, with the scenario rate above.
 
-    The pair fills one cell of a two-column grid, next to its rate. On phones
-    the rate and the pair take a full row each (see ``static/theme.css``).
+    The slider fills the grid cell next to its rate. On phones the rate and
+    the slider take a full row each (see ``static/theme.css``). The scenario
+    rate follows the slider while it is dragged; the forecast reruns only
+    when the slider is released.
 
     Args:
-        values: Current lower and upper bound in percent.
-        commits: Called with the new lower or upper bound.
-        rate_label: Label of the rate, for the accessible names.
-        decimals: Decimals of the rate input.
+        value: Current slider value, from -1 to +1.
+        rate_pct: Returns the entered rate in percent, or ``None``.
+        commit: Called with the slider value when the slider is released.
+        rate_label: Label of the rate, for the accessible name.
+        decimals: Decimals of the shown scenario rate.
         t: Translator mapping a catalog key to its localized label.
 
     Returns:
-        The lower and the upper input.
+        The slider and a callable that refreshes the scenario rate, for when
+        the entered rate changes.
     """
-
-    def bound(
-        key: str, value: float | None, commit: Callable[[Any], None]
-    ) -> ui.number:
-        number: ui.number = _commit_on_enter(
-            ui.number(
-                label=t(key),
-                value=value,
-                placeholder=t("rate.optional"),
-                format=f"%.{decimals}f",
-                precision=decimals,
-                min=_MIN_ANNUAL_RATE_PCT,
-                step=0.1,
-            )
+    with ui.column().classes("w-full gap-0 fev-scenario"):
+        label = ui.label().classes("text-xs fev-scenario-rate")
+        slider = (
+            ui.slider(min=-1, max=1, step=_SLIDER_STEP, value=value)
             .classes("w-full")
-            .props(f'stack-label aria-label="{rate_label}: {t(key)}"'),
-            commit,
+            .props(
+                'label aria-label="'
+                + t("rate.slider").format(rate=rate_label)
+                + '"'
+                # The value is a change in either direction, so no fill
+                # from -1: only a label at 0.
+                + " selection-color=transparent"
+                + """ :marker-labels="{0: '0'}\""""
+            )
         )
-        return number
 
-    with ui.grid(columns=2).classes("w-full gap-2 fev-bounds"):
-        return (
-            bound("rate.lower", values[0], commits[0]),
-            bound("rate.upper", values[1], commits[1]),
+    def refresh() -> None:
+        try:
+            rate = float(rate_pct())
+        except TypeError, ValueError:
+            label.text = ""
+            return
+        scenario = _scenario_rate(rate, float(slider.value or 0))
+        label.text = t("rate.scenario").format(
+            rate=f"{scenario:.{decimals}f}%"
         )
 
+    slider.on_value_change(lambda _: refresh())
 
-def _gain_bound_inputs(
+    def release(event: Any) -> None:
+        # The value updates are throttled, the release event is not: after a
+        # fast drag or key presses ``slider.value`` can still be an old one.
+        slider.value = event.args
+        commit(event.args)
+
+    slider.on("change", release)
+    refresh()
+    return slider, refresh
+
+
+def _gain_slider(
     index: int,
     row: dict[str, Any],
+    rate_input: ui.number,
     on_field_change: Callable[[int, str, Any], None],
     t: Callable[[str], str],
 ) -> None:
-    """Render the optional bounds of an asset row's annual gain."""
-    lower, upper = "annual_gain_rate_lower_pct", "annual_gain_rate_upper_pct"
-    _rate_bound_inputs(
-        (row.get(lower), row.get(upper)),
-        (
-            lambda value: on_field_change(index, lower, value),
-            lambda value: on_field_change(index, upper, value),
-        ),
+    """Render the scenario slider of an asset row's annual gain."""
+    _, refresh = _scenario_slider(
+        float(row.get(_GAIN_SLIDER_FIELD) or 0),
+        lambda: rate_input.value,
+        lambda value: on_field_change(index, _GAIN_SLIDER_FIELD, value),
         t("asset.annual_gain"),
         1,
         t,
     )
+    rate_input.on_value_change(lambda _: refresh())
 
 
 def _render_depot_fields(
@@ -445,13 +467,13 @@ def _render_depot_fields(
 
     def number(
         field: str, label: str, decimals: int = 0, **limits: Any
-    ) -> None:
+    ) -> ui.number:
         def commit(value: Any) -> None:
             on_field_change(index, field, value)
             refresh_notes()
 
         value = row.get(field)
-        _commit_on_enter(
+        return _commit_on_enter(
             ui.number(
                 label=text(label),
                 value=None if value == "" else value,
@@ -473,8 +495,8 @@ def _render_depot_fields(
             min=0,
             step=10,
         )
-        number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
-        _gain_bound_inputs(index, row, on_field_change, t)
+        gain = number("annual_gain_rate_pct", "asset.annual_gain", 1, step=0.1)
+        _gain_slider(index, row, gain, on_field_change, t)
         number(
             "monthly_contribution_growth_pct",
             "asset.contribution_growth",
@@ -935,7 +957,7 @@ def _render_asset_row(
                         index, "unrealized_gains", value
                     ),
                 )
-                _commit_on_enter(
+                gain = _commit_on_enter(
                     ui.number(
                         label=t("asset.annual_gain"),
                         value=row["annual_gain_rate_pct"],
@@ -947,7 +969,7 @@ def _render_asset_row(
                         index, "annual_gain_rate_pct", value
                     ),
                 )
-                _gain_bound_inputs(index, row, on_field_change, t)
+                _gain_slider(index, row, gain, on_field_change, t)
                 _commit_on_enter(
                     ui.number(
                         label=t("asset.monthly_contribution"),
@@ -1128,8 +1150,7 @@ class _WealthPage:
     end_age: ui.number
     currency: ui.input
     average_inflation_rate: ui.number
-    average_inflation_rate_lower: ui.number
-    average_inflation_rate_upper: ui.number
+    average_inflation_rate_slider: ui.slider
     debt_interest_rate: ui.number
     withdrawal_input: ui.number
     annual_income: ui.number
@@ -1140,15 +1161,16 @@ class _WealthPage:
     state_pension_achieved_display: ui.label
     state_pension_start_age: ui.number
     state_pension_adjustment_rate: ui.number
-    state_pension_adjustment_rate_lower: ui.number
-    state_pension_adjustment_rate_upper: ui.number
+    state_pension_adjustment_rate_slider: ui.slider
     assets_container: ui.column
     summary_label: ui.label
     retirement_age_answer: ui.label
     retirement_age_note: ui.label
     max_withdrawal_caption: ui.label
     max_withdrawal_answer: ui.label
-    max_withdrawal_note: ui.label
+    max_withdrawal_scenario: ui.label
+    retirement_age_scenario: ui.label
+    retirement_scenario_note: ui.label
     chart: ui.echart
     table: ui.table
     profile_name_input: ui.input
@@ -1410,26 +1432,18 @@ class _WealthPage:
             "state_pension_adjustment_rate_pct"
         ]
         self.state_pension_adjustment_rate.update()
-        for widget, bound in (
+        for slider, value in (
             (
-                self.average_inflation_rate_lower,
-                profile["average_inflation_rate_lower_pct"],
+                self.average_inflation_rate_slider,
+                profile["average_inflation_rate_slider"],
             ),
             (
-                self.average_inflation_rate_upper,
-                profile["average_inflation_rate_upper_pct"],
-            ),
-            (
-                self.state_pension_adjustment_rate_lower,
-                withdrawal["state_pension_adjustment_rate_lower_pct"],
-            ),
-            (
-                self.state_pension_adjustment_rate_upper,
-                withdrawal["state_pension_adjustment_rate_upper_pct"],
+                self.state_pension_adjustment_rate_slider,
+                withdrawal["state_pension_adjustment_rate_slider"],
             ),
         ):
-            widget.value = bound
-            widget.update()
+            slider.value = value
+            slider.update()
 
     def _show_inputs(
         self,
@@ -1796,14 +1810,34 @@ class _WealthPage:
         with ui.element("div").classes("fev-answers").props("role=status"):
             with ui.element("div"):
                 ui.label(self.t("retire.age")).classes("text-xs fev-muted")
-                self.retirement_age_answer = ui.label().classes("fev-answer")
+                self.retirement_age_answer, self.retirement_age_scenario = (
+                    self._answer_line()
+                )
                 self.retirement_age_note = ui.label().classes("fev-note")
             with ui.element("div"):
                 self.max_withdrawal_caption = ui.label().classes(
                     "text-xs fev-muted"
                 )
-                self.max_withdrawal_answer = ui.label().classes("fev-answer")
-                self.max_withdrawal_note = ui.label().classes("fev-note")
+                self.max_withdrawal_answer, self.max_withdrawal_scenario = (
+                    self._answer_line()
+                )
+        self.retirement_scenario_note = ui.label().classes("fev-note")
+
+    def _answer_line(self) -> tuple[ui.label, ui.label]:
+        """Build one answer: the entered value, then its faded scenario.
+
+        Returns:
+            The label of the entered value and that of the scenario.
+        """
+        with ui.element("div").classes("fev-answer fev-answer-line"):
+            answer = ui.label()
+            with ui.element("span").classes("fev-answer-scenario") as part:
+                ui.label(self.t("retire.scenario_label")).classes(
+                    "fev-sr-only"
+                )
+                scenario = ui.label()
+        part.bind_visibility_from(scenario, "text", backward=bool)
+        return answer, scenario
 
     def _drop_retirement_answers(self) -> None:
         """Stop a running search and take outdated answers off the page."""
@@ -1813,8 +1847,13 @@ class _WealthPage:
         self.max_withdrawal_caption.text = self.t("retire.withdrawal")
         for answer in (self.retirement_age_answer, self.max_withdrawal_answer):
             answer.text = self.t("retire.unavailable")
-        for note in (self.retirement_age_note, self.max_withdrawal_note):
-            note.text = ""
+        for label in (
+            self.retirement_age_note,
+            self.retirement_age_scenario,
+            self.max_withdrawal_scenario,
+            self.retirement_scenario_note,
+        ):
+            label.text = ""
 
     def _show_retirement_answers(
         self, profile: UserProfile, answers: RetirementAnswers
@@ -1822,9 +1861,13 @@ class _WealthPage:
         """Show finished answers."""
         texts = _retirement_texts(answers, profile, self.t)
         self.retirement_age_answer.text = texts.age
+        self.retirement_age_scenario.text = texts.age_scenario
         self.retirement_age_note.text = texts.age_note
         self.max_withdrawal_answer.text = texts.withdrawal
-        self.max_withdrawal_note.text = texts.withdrawal_note
+        self.max_withdrawal_scenario.text = texts.withdrawal_scenario
+        self.retirement_scenario_note.text = (
+            self.t("retire.scenario_note") if texts.age_scenario else ""
+        )
 
     def _refresh_retirement_answers(self, inputs: ForecastInputs) -> None:
         """Answer both questions for valid inputs, in the background.
@@ -1843,6 +1886,12 @@ class _WealthPage:
             return
         for answer in (self.retirement_age_answer, self.max_withdrawal_answer):
             answer.text = self.t("retire.pending")
+        for label in (
+            self.retirement_age_scenario,
+            self.max_withdrawal_scenario,
+            self.retirement_scenario_note,
+        ):
+            label.text = ""
         self._retirement_search = background_tasks.create(
             self._search_retirement_answers(inputs),
             name="retirement search",
@@ -1898,11 +1947,8 @@ class _WealthPage:
             / 100,
             debt_interest_rate=float(self.debt_interest_rate.value or 0.0)
             / 100,
-            average_inflation_rate_lower=_percent_to_fraction(
-                self.average_inflation_rate_lower.value
-            ),
-            average_inflation_rate_upper=_percent_to_fraction(
-                self.average_inflation_rate_upper.value
+            average_inflation_rate_slider=float(
+                self.average_inflation_rate_slider.value or 0.0
             ),
         )
         assets = self.build_assets()
@@ -1925,11 +1971,8 @@ class _WealthPage:
                     self.state_pension_adjustment_rate.value or 0.0
                 )
                 / 100,
-                adjustment_rate_lower=_percent_to_fraction(
-                    self.state_pension_adjustment_rate_lower.value
-                ),
-                adjustment_rate_upper=_percent_to_fraction(
-                    self.state_pension_adjustment_rate_upper.value
+                adjustment_rate_slider=float(
+                    self.state_pension_adjustment_rate_slider.value or 0.0
                 ),
             ),
         )
@@ -2000,7 +2043,7 @@ class _WealthPage:
                 assets=assets,
                 withdrawal=withdrawal,
             )
-            total_range = _total_range(df, profile, assets, withdrawal)
+            scenario = _scenario_total(profile, assets, withdrawal)
         except OverflowError:
             ui.notify(self.t("notify.values_too_large"), type="negative")
             return
@@ -2030,16 +2073,16 @@ class _WealthPage:
 
         self.chart.options["xAxis"]["data"] = age_labels
         series = _chart_series(rounded, asset_columns, self.log_scale)
-        if total_range is not None:
-            series = _add_total_range(
+        if scenario is not None:
+            series = _add_scenario_band(
                 series,
-                _yearly_total_range(total_range, display_df),
+                _yearly_scenario_band(df["total"], scenario, display_df),
                 self.t,
                 self.log_scale,
             )
         self.chart.options["series"] = series
         self.chart.options["tooltip"] = _chart_tooltip(
-            has_range=total_range is not None
+            has_scenario=scenario is not None
         )
         self.chart.update()
 
@@ -2048,11 +2091,13 @@ class _WealthPage:
             age=profile.end_age,
             amount=_format_currency(final_total, profile.currency),
         )
-        if total_range is not None:
-            lower, upper = total_range.iloc[-1][["lower", "upper"]]
-            self.summary_label.text += self.t("forecast.total_range").format(
-                lower=_format_currency(lower, ""),
-                upper=_format_currency(upper, profile.currency),
+        if scenario is not None:
+            self.summary_label.text += self.t(
+                "forecast.total_scenario"
+            ).format(
+                scenario=_format_currency(
+                    float(scenario.iloc[-1]), profile.currency
+                )
             )
         self._refresh_retirement_answers((profile, assets, withdrawal))
         self._save_state()
@@ -2109,11 +2154,8 @@ class _WealthPage:
                 "average_inflation_rate_pct": float(
                     self.average_inflation_rate.value or 0.0
                 ),
-                "average_inflation_rate_lower_pct": (
-                    self.average_inflation_rate_lower.value
-                ),
-                "average_inflation_rate_upper_pct": (
-                    self.average_inflation_rate_upper.value
+                "average_inflation_rate_slider": float(
+                    self.average_inflation_rate_slider.value or 0.0
                 ),
                 "debt_interest_rate_pct": float(
                     self.debt_interest_rate.value or 0.0
@@ -2135,11 +2177,8 @@ class _WealthPage:
                 "state_pension_adjustment_rate_pct": float(
                     self.state_pension_adjustment_rate.value or 0.0
                 ),
-                "state_pension_adjustment_rate_lower_pct": (
-                    self.state_pension_adjustment_rate_lower.value
-                ),
-                "state_pension_adjustment_rate_upper_pct": (
-                    self.state_pension_adjustment_rate_upper.value
+                "state_pension_adjustment_rate_slider": float(
+                    self.state_pension_adjustment_rate_slider.value or 0.0
                 ),
             },
         }
@@ -2259,24 +2298,18 @@ class _WealthPage:
                                 self._commit_profile_edit,
                             )
                             (
-                                self.average_inflation_rate_lower,
-                                self.average_inflation_rate_upper,
-                            ) = _rate_bound_inputs(
-                                (
-                                    profile_state[
-                                        "average_inflation_rate_lower_pct"
-                                    ],
-                                    profile_state[
-                                        "average_inflation_rate_upper_pct"
-                                    ],
-                                ),
-                                (
-                                    self._commit_profile_edit,
-                                    self._commit_profile_edit,
-                                ),
+                                self.average_inflation_rate_slider,
+                                refresh_inflation,
+                            ) = _scenario_slider(
+                                profile_state["average_inflation_rate_slider"],
+                                lambda: self.average_inflation_rate.value,
+                                self._commit_profile_edit,
                                 self.t("profile.inflation"),
                                 2,
                                 self.t,
+                            )
+                            self.average_inflation_rate.on_value_change(
+                                lambda _: refresh_inflation()
                             )
                             self.debt_interest_rate = _commit_on_enter(
                                 ui.number(
@@ -2382,24 +2415,22 @@ class _WealthPage:
                                 )
                             )
                             (
-                                self.state_pension_adjustment_rate_lower,
-                                self.state_pension_adjustment_rate_upper,
-                            ) = _rate_bound_inputs(
-                                (
-                                    withdrawal_state[
-                                        "state_pension_adjustment_rate_lower_pct"
-                                    ],
-                                    withdrawal_state[
-                                        "state_pension_adjustment_rate_upper_pct"
-                                    ],
+                                self.state_pension_adjustment_rate_slider,
+                                refresh_adjustment,
+                            ) = _scenario_slider(
+                                withdrawal_state[
+                                    "state_pension_adjustment_rate_slider"
+                                ],
+                                lambda: (
+                                    self.state_pension_adjustment_rate.value
                                 ),
-                                (
-                                    self._commit_profile_edit,
-                                    self._commit_profile_edit,
-                                ),
+                                self._commit_profile_edit,
                                 self.t("pension.adjustment_rate"),
                                 2,
                                 self.t,
+                            )
+                            self.state_pension_adjustment_rate.on_value_change(
+                                lambda _: refresh_adjustment()
                             )
                             # Read-only: total achieved monthly pension.
                             self.state_pension_achieved_display = ui.label(

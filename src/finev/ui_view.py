@@ -284,18 +284,18 @@ def chart_y_axis(log_scale: bool) -> dict[str, Any]:
     return {"type": "value"}
 
 
-def chart_tooltip(has_range: bool = False) -> dict[str, Any]:
+def chart_tooltip(has_scenario: bool = False) -> dict[str, Any]:
     """Build the tooltip config for the forecast plot.
 
     Args:
-        has_range: Whether the total's entry also lists its range. The wider
-            tooltip is then kept inside the chart, because a narrow frame
-            would cut it off.
+        has_scenario: Whether the total's entry also lists the scenario
+            total. The wider tooltip is then kept inside the chart, because
+            a narrow frame would cut it off.
 
     Returns:
         The ECharts ``tooltip`` configuration dictionary.
     """
-    if has_range:
+    if has_scenario:
         return {"trigger": "axis", "confine": True}
     return {"trigger": "axis"}
 
@@ -534,29 +534,42 @@ def chart_series(
     ]
 
 
-def yearly_total_range(
-    total_range: pd.DataFrame, yearly: pd.DataFrame
+def yearly_scenario_band(
+    total: pd.Series, scenario: pd.Series, yearly: pd.DataFrame
 ) -> pd.DataFrame:
-    """Sample the monthly range of the total at the rows of the yearly view.
+    """Sample the area between the total and the scenario total.
 
     Args:
-        total_range: Monthly ``lower`` and ``upper`` totals.
+        total: Monthly total of the forecast.
+        scenario: Monthly total of the scenario, with the same index.
         yearly: Yearly view as returned by :func:`yearly_display_frame`.
 
     Returns:
-        The range in whole euros, one row per row of ``yearly``.
+        One row per row of ``yearly``, in whole euros: ``lower`` and
+        ``upper`` are the smaller and the larger of the two totals, since
+        they may cross; ``scenario`` is the scenario total itself.
     """
-    sampled = total_range.loc[yearly["month_index"]]
-    return sampled.round(0).astype(int).reset_index(drop=True)
+    months = yearly["month_index"]
+    both = pd.DataFrame(
+        {"total": total.loc[months], "scenario": scenario.loc[months]}
+    )
+    band = pd.DataFrame(
+        {
+            "lower": both.min(axis="columns"),
+            "upper": both.max(axis="columns"),
+            "scenario": both["scenario"],
+        }
+    )
+    return band.round(0).astype(int).reset_index(drop=True)
 
 
-def add_total_range(
+def add_scenario_band(
     series: list[dict[str, Any]],
-    total_range: pd.DataFrame,
+    band: pd.DataFrame,
     translate: Callable[[str], str],
     log_scale: bool = False,
 ) -> list[dict[str, Any]]:
-    """Add the shaded worst to best case area behind the total line.
+    """Add the shaded area between the total and the scenario total.
 
     The area is a custom series that ``static/frame.js`` draws as one shape.
     A stacked area would not do: it breaks on a log axis and where the lower
@@ -566,23 +579,27 @@ def add_total_range(
 
     Args:
         series: The line series, with the total last.
-        total_range: Yearly ``lower`` and ``upper`` totals.
+        band: Yearly ``lower``, ``upper`` and ``scenario`` totals, as
+            returned by :func:`yearly_scenario_band`.
         translate: Translator mapping a catalog key to its localized text.
         log_scale: Whether to clamp the values like :func:`chart_series`.
 
     Returns:
-        The series with the range in the total's tooltip, plus the area.
+        The series with the scenario total in the total's tooltip, plus the
+        area.
     """
-    edges = total_range[["lower", "upper"]]
+    edges = band[["lower", "upper"]]
     if log_scale:
         edges = edges.clip(lower=LOG_SCALE_VALUE_FLOOR_EUR)
     rows = edges.to_numpy().tolist()
     *others, total = series
     labels = [
-        translate("chart.range").format(
-            value=f"{value:,.0f}", lower=f"{lower:,.0f}", upper=f"{upper:,.0f}"
+        translate("chart.scenario").format(
+            value=f"{value:,.0f}", scenario=f"{scenario:,.0f}"
         )
-        for value, (lower, upper) in zip(total["data"], rows, strict=True)
+        for value, scenario in zip(
+            total["data"], band["scenario"], strict=True
+        )
     ]
     return [
         *others,
@@ -595,7 +612,7 @@ def add_total_range(
             }
         },
         {
-            "id": "total-range",
+            "id": "total-scenario",
             "name": total["name"],
             "type": "custom",
             ":renderItem": "fevRenderRange",
@@ -614,16 +631,29 @@ class RetirementTexts:
     """The texts of the two answers above the chart.
 
     Attributes:
-        age: The earliest retirement age.
-        age_note: Its worst and best case and a warning, or an empty string.
-        withdrawal: The highest monthly withdrawal.
-        withdrawal_note: Its worst and best case, or an empty string.
+        age: The earliest retirement age with the entered rates.
+        age_scenario: Its scenario value with the difference, such as
+            ``"/ 53 (+3)"``, or an empty string without a scenario.
+        age_note: A warning that a later age fails, or an empty string.
+        withdrawal: The highest monthly withdrawal with the entered rates.
+        withdrawal_scenario: Its scenario value with the difference, or an
+            empty string without a scenario.
     """
 
     age: str
+    age_scenario: str
     age_note: str
     withdrawal: str
-    withdrawal_note: str
+    withdrawal_scenario: str
+
+
+def _signed(number: float, text: str) -> str:
+    """Return ``text`` with the sign of ``number``; zero gets a plus-minus."""
+    if number > 0:
+        return f"+{text}"
+    if number < 0:
+        return f"-{text}"
+    return f"\u00b1{text}"
 
 
 def retirement_texts(
@@ -657,22 +687,46 @@ def retirement_texts(
             return translate("retire.no_limit").format(amount=text)
         return text
 
-    def cases_text(worst: str, best: str) -> str:
-        if not answers.has_range:
-            return ""
-        return translate("retire.cases").format(worst=worst, best=best)
+    def scenario_text(value: str, difference: str | None) -> str:
+        if difference is None:
+            return translate("retire.scenario").format(value=value)
+        return translate("retire.scenario_difference").format(
+            value=value, difference=difference
+        )
+
+    def age_scenario() -> str:
+        entered, scenario = answers.age.entered, answers.age.scenario
+        difference = None
+        if entered is not None and scenario is not None:
+            difference = _signed(
+                scenario - entered, str(abs(scenario - entered))
+            )
+        return scenario_text(age_text(scenario), difference)
+
+    def withdrawal_scenario(scenario: int) -> str:
+        entered = answers.withdrawal.entered
+        difference = None
+        if all(0 < value < WITHDRAWAL_LIMIT for value in (entered, scenario)):
+            difference = _signed(
+                scenario - entered,
+                format_currency(abs(scenario - entered), profile.currency),
+            )
+        return scenario_text(amount_text(scenario), difference)
 
     age, withdrawal = answers.age, answers.withdrawal
-    age_notes = [cases_text(age_text(age.worst), age_text(age.best))]
-    if age.fails_again_at is not None:
-        age_notes.append(
-            translate("retire.fails_again").format(age=age.fails_again_at)
-        )
+    has_scenario = answers.has_scenario and withdrawal.scenario is not None
     return RetirementTexts(
-        age=age_text(age.normal),
-        age_note=" ".join(age_notes).strip(),
-        withdrawal=amount_text(withdrawal.normal),
-        withdrawal_note=cases_text(
-            amount_text(withdrawal.worst), amount_text(withdrawal.best)
+        age=age_text(age.entered),
+        age_scenario=age_scenario() if has_scenario else "",
+        age_note=(
+            ""
+            if age.fails_again_at is None
+            else translate("retire.fails_again").format(age=age.fails_again_at)
+        ),
+        withdrawal=amount_text(withdrawal.entered),
+        withdrawal_scenario=(
+            withdrawal_scenario(withdrawal.scenario)
+            if withdrawal.scenario is not None and has_scenario
+            else ""
         ),
     )

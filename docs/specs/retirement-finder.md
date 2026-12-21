@@ -47,7 +47,7 @@ to the end age. All ages are tried in this order, so no earlier one works.
   of 100 EUR, and 5,000 EUR a month into a Notgroschen that is topped up by 12% a year.
   Retiring at 60 works until 64. One more year of work makes the Notgroschen so large that
   its top-ups use up the cash. The page shows the earliest age and names the first later
-  age that fails (normal case only).
+  age that fails (entered rates only).
 
 ### Highest withdrawal
 
@@ -68,13 +68,16 @@ been tried and works. The entered withdrawal has no influence.
   because later income is then spread differently across them. If it did, a higher amount
   might exist, but the shown amount itself still works. No such plan is known.
 
-### Worst and best case
+### Scenario
 
-If a bound moves a rate, both searches run for every case of the total's range
-(`uncertainty.bounded_cases`, [uncertainty.md](uncertainty.md#calculation)): the normal
-one and two more, or four more with an active part-time income. The worst case is the
-latest age and the lowest withdrawal of all cases, the best case the earliest age and the
-highest withdrawal. The worst case is "no age" as soon as one case has none.
+If a slider moves a rate (`uncertainty.scenario_inputs`,
+[uncertainty.md](uncertainty.md#calculation)), both searches also run with the scenario
+rates. The page then shows each answer as "entered / scenario (difference)", for example
+`50 / 53 (+3)` or `2,450 EUR / 2,980 EUR (+530 EUR)`. The first value uses the entered
+rates, the second the scenario. The difference is left out where one of the two values
+is not a number: "no age up to the end age", "less than 10 EUR" and "or more". "Right
+away" is still an age and keeps its difference. The first later age that fails is named
+for the entered rates only.
 
 ### Display in the web app
 
@@ -99,6 +102,9 @@ The answers are not saved and not part of the CSV export or the CLI.
 - **Rejected: bisection over the ages.** It misses the earliest age when a later one
   fails.
 - **Rejected: a button.** The answers would be missing until someone looks for them.
+- **Rejected: a worst and a best case.** Replaced by one scenario
+  ([uncertainty.md](uncertainty.md#decisions)); the entered answer and the scenario
+  answer are enough to see the effect of the sliders.
 - **Rejected: a thread or a process for the search.** A thread competes for the same
   interpreter lock, and a process needs all inputs and is harder to stop. The cost is
   that one search step can delay another event.
@@ -118,15 +124,18 @@ The answers are not saved and not part of the CSV export or the CLI.
 - **RET-04** Both answers are right for plans in which a later age or a higher withdrawal
   works differently from its neighbours: no earlier age works, and the first later age that
   fails is named. They match trying every value in random plans.
-- **RET-05** With bounds, the worst and the best case are the extremes of the cases used
-  for the range of the total, and the normal answer lies within them.
 - **RET-06** The search changes no input. It works for people who have already retired,
   for start months within a year and for an end age right after the current age.
-- **RET-07** The page shows the answers, the worst and best case and the rule above the
+- **RET-07** The page shows the answers, their scenario values and the rule above the
   chart, in English and German, also at 390px.
 - **RET-08** The chart is updated before the search starts. An edit stops the running
   search, and the page never shows answers for other inputs than the current ones, also not
   after an input error.
+- **RET-09** With a scenario, both answers are also found with the scenario rates and
+  shown as "entered / scenario (difference)", the scenario part faded and marked as
+  such. There is no difference where a value is not a number, and the first later age
+  that fails is named for the entered rates only. Without a scenario, only the entered
+  answers are shown.
 
 ## Out of scope
 

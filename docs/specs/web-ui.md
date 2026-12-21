@@ -109,8 +109,8 @@ Figtree first (used only where it is installed), then Roboto, which NiceGUI serv
 locally; the app loads nothing from an external host.
 
 The two answers between the summary row and the chart are described in
-[retirement-finder.md](retirement-finder.md#display-in-the-web-app). The shaded area for
-the range of the total is described in
+[retirement-finder.md](retirement-finder.md#display-in-the-web-app). The sliders and the
+shaded area of the scenario are described in
 [uncertainty.md](uncertainty.md#display-in-the-web-app).
 
 **Chart colors.** ECharts paints on a canvas and cannot read CSS variables, and

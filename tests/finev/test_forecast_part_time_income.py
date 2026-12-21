@@ -17,7 +17,7 @@ from finev.models import (
     UserProfile,
     WithdrawalPlan,
 )
-from finev.uncertainty import total_range
+from finev.uncertainty import scenario_total
 
 
 def _profile(**overrides: Any) -> UserProfile:
@@ -256,8 +256,8 @@ def test_income_rises_with_inflation_like_the_living_costs() -> None:
     )
 
 
-@pytest.mark.spec("JOB-02")
-def test_range_uses_the_inflation_of_each_case() -> None:
+@pytest.mark.spec("JOB-02", "SCEN-02")
+def test_scenario_uses_its_own_inflation() -> None:
     def totals(rate: float) -> pd.Series:
         return forecast_wealth(
             _profile(average_inflation_rate=rate), assets, plan
@@ -266,16 +266,13 @@ def test_range_uses_the_inflation_of_each_case() -> None:
     assets = [_cash(), _job(1_000, 60, 63)]
     plan = WithdrawalPlan(monthly_withdrawal=1_500)
     profile = _profile(
-        average_inflation_rate=0.02,
-        average_inflation_rate_lower=0.0,
-        average_inflation_rate_upper=0.05,
+        average_inflation_rate=0.02, average_inflation_rate_slider=1.0
     )
-    base = forecast_wealth(profile, assets, plan)
-    edges = total_range(base, profile, assets, plan)
 
-    assert edges is not None
-    assert edges["lower"].tolist() == pytest.approx(totals(0.05).tolist())
-    assert edges["upper"].tolist() == pytest.approx(totals(0.0).tolist())
+    scenario = scenario_total(profile, assets, plan)
+
+    assert scenario is not None
+    assert scenario.tolist() == pytest.approx(totals(0.04).tolist())
 
 
 @pytest.mark.spec("JOB-05")

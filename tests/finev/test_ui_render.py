@@ -59,8 +59,11 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
             page()
         for element in client.elements.values():
             label = element._props.get("label")
-            if label:
-                labels.append(str(label))
+            if isinstance(label, str) and label:
+                labels.append(label)
+            aria_label = element._props.get("aria-label")
+            if isinstance(element, ui.slider) and aria_label:
+                labels.append(str(aria_label))
             text = getattr(element, "text", None)
             if text:
                 labels.append(str(text))
@@ -413,8 +416,8 @@ def test_page_number_inputs_store_the_value_they_display(
 
 
 @pytest.mark.parametrize("asset_type", list(AssetType))
-@pytest.mark.spec("RANGE-01")
-def test_only_types_with_a_gain_input_have_bounds(
+@pytest.mark.spec("SCEN-01")
+def test_only_types_with_a_gain_input_have_a_slider(
     asset_type: AssetType,
 ) -> None:
     labels = _rendered_labels(type=asset_type.value)
@@ -428,8 +431,55 @@ def test_only_types_with_a_gain_input_have_bounds(
             AssetType.ALTERSVORSORGEDEPOT,
         )
     )
-    assert labels.count("Lower bound (%)") == has_gain
-    assert labels.count("Upper bound (%)") == has_gain
+    assert labels.count("Annual gain (%): scenario slider") == has_gain
+
+
+@pytest.mark.spec("SCEN-01")
+def test_the_scenario_rate_follows_the_slider_and_the_rate() -> None:
+    row = new_asset_row() | {"annual_gain_rate_slider": 0.5}
+    commits: list[tuple[str, Any]] = []
+
+    def page() -> None:
+        _render_asset_row(
+            0,
+            row,
+            lambda _index, field, value: commits.append((field, value)),
+            lambda *_args: None,
+            make_translator("en"),
+            _ages,
+        )
+
+    async def build() -> None:
+        client = Client(page, request=None)
+        with client:
+            page()
+        elements = list(client.elements.values())
+        (slider,) = (e for e in elements if isinstance(e, ui.slider))
+        (rate,) = (
+            e for e in elements if e._props.get("label") == "Annual gain (%)"
+        )
+        (shown,) = (
+            e
+            for e in elements
+            if str(getattr(e, "text", "")).startswith("Scenario:")
+        )
+        assert shown.text == "Scenario: 9.0%"  # 6% * (1 + 0.5)
+        # While dragging: the text follows, the forecast does not run.
+        slider.value = -0.5
+        assert shown.text == "Scenario: 3.0%"
+        assert commits == []
+        rate.value = 8.0  # type: ignore[attr-defined]
+        assert shown.text == "Scenario: 4.0%"
+        # On release, the slider value is committed.
+        (listener_id,) = (
+            key
+            for key, listener in slider._event_listeners.items()
+            if listener.type == "change"
+        )
+        slider._handle_event({"listener_id": listener_id, "args": -0.5})
+        assert commits == [("annual_gain_rate_slider", -0.5)]
+
+    asyncio.run(build())
 
 
 def _forecast_outputs(
@@ -464,8 +514,8 @@ def _forecast_outputs(
     )
 
 
-@pytest.mark.spec("RANGE-01", "RANGE-03")
-def test_bounds_add_a_range_and_leave_the_rest_unchanged(
+@pytest.mark.spec("SCEN-03")
+def test_a_slider_adds_an_area_and_leaves_the_rest_unchanged(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     row = {"name": "World", "current_value": 100_000.0}
@@ -473,34 +523,37 @@ def test_bounds_add_a_range_and_leave_the_rest_unchanged(
     assert [series["type"] for series in plain["series"]] == ["line", "line"]
     assert all("tooltip" not in series for series in plain["series"])
     assert plain["tooltip"] == {"trigger": "axis"}
-    assert "range" not in summary
+    assert "scenario" not in summary
 
-    bounded, range_summary, range_rows, _ = _forecast_outputs(
-        monkeypatch, tmp_path, **row, annual_gain_rate_lower_pct=4.0
+    moved, scenario_summary, scenario_rows, _ = _forecast_outputs(
+        monkeypatch, tmp_path, **row, annual_gain_rate_slider=0.5
     )
 
-    assert [series["type"] for series in bounded["series"]] == [
+    assert [series["type"] for series in moved["series"]] == [
         "line",
         "line",
         "custom",
     ]
-    assert bounded["series"][1]["data"] == plain["series"][1]["data"]
-    assert range_rows == rows
-    assert range_summary.startswith(f"{summary} (range: ")
+    assert moved["series"][1]["data"] == plain["series"][1]["data"]
+    assert scenario_rows == rows
+    assert scenario_summary.startswith(f"{summary} (scenario: ")
 
 
-@pytest.mark.spec("RANGE-04")
-def test_a_rate_outside_its_bounds_is_reported_by_asset(
+@pytest.mark.spec("SCEN-04")
+def test_a_scenario_rate_below_minus_100_is_reported_by_asset(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     options, _, _, messages = _forecast_outputs(
-        monkeypatch, tmp_path, name="World", annual_gain_rate_upper_pct=5.0
+        monkeypatch,
+        tmp_path,
+        name="World",
+        annual_gain_rate_pct=-60.0,
+        annual_gain_rate_slider=1.0,
     )
     assert options["series"] == []
-    assert messages == [
-        "Asset 'World' annual gain rate (6%) is above its upper bound (5%); "
-        "change the bound or the rate"
-    ]
+    assert len(messages) == 1
+    assert messages[0].startswith("Asset 'World' annual gain rate (-60%)")
+    assert "-120%" in messages[0]
 
 
 def _click(element: ui.element) -> None:

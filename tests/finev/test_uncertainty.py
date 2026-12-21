@@ -1,4 +1,4 @@
-"""Tests for the worst and best case range of the total."""
+"""Tests for the scenario of the total."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from finev.forecast import forecast_wealth
+from finev.forecast import forecast_wealth, scenario_rate
 from finev.models import (
     Asset,
     AssetType,
@@ -20,7 +20,7 @@ from finev.models import (
     UserProfile,
     WithdrawalPlan,
 )
-from finev.uncertainty import total_range
+from finev.uncertainty import scenario_inputs, scenario_total
 
 PROFILE = UserProfile(current_age_years=60, retirement_age=65, end_age=80)
 PLAN = WithdrawalPlan(
@@ -42,338 +42,214 @@ def _total(
     return forecast_wealth(profile, assets, plan)["total"].tolist()
 
 
-def _range(
+def _scenario(
     profile: UserProfile, assets: list[Asset], plan: WithdrawalPlan
-) -> tuple[list[float], list[float]]:
-    base = forecast_wealth(profile, assets, plan)
-    result = total_range(base, profile, assets, plan)
-    assert result is not None
-    assert result.index.equals(base.index)
-    return result["lower"].tolist(), result["upper"].tolist()
+) -> list[float]:
+    total = scenario_total(profile, assets, plan)
+    assert total is not None
+    assert total.index.equals(forecast_wealth(profile, assets, plan).index)
+    return total.tolist()
 
 
-@pytest.mark.spec("RANGE-02", "FCST-01")
-def test_single_etf_follows_compound_interest() -> None:
+@pytest.mark.parametrize(
+    ("rate", "slider", "expected"),
+    [(0.06, 0.5, 0.09), (0.06, -1.0, 0.0), (-0.02, 0.5, -0.03)],
+)
+def test_scenario_rate_scales_the_rate(
+    rate: float, slider: float, expected: float
+) -> None:
+    assert scenario_rate(rate, slider) == pytest.approx(expected)
+
+
+@pytest.mark.spec("SCEN-02", "FCST-01")
+def test_single_etf_follows_compound_interest_at_the_scenario_rate() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=67)
     etf = Asset(
         "ETF",
         AssetType.ETF,
         100_000.0,
         annual_gain_rate=0.06,
-        annual_gain_rate_lower=0.04,
-        annual_gain_rate_upper=0.08,
+        annual_gain_rate_slider=0.5,
     )
 
-    lower, upper = _range(profile, [etf], WithdrawalPlan())
+    scenario = _scenario(profile, [etf], WithdrawalPlan())
 
     for years in (1, 10, 27):
-        assert lower[years * 12] == pytest.approx(100_000 * 1.04**years)
-        assert upper[years * 12] == pytest.approx(100_000 * 1.08**years)
+        assert scenario[years * 12] == pytest.approx(100_000 * 1.09**years)
 
 
-@pytest.mark.spec("RANGE-02")
-def test_unfavourable_case_combines_low_returns_and_high_inflation() -> None:
+@pytest.mark.spec("SCEN-02")
+def test_scenario_moves_every_rate_at_once() -> None:
     pension = StatePension(
         current_monthly_amount=500.0,
         adjustment_rate=0.01,
-        adjustment_rate_lower=0.0,
-        adjustment_rate_upper=0.02,
+        adjustment_rate_slider=-0.5,
     )
     profile = replace(
         PROFILE,
         average_inflation_rate=0.02,
-        average_inflation_rate_lower=0.01,
-        average_inflation_rate_upper=0.03,
+        average_inflation_rate_slider=0.5,
     )
-    etf = _etf(annual_gain_rate_lower=0.04, annual_gain_rate_upper=0.08)
+    # Without an own rate, the type default of Cash is scaled.
+    cash = Asset("Cash", AssetType.CASH, 20_000.0, annual_gain_rate_slider=1)
+    etf = _etf(annual_gain_rate_slider=-0.25)
     plan = replace(PLAN, state_pension=pension)
 
-    lower, upper = _range(profile, [etf], plan)
+    scenario = _scenario(profile, [etf, cash], plan)
 
-    def case(gain: float, inflation: float, adjustment: float) -> list[float]:
-        return _total(
-            replace(PROFILE, average_inflation_rate=inflation),
-            [_etf(annual_gain_rate=gain)],
+    expected = _total(
+        replace(PROFILE, average_inflation_rate=0.03),
+        [
+            _etf(annual_gain_rate=0.045),
             replace(
-                PLAN,
-                state_pension=StatePension(
-                    current_monthly_amount=500.0, adjustment_rate=adjustment
-                ),
+                cash,
+                annual_gain_rate=2 * cash.effective_annual_gain_rate(),
+                annual_gain_rate_slider=0.0,
             ),
-        )
-
-    assert lower == case(0.04, inflation=0.03, adjustment=0.0)
-    assert upper == case(0.08, inflation=0.01, adjustment=0.02)
-
-
-@pytest.mark.parametrize("side", ["lower", "upper"])
-@pytest.mark.spec("RANGE-02")
-def test_one_sided_bound_leaves_the_other_edge_on_the_base_line(
-    side: str,
-) -> None:
-    rate = {"lower": 0.04, "upper": 0.08}[side]
-    etf = _etf(**{f"annual_gain_rate_{side}": rate})
-
-    edges = dict(
-        zip(("lower", "upper"), _range(PROFILE, [etf], PLAN), strict=True)
+        ],
+        replace(
+            PLAN,
+            state_pension=StatePension(
+                current_monthly_amount=500.0, adjustment_rate=0.005
+            ),
+        ),
     )
-
-    other = "upper" if side == "lower" else "lower"
-    assert edges[other] == _total(PROFILE, [etf], PLAN)
-    assert edges[side] == _total(PROFILE, [_etf(annual_gain_rate=rate)], PLAN)
+    assert scenario == pytest.approx(expected)
 
 
-@pytest.mark.parametrize(
-    ("side", "opposite"), [("lower", "upper"), ("upper", "lower")]
-)
-@pytest.mark.spec("RANGE-02")
-def test_one_sided_inflation_bound_moves_the_opposite_edge(
-    side: str, opposite: str
-) -> None:
-    rate = {"lower": 0.01, "upper": 0.03}[side]
-    profile = replace(PROFILE, **{f"average_inflation_rate_{side}": rate})
-
-    edges = dict(
-        zip(("lower", "upper"), _range(profile, [_etf()], PLAN), strict=True)
-    )
-
-    assert edges[side] == _total(PROFILE, [_etf()], PLAN)
-    assert edges[opposite] == _total(
-        replace(PROFILE, average_inflation_rate=rate), [_etf()], PLAN
-    )
-
-
-def test_no_range_and_no_extra_runs_without_bounds(
+@pytest.mark.spec("SCEN-02")
+def test_no_scenario_and_no_extra_run_without_an_effect(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    base = forecast_wealth(PROFILE, [_etf()], PLAN)
     monkeypatch.setattr("finev.uncertainty.forecast_wealth", None)
-
-    assert total_range(base, PROFILE, [_etf()], PLAN) is None
-    assert total_range(base, PROFILE, [_etf()], None) is None
-
-
-@pytest.mark.parametrize(
-    "asset",
-    [
+    no_effect = [
+        _etf(),
+        _etf(name="Zero", annual_gain_rate=0.0, annual_gain_rate_slider=1),
+        _etf(name="Off", active=False, annual_gain_rate_slider=0.5),
         Asset(
-            "Off",
-            AssetType.ETF,
-            9_000.0,
-            active=False,
-            annual_gain_rate_lower=0.5,
+            "Heirloom", AssetType.INHERITANCE, 0.0, annual_gain_rate_slider=1
         ),
-        Asset(
-            "Heirloom",
-            AssetType.INHERITANCE,
-            0.0,
-            annual_gain_rate_lower=0.5,
-        ),
-    ],
-)
-def test_bounds_without_effect_are_ignored(asset: Asset) -> None:
-    # The bound is above the normal rate, so using it would raise.
-    assets = [_etf(), asset]
-    base = forecast_wealth(PROFILE, assets, PLAN)
-    assert total_range(base, PROFILE, assets, PLAN) is None
+    ]
+
+    assert scenario_total(PROFILE, [_etf()], PLAN) is None
+    assert scenario_total(PROFILE, [_etf()], None) is None
+    assert scenario_total(PROFILE, no_effect, PLAN) is None
+    assert scenario_inputs(PROFILE, no_effect, PLAN) is None
 
 
-@pytest.mark.spec("RANGE-03")
-def test_bounds_do_not_change_the_base_forecast() -> None:
-    bounded = _etf(annual_gain_rate_lower=0.0, annual_gain_rate_upper=0.1)
-    profile = replace(
-        PROFILE,
-        average_inflation_rate_lower=0.0,
-        average_inflation_rate_upper=0.1,
+@pytest.mark.spec("SCEN-02")
+def test_scenario_inputs_carry_no_slider() -> None:
+    profile = replace(PROFILE, average_inflation_rate_slider=0.5)
+    inputs = scenario_inputs(profile, [_etf(annual_gain_rate_slider=1)], PLAN)
+
+    assert inputs is not None
+    scenario_profile, (etf,), plan = inputs
+    assert scenario_profile.average_inflation_rate == pytest.approx(0.03)
+    assert scenario_profile.average_inflation_rate_slider == 0
+    assert etf.annual_gain_rate == pytest.approx(0.12)
+    assert etf.annual_gain_rate_slider == 0
+    assert plan == PLAN
+
+
+@pytest.mark.spec("SCEN-03")
+def test_sliders_do_not_change_the_forecast() -> None:
+    profile = replace(PROFILE, average_inflation_rate_slider=0.8)
+    pension = StatePension(
+        current_monthly_amount=500.0, adjustment_rate_slider=-0.4
     )
     pd.testing.assert_frame_equal(
-        forecast_wealth(profile, [bounded], PLAN),
-        forecast_wealth(PROFILE, [_etf()], PLAN),
+        forecast_wealth(
+            profile,
+            [_etf(annual_gain_rate_slider=0.5)],
+            replace(PLAN, state_pension=pension),
+        ),
+        forecast_wealth(
+            PROFILE,
+            [_etf()],
+            replace(
+                PLAN, state_pension=replace(pension, adjustment_rate_slider=0)
+            ),
+        ),
     )
 
 
-def test_notgroschen_adaption_rate_is_the_same_in_every_case() -> None:
+def test_notgroschen_adaption_rate_is_not_scaled() -> None:
     buffer_ = Asset(
         "Buffer",
         AssetType.CASH,
         20_000.0,
         notgroschen=True,
         notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=0.02,
+        notgroschen_inflation_rate=0.03,
     )
-    profile = replace(PROFILE, average_inflation_rate_upper=0.04)
+    profile = replace(PROFILE, average_inflation_rate_slider=1.0)
 
-    lower, _ = _range(profile, [_etf(), buffer_], PLAN)
+    inputs = scenario_inputs(profile, [_etf(), buffer_], PLAN)
 
-    assert lower == _total(
-        replace(PROFILE, average_inflation_rate=0.04), [_etf(), buffer_], PLAN
-    )
-
-
-def test_range_contains_the_base_line_where_a_better_rate_costs_money() -> (
-    None
-):
-    # An inheritance is split across the ETFs by balance. A better rate for
-    # the weak ETF makes it attract more of that money, away from the strong
-    # ETF, and the favourable run ends below the base forecast.
-    weak = Asset(
-        "Weak",
-        AssetType.ETF,
-        1_000.0,
-        annual_gain_rate=0.0,
-        annual_gain_rate_upper=0.04,
-    )
-    strong = Asset("Strong", AssetType.ETF, 1_000.0, annual_gain_rate=0.08)
-    estate = Asset(
-        "Estate",
-        AssetType.INHERITANCE,
-        0.0,
-        inheritance_gross_amount=300_000.0,
-        inheritance_age=50,
-    )
-    profile = UserProfile(current_age_years=30, retirement_age=80, end_age=80)
-    assets = [weak, strong, estate]
-    base = _total(profile, assets, WithdrawalPlan())
-    favourable = _total(
-        profile,
-        [
-            replace(weak, annual_gain_rate=0.04, annual_gain_rate_upper=None),
-            *assets[1:],
-        ],
-        WithdrawalPlan(),
-    )
-    assert favourable[-1] < base[-1]
-
-    lower, upper = _range(profile, assets, WithdrawalPlan())
-
-    assert upper[-1] == base[-1]
-    assert lower[-1] == favourable[-1]
-    assert upper[120] == favourable[120] > base[120] == lower[120]
+    assert inputs is not None
+    assert inputs[1][1].notgroschen_inflation_rate == 0.03
 
 
-@pytest.mark.spec("RANGE-05")
-def test_income_range_covers_both_inflation_ends() -> None:
-    # Before retirement the income is saved, so low inflation is worse there.
-    profile = UserProfile(
-        current_age_years=50,
-        retirement_age=67,
-        end_age=70,
-        average_inflation_rate=0.02,
-        average_inflation_rate_lower=0.0,
-        average_inflation_rate_upper=0.05,
-    )
-    etf = _etf(
-        current_value=10_000.0,
-        annual_gain_rate_lower=0.04,
-        annual_gain_rate_upper=0.08,
-    )
-    job = Asset(
-        "Job",
-        AssetType.PART_TIME_INCOME,
-        0.0,
-        job_monthly_income=2_000.0,
-        job_start_age=50,
-        job_end_age=70,
-    )
-    plan = WithdrawalPlan(monthly_withdrawal=1_500.0)
-
-    def case(gain: float, inflation: float, *more: Asset) -> list[float]:
-        return _total(
-            UserProfile(
-                current_age_years=50,
-                retirement_age=67,
-                end_age=70,
-                average_inflation_rate=inflation,
-            ),
-            [_etf(current_value=10_000.0, annual_gain_rate=gain), *more],
-            plan,
-        )
-
-    lower, upper = _range(profile, [etf, job], plan)
-
-    assert lower[-1] == case(0.04, 0.0, job)[-1] < case(0.04, 0.05, job)[-1]
-    assert upper[-1] == case(0.08, 0.05, job)[-1] > case(0.08, 0.0, job)[-1]
-
-    # Without a paid income only the two usual cases count.
-    for idle in (
-        replace(job, active=False),
-        replace(job, job_monthly_income=0.0),
-    ):
-        lower, upper = _range(profile, [etf, idle], plan)
-        assert (lower, upper) == _range(profile, [etf], plan)
-        assert lower[-1] == case(0.04, 0.05)[-1]
-        assert upper[-1] == case(0.08, 0.0)[-1]
-
-
-def test_range_follows_depot_contributions_after_retirement() -> None:
-    plan = WithdrawalPlan(monthly_withdrawal=1_000.0)
-    etf = _etf(annual_gain_rate_lower=0.02, annual_gain_rate_upper=0.08)
-    depot = Asset(
-        "Depot",
-        AssetType.ALTERSVORSORGEDEPOT,
-        10_000.0,
-        annual_gain_rate=0.05,
-        annual_gain_rate_lower=0.01,
-        annual_gain_rate_upper=0.07,
-        monthly_contribution=150.0,
-        avd_payout_start_age=70,
-        avd_payout_end_age=85,
-        avd_contribute_after_retirement=True,
-    )
-    off = replace(depot, avd_contribute_after_retirement=False)
-
-    lower, upper = _range(PROFILE, [etf, depot], plan)
-
-    base = _total(PROFILE, [etf, depot], plan)
-    assert all(
-        low <= total <= high
-        for low, total, high in zip(lower, base, upper, strict=True)
-    )
-    # Both edges pay in after retirement as well.
-    for edge, etf_rate, depot_rate in (
-        (lower, 0.02, 0.01),
-        (upper, 0.08, 0.07),
-    ):
-        case = [
-            _etf(annual_gain_rate=etf_rate),
-            replace(
-                depot,
-                annual_gain_rate=depot_rate,
-                annual_gain_rate_lower=None,
-                annual_gain_rate_upper=None,
-            ),
-        ]
-        assert edge == _total(PROFILE, case, plan)
-    assert (lower, upper) != _range(PROFILE, [etf, off], plan)
-
-
-@pytest.mark.spec("RANGE-02")
-def test_base_line_is_always_inside_the_range() -> None:
+@pytest.mark.spec("SCEN-02")
+def test_random_plans_match_a_run_with_the_scenario_rates() -> None:
     rng = random.Random(1)
-    for _ in range(150):
+    for _ in range(40):
         profile, assets, plan = _random_case(rng)
-        base = forecast_wealth(profile, assets, plan)
-        band = total_range(base, profile, assets, plan)
-        assert band is not None
-        assert band.notna().all(axis=None)
-        assert (band["lower"] <= base["total"]).all()
-        assert (band["upper"] >= base["total"]).all()
+        scenario = scenario_total(profile, assets, plan)
+        assert scenario is not None
+        assert scenario.notna().all()
+        pension = plan.state_pension
+        assert pension is not None
+        expected = forecast_wealth(
+            replace(
+                profile,
+                average_inflation_rate=scenario_rate(
+                    profile.average_inflation_rate,
+                    profile.average_inflation_rate_slider,
+                ),
+                average_inflation_rate_slider=0.0,
+            ),
+            [
+                replace(
+                    asset,
+                    annual_gain_rate=scenario_rate(
+                        asset.effective_annual_gain_rate(),
+                        asset.annual_gain_rate_slider,
+                    ),
+                    annual_gain_rate_slider=0.0,
+                )
+                if asset.active and asset.annual_gain_rate is not None
+                else replace(asset, annual_gain_rate_slider=0.0)
+                for asset in assets
+            ],
+            replace(
+                plan,
+                state_pension=replace(
+                    pension,
+                    adjustment_rate=scenario_rate(
+                        pension.adjustment_rate,
+                        pension.adjustment_rate_slider,
+                    ),
+                    adjustment_rate_slider=0.0,
+                ),
+            ),
+        )["total"]
+        assert scenario.tolist() == pytest.approx(expected.tolist())
 
 
 def _random_case(
     rng: random.Random,
 ) -> tuple[UserProfile, list[Asset], WithdrawalPlan]:
-    """Draw a scenario that mixes every asset type with bounded rates."""
+    """Draw a plan that mixes every asset type with moved sliders."""
 
-    def bounds(name: str, rate: float) -> dict[str, float]:
-        return {
-            name: rate,
-            f"{name}_lower": rate - rng.choice([0.0, 0.005, 0.04]),
-            f"{name}_upper": rate + rng.choice([0.0, 0.005, 0.04]),
-        }
+    def slider() -> float:
+        return rng.choice([-1.0, -0.5, 0.25, 1.0])
 
     def gain() -> dict[str, float]:
-        return bounds("annual_gain_rate", rng.uniform(-0.02, 0.08))
+        return {
+            "annual_gain_rate": rng.uniform(-0.02, 0.08),
+            "annual_gain_rate_slider": slider(),
+        }
 
     age = rng.randint(25, 75)
     retirement = rng.randint(60, 70)
@@ -383,7 +259,8 @@ def _random_case(
         retirement_age=retirement,
         end_age=max(age, retirement) + rng.randint(5, 25),
         debt_interest_rate=rng.choice([0.0, 0.08]),
-        **bounds("average_inflation_rate", rng.uniform(0.0, 0.04)),
+        average_inflation_rate=rng.uniform(0.005, 0.04),
+        average_inflation_rate_slider=slider(),
     )
     assets = [
         Asset(
@@ -459,7 +336,8 @@ def _random_case(
         state_pension=StatePension(
             current_monthly_amount=rng.uniform(0, 1_500),
             start_age=rng.randint(63, 67),
-            **bounds("adjustment_rate", rng.uniform(-0.01, 0.03)),
+            adjustment_rate=rng.uniform(0.005, 0.03),
+            adjustment_rate_slider=slider(),
         ),
     )
     return profile, assets, plan

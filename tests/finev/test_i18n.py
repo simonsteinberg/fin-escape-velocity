@@ -88,9 +88,12 @@ def test_format_templates_have_placeholders() -> None:
         assert "{pct}" in translate("pension.penalty", language)
         assert "{age}" in translate("pension.achieved", language)
         assert "{amount}" in translate("forecast.total", language)
-        for key in ("forecast.total_range", "chart.range"):
-            assert "{lower}" in translate(key, language)
-            assert "{upper}" in translate(key, language)
+        for key in ("forecast.total_scenario", "chart.scenario"):
+            assert "{scenario}" in translate(key, language)
+        assert "{rate}" in translate("rate.slider", language)
+        assert "{difference}" in translate(
+            "retire.scenario_difference", language
+        )
 
 
 #: Every input panel that must carry a hover ``?`` help text (catalog key).

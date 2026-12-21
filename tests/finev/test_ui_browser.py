@@ -307,18 +307,25 @@ def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
-def test_bound_labels_fit_on_a_phone(
+@pytest.mark.spec("SCEN-01")
+def test_sliders_fit_on_a_phone(
     browser: Browser, app_url: str, tmp_path: Path, language: str
 ) -> None:
     (tmp_path / "state.json").write_text(json.dumps({"language": language}))
     t = make_translator(language)
     page = _open(browser, app_url, width=390)
 
-    cut = page.evaluate(_CUT_LABELS_JS)
-
-    for key in ("rate.lower", "rate.upper"):
-        assert page.get_by_label(t(key)).count() == 4
-        assert t(key) not in cut
+    sliders = page.get_by_role("slider", name=t("rate.slider").format(rate=""))
+    # Two gain rates, the inflation and the pension adjustment.
+    expect(sliders).to_have_count(4)
+    assert page.evaluate("""() => [...document.querySelectorAll(
+        ".fev-scenario")].every((cell) => {
+          const box = cell.getBoundingClientRect();
+          const text = cell.querySelector(".fev-scenario-rate");
+          return box.width > 280 && box.right <= innerWidth
+            && text.textContent.length > 0
+            && text.scrollWidth <= text.clientWidth;
+        })""")
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
@@ -452,22 +459,41 @@ def test_page_is_quiet_and_stays_local(browser: Browser, app_url: str) -> None:
     assert external == []
 
 
-#: A scenario that ends in debt, with a range of the total.
-_BOUNDED_STATE = {
+@pytest.mark.spec("SCEN-01")
+def test_fast_key_presses_commit_the_shown_slider_value(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open(browser, app_url)
+    t = make_translator("en")
+    name = t("rate.slider").format(rate=t("profile.inflation"))
+    slider = page.get_by_role("slider", name=name)
+    slider.focus()
+    # No pause: faster than the slider sends its value while it moves.
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(1000)
+
+    assert slider.get_attribute("aria-valuenow") == "0.2"
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert state["profile"]["average_inflation_rate_slider"] == 0.2
+    page.close()
+
+
+#: A forecast that ends in debt, with a scenario that does not (6% and 9%).
+_SCENARIO_STATE = {
     "color_scheme": "light",
     "assets": [
         new_asset_row()
         | {
             "name": "World",
             "current_value": 60_000.0,
-            "annual_gain_rate_lower_pct": 4.0,
-            "annual_gain_rate_upper_pct": 7.0,
+            "annual_gain_rate_slider": 0.5,
         }
     ],
 }
 
-#: Reads the painted range and the chart parts it must not disturb.
-_RANGE_JS = """() => {
+#: Reads the painted area and the chart parts it must not disturb.
+_AREA_JS = """() => {
   const chart = getElement(document.querySelector(".fev-chart")).chart;
   const option = chart.getOption();
   const token = (n) => getComputedStyle(document.body)
@@ -525,21 +551,22 @@ def _select(page: Page, action: str, name: str) -> None:
 
 
 @pytest.mark.parametrize("log_scale", [False, True])
-@pytest.mark.spec("RANGE-01", "RANGE-03")
-def test_range_is_a_borderless_area_behind_the_lines(
+@pytest.mark.spec("SCEN-03")
+def test_scenario_is_a_borderless_area_behind_the_lines(
     browser: Browser, app_url: str, tmp_path: Path, log_scale: bool
 ) -> None:
     page = _open_state(
         browser,
         app_url,
         tmp_path / "state.json",
-        _BOUNDED_STATE | {"log_scale": log_scale},
+        _SCENARIO_STATE | {"log_scale": log_scale},
     )
-    chart = page.evaluate(_RANGE_JS)
+    chart = page.evaluate(_AREA_JS)
 
     assert chart["series"] == ["line World", "line total", "custom total"]
     assert chart["legend"] == ["World", "total"]
-    # Lines keep the colors they have without a range; the area shares one.
+    # Lines keep the colors they have without a scenario; the area shares
+    # one.
     assert chart["colors"] == [
         chart["tokens"][0],
         chart["tokens"][1],
@@ -549,7 +576,7 @@ def test_range_is_a_borderless_area_behind_the_lines(
     assert area["fill"] == chart["tokens"][1]
     assert area["stroke"] is None
     assert area["z"] < chart["lineZ"]
-    # It covers the whole range, down to the debt on the linear axis and past
+    # It covers the whole area, down to the debt on the linear axis and past
     # the bottom of the log axis, where the plot area clips it.
     highest = min(upper for _, upper in chart["edges"])
     lowest = max(lower for lower, _ in chart["edges"])
@@ -560,12 +587,12 @@ def test_range_is_a_borderless_area_behind_the_lines(
     assert area["right"] - area["x"] > 0.9 * chart["plot"]["width"]
 
 
-def test_range_edge_follows_the_total_line_exactly(
+def test_area_edge_follows_the_total_line_exactly(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
-    # With only an upper bound, the lower edge is the total line itself, also
+    # With a higher scenario, the lower edge is the total line itself, also
     # between the yearly points and around the kink of a purchase.
-    row = _BOUNDED_STATE["assets"][0] | {"annual_gain_rate_lower_pct": None}
+    row = _SCENARIO_STATE["assets"][0]
     car = new_asset_row() | {
         "name": "Car",
         "type": "Investment",
@@ -615,16 +642,16 @@ def test_range_edge_follows_the_total_line_exactly(
     assert gap < 0.5
 
 
-@pytest.mark.spec("RANGE-03")
-def test_hiding_the_total_hides_its_range_until_it_returns(
+@pytest.mark.spec("SCEN-03")
+def test_hiding_the_total_hides_its_area_until_it_returns(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
     page = _open_state(
-        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+        browser, app_url, tmp_path / "state.json", _SCENARIO_STATE
     )
 
     def areas() -> list[dict[str, Any]]:
-        found: list[dict[str, Any]] = page.evaluate(_RANGE_JS)["areas"]
+        found: list[dict[str, Any]] = page.evaluate(_AREA_JS)["areas"]
         return found
 
     _select(page, "legendUnSelect", "total")
@@ -633,14 +660,14 @@ def test_hiding_the_total_hides_its_range_until_it_returns(
     page.get_by_role("button", name="Color scheme").click()
     _assert_chart_matches_scheme(page, dark=True)
     assert areas() == []
-    bound = page.get_by_label("Annual gain (%): Upper bound (%)")
-    bound.fill("8")
-    bound.press("Enter")
+    rate = page.get_by_label("Annual gain (%)", exact=True)
+    rate.fill("8")
+    rate.press("Enter")
     page.wait_for_timeout(500)
     assert areas() == []
 
     _select(page, "legendSelect", "total")
-    chart = page.evaluate(_RANGE_JS)
+    chart = page.evaluate(_AREA_JS)
     assert [area["fill"] for area in chart["areas"]] == [chart["tokens"][1]]
 
     # The area also follows a live scheme change while it is shown.
@@ -648,13 +675,13 @@ def test_hiding_the_total_hides_its_range_until_it_returns(
     _assert_chart_matches_scheme(page, dark=True)  # auto, OS dark
     page.emulate_media(color_scheme="light")
     _assert_chart_matches_scheme(page, dark=False)
-    light = page.evaluate(_RANGE_JS)
+    light = page.evaluate(_AREA_JS)
     assert light["tokens"] != chart["tokens"]
     assert [area["fill"] for area in light["areas"]] == [light["tokens"][1]]
 
 
-@pytest.mark.spec("RANGE-03")
-def test_range_comes_and_goes_without_disturbing_the_lines(
+@pytest.mark.spec("SCEN-01", "SCEN-03")
+def test_area_comes_and_goes_without_disturbing_the_lines(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
     rows = [
@@ -664,25 +691,31 @@ def test_range_comes_and_goes_without_disturbing_the_lines(
     page = _open_state(
         browser, app_url, tmp_path / "state.json", {"assets": rows}
     )
-    before = page.evaluate(_RANGE_JS)
+    before = page.evaluate(_AREA_JS)
     assert before["areas"] == []
     _select(page, "legendUnSelect", "B")
-    bound = page.get_by_label("Average inflation rate (%): Upper bound (%)")
+    slider = page.get_by_role(
+        "slider", name="Average inflation rate (%): scenario slider"
+    )
+    rate = page.locator(".fev-scenario", has=slider).locator(
+        ".fev-scenario-rate"
+    )
+    expect(rate).to_have_text("Scenario: 2.00%")
 
-    def enter(value: str) -> dict[str, Any]:
-        bound.fill(value)
-        bound.press("Enter")
+    def press(key: str) -> dict[str, Any]:
+        slider.press(key)  # the key's release is the slider's release
         page.wait_for_timeout(500)
-        chart: dict[str, Any] = page.evaluate(_RANGE_JS)
+        chart: dict[str, Any] = page.evaluate(_AREA_JS)
         return chart
 
-    shown = enter("3")
+    shown = press("ArrowRight")
+    expect(rate).to_have_text("Scenario: 2.10%")
     assert len(shown["areas"]) == 1
     assert shown["colors"][:3] == before["colors"]
     hidden = """getElement(document.querySelector(".fev-chart")).chart
       .getOption().legend[0].selected.B"""
     assert page.evaluate(hidden) is False
-    gone = enter("")
+    gone = press("ArrowLeft")
     assert gone["areas"] == []
     assert gone["series"] == before["series"]
     assert page.evaluate(hidden) is False
@@ -691,7 +724,7 @@ def test_range_comes_and_goes_without_disturbing_the_lines(
 def test_profile_with_as_many_series_keeps_the_series_order(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
-    # Two lines plus a range and three lines are both three series. NiceGUI
+    # Two lines plus an area and three lines are both three series. NiceGUI
     # merges them by position then, which would shuffle lines and colors.
     three_lines = {
         "assets": [
@@ -702,9 +735,9 @@ def test_profile_with_as_many_series_keeps_the_series_order(
     profiles = tmp_path / "profiles"
     profiles.mkdir()
     (profiles / "lines.json").write_text(json.dumps(three_lines))
-    (profiles / "range.json").write_text(json.dumps(_BOUNDED_STATE))
+    (profiles / "range.json").write_text(json.dumps(_SCENARIO_STATE))
     page = _open_state(
-        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+        browser, app_url, tmp_path / "state.json", _SCENARIO_STATE
     )
 
     def load(name: str) -> dict[str, Any]:
@@ -714,7 +747,7 @@ def test_profile_with_as_many_series_keeps_the_series_order(
         page.get_by_role("button", name="Load").click()
         page.keyboard.press("Escape")
         page.wait_for_timeout(600)
-        chart: dict[str, Any] = page.evaluate(_RANGE_JS)
+        chart: dict[str, Any] = page.evaluate(_AREA_JS)
         return chart
 
     lines = load("lines")
@@ -728,11 +761,11 @@ def test_profile_with_as_many_series_keeps_the_series_order(
 
 
 @pytest.mark.parametrize(
-    ("language", "joint"), [("en", " to "), ("de", " bis ")]
+    ("language", "joint"), [("en", "scenario: "), ("de", "Szenario: ")]
 )
 @pytest.mark.parametrize("width", [1600, 900])
-@pytest.mark.spec("RANGE-01")
-def test_tooltip_lists_the_range_with_the_total(
+@pytest.mark.spec("SCEN-03")
+def test_tooltip_names_the_scenario_with_the_total(
     browser: Browser,
     app_url: str,
     tmp_path: Path,
@@ -744,7 +777,7 @@ def test_tooltip_lists_the_range_with_the_total(
         browser,
         app_url,
         tmp_path / "state.json",
-        _BOUNDED_STATE | {"language": language},
+        _SCENARIO_STATE | {"language": language},
     )
     page.set_viewport_size({"width": width, "height": 900})
     page.wait_for_timeout(300)
@@ -756,9 +789,7 @@ def test_tooltip_lists_the_range_with_the_total(
 
     text = tooltip.inner_text()
     number = r"-?[\d,]+"
-    assert re.search(
-        rf"total\s*{number} \({number}{joint}{number}\)$", text.strip()
-    )
+    assert re.search(rf"total\s*{number} \({joint}{number}\)$", text.strip())
     assert text.count("total") == text.count("World") == 1
     # Nothing of it is cut off by the frame around the chart.
     page.wait_for_timeout(500)
@@ -768,18 +799,18 @@ def test_tooltip_lists_the_range_with_the_total(
     assert tip["x"] + tip["width"] <= box["x"] + box["width"] + 1
 
 
-@pytest.mark.spec("RANGE-04")
-def test_rate_moved_outside_its_bounds_shows_an_error(
+@pytest.mark.spec("SCEN-04")
+def test_scenario_rate_below_minus_100_shows_an_error(
     browser: Browser, app_url: str, tmp_path: Path
 ) -> None:
     page = _open_state(
-        browser, app_url, tmp_path / "state.json", _BOUNDED_STATE
+        browser, app_url, tmp_path / "state.json", _SCENARIO_STATE
     )
     rate = page.get_by_label("Annual gain (%)", exact=True)
-    rate.fill("9")
+    rate.fill("-80")
     rate.press("Enter")
     expect(page.locator(".q-notification").first).to_contain_text(
-        "Asset 'World' annual gain rate (9%) is above its upper bound (7%)"
+        "Asset 'World' annual gain rate (-80%) gives a scenario rate of -120%"
     )
 
 
@@ -853,26 +884,34 @@ def test_part_time_income_updates_the_chart_and_survives_a_reload(
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
-@pytest.mark.spec("RET-07")
+@pytest.mark.spec("RET-07", "RET-09")
 def test_retirement_answers_fit_on_a_phone(
     browser: Browser, app_url: str, tmp_path: Path, language: str
 ) -> None:
     (tmp_path / "state.json").write_text(
-        json.dumps(_BOUNDED_STATE | {"language": language})
+        json.dumps(_SCENARIO_STATE | {"language": language})
     )
     t = make_translator(language)
     page = _open(browser, app_url, width=390)
 
     expect(page.get_by_role("heading", name=t("retire.title"))).to_be_visible()
-    cases = page.locator(".fev-note", has_text=t("retire.cases").split(":")[0])
-    expect(cases).to_have_count(2, timeout=30_000)
+    scenarios = page.locator(".fev-answer-scenario")
+    expect(scenarios.first).to_contain_text("/ ", timeout=30_000)
+    expect(scenarios.last).to_contain_text("/ ")
+    expect(page.get_by_text(t("retire.scenario_note"))).to_be_visible()
+    # Screen readers hear which value is the scenario.
+    expect(scenarios.first).to_contain_text(t("retire.scenario_label"))
     assert page.evaluate("""() => {
       const answers = document.querySelector(".fev-answers");
       const chart = document.querySelector(".fev-chart");
       const texts = [...answers.querySelectorAll(":scope > div > *")];
-      return texts.length === 6
+      const faded = (line) => getComputedStyle(line.lastElementChild).color
+        !== getComputedStyle(line.firstElementChild).color;
+      // Caption, answer and note, then caption and answer.
+      return texts.length === 5
         && texts.every((text) => text.scrollWidth <= text.clientWidth
           && text.getBoundingClientRect().right <= innerWidth)
+        && [...answers.querySelectorAll(".fev-answer-line")].every(faded)
         && answers.getBoundingClientRect().bottom
           <= chart.getBoundingClientRect().top;
     }""")

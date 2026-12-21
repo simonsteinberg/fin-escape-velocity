@@ -1,114 +1,130 @@
-# Range of the total (worst and best case)
+# Scenario of the total
 
 ## Purpose
 
-The worst and best case of the total, and how the web app shows them.
+One scenario with changed rates, set with one slider per rate, and how the web app
+shows its total next to the forecast.
 
 ## Inputs and defaults
 
-ETF, bAV, Cash and Altersvorsorgedepot rows also take an optional lower and upper
-bound on the annual gain rate (`annual_gain_rate_lower`, `annual_gain_rate_upper`,
-[Rules](#rules)). The other types have no gain input and therefore no bounds.
+| Field | Default | Notes |
+|---|---|---|
+| Slider of the annual gain (`annual_gain_rate_slider`) | 0 | ETF, bAV, Cash and Altersvorsorgedepot rows only. From −1 to +1. |
+| Slider of the pension adjustment (`StatePension.adjustment_rate_slider`) | 0 | From −1 to +1. |
+| Slider of the average inflation rate (`UserProfile.average_inflation_rate_slider`) | 0 | From −1 to +1. |
+
+The other asset types have no gain input and therefore no slider.
 
 ## Rules
 
 ### Calculation
 
-The user can put an optional lower and upper bound around three kinds of rates:
-the annual gain of each ETF, bAV, Cash and Altersvorsorgedepot asset, the annual
-pension adjustment, and the average inflation rate. `uncertainty.total_range` then
-reruns the deterministic forecast for two cases, each for the whole horizon and
-with every bounded rate at its end at once:
+Each slider value `s` turns its rate into a scenario rate:
 
-| Case | Gain of every asset | Pension adjustment | Inflation |
-|---|---|---|---|
-| Unfavourable | lower bound | lower bound | **upper** bound, because withdrawals grow with it |
-| Favourable | upper bound | upper bound | **lower** bound |
+```
+scenario rate = rate × (1 + s)
+```
 
-With a part-time income, two more cases are run (see below). A missing bound keeps the
-normal rate, so bounds can be one-sided. The result is a worst and a best case within
-the user's own bounds. It is not a confidence interval and says nothing about how likely
-a result is.
+Example: an annual gain of 6% with `s = 0.5` gives 6% × 1.5 = 9%. The rule is the same
+for every rate, also for a negative rate and for inflation, where a positive slider means
+more inflation. Without an own gain rate, the type default is the rate.
 
-- **The forecast is unchanged.** `forecast_wealth` validates the bounds but never
-  uses them; its frame has the same columns and values with and without them. A run
-  is skipped when its rates equal those of an earlier run, so a forecast without bounds
-  costs nothing extra.
-- **The range always contains the forecast.** The edges are, month by month, the
-  lowest and the highest total of all runs: the forecast and the cases. This
-  matters because a better rate does not raise the total in every plan. Example: an
-  inheritance is split across the ETFs by balance, so a better rate for a weak ETF
-  draws money away from a stronger one, and the favourable run can end below the
-  forecast. Only these runs are compared. Where the total does not move in one
-  direction with a rate, a mix of rates inside the bounds can lie slightly outside
-  the range.
-- **Validation.** Lower bound ≤ rate ≤ upper bound, and both bounds > −100%. Without
-  an own gain rate, the type default is compared. If the user later moves the rate
-  past a bound, the forecast is refused with a message that names the asset or field,
-  the rate and the bound. Bounds of inactive assets have no effect and are not
-  checked.
+There is exactly one scenario: every slider at its value at once.
+`uncertainty.scenario_total` reruns the deterministic forecast with all scenario rates
+for the whole horizon and returns its total for every month.
+
+- **The forecast is unchanged.** `forecast_wealth` validates the sliders but never uses
+  them; its frame has the same columns and values whatever the sliders are. The table,
+  the CSV export and the CLI show the forecast alone.
+- **No scenario without an effect.** If no slider moves a rate (all at 0, or only at a
+  rate of 0 or on an inactive asset), there is no scenario run and nothing is shown.
+- **Validation.** A slider value must be a number from −1 to +1. The scenario rate must
+  be greater than −100%; otherwise the forecast is refused with a message that names the
+  asset or field, the rate and the scenario rate. Sliders of inactive assets have no
+  effect and are not checked.
 - **Type changes.** When a row gets another type and its gain rate moves to the new
-  type's default, its bounds are dropped, because they belonged to the old rate.
-- **Part-time income** ([part-time-income.md](part-time-income.md#rules)) rises with the
-  inflation rate of each case, like the withdrawals. Before retirement, and while it is
-  higher than the living costs that the pensions leave open, high inflation raises the
-  total. So if an active income above 0 € exists, the two cases are also run with the
-  inflation ends exchanged (lowest gains with the lowest inflation, highest gains with
-  the highest), and the edges are the extremes of all five runs.
+  type's default, its slider goes back to 0, because it was set for the old rate.
 - **What stays fixed.** The retirement adaption of a Notgroschen
   ([notgroschen.md](notgroschen.md#rules)) is a rate of its own, not the average
-  inflation rate. It has no bounds and is the same in all runs. Contributions,
-  their adaption, loan and debt interest, tax rates and the salary increase also keep
-  their values.
+  inflation rate, and has no slider. Contributions, their adaption, loan and debt
+  interest, tax rates and the salary increase also keep their values. A part-time income
+  ([part-time-income.md](part-time-income.md#rules)) rises with the scenario inflation
+  rate in the scenario run.
+
+The scenario is a what-if within the user's own settings. It is not a confidence
+interval and says nothing about how likely a result is.
 
 ### Display in the web app
 
-**Range of the total.** While a bound is set ([Rules](#rules)), a transparent area in
-the color of the total line lies behind all lines, without border, symbols or a legend
-entry of its own. `ui_view.yearly_total_range` samples it at the rows of the yearly
-view, and `ui_view.add_total_range` appends it as an ECharts **custom series** that
-`fevRenderRange` in `static/frame.js` draws as one closed shape. A stacked area (lower
-edge plus difference) was ruled out: stacking adds up values, which is wrong on a log
-axis, and ECharts stacks negative and positive values separately, so it breaks with
-debt. The shape maps both edges through the axis itself, so it works on both scales and
-is clipped to the plot area. On the log axis its values get the same 1 € minimum as the
-lines. It uses the same curve as the smoothed lines, so an edge without a bound runs
-exactly along the total line.
+**Sliders.** Each slider sits in one half-width cell next to its rate. The scenario rate
+stands above the slider, for example `Scenario: 9.0%`, and follows the slider while it is
+dragged and the rate while it is typed. The forecast runs again when the slider is
+released, not while it moves, with the value at the release. The slider has no fill,
+because its value is a change in either direction, only a label at 0. Each slider has an accessible name made of its rate and the
+word "scenario". Below 560px the rate and its slider take a full row each.
+
+**Area of the total.** While a slider moves a rate, a transparent area in the color of
+the total line lies between the forecast total and the scenario total, month by month
+from the lower to the higher of the two (they may cross). It lies behind all lines,
+without border, symbols or a legend entry of its own. There is no extra line for the
+scenario. `ui_view.yearly_scenario_band` samples both totals at the rows of the yearly
+view, and `ui_view.add_scenario_band` appends the area as an ECharts **custom series**
+that `fevRenderRange` in `static/frame.js` draws as one closed shape. A stacked area was
+ruled out: stacking adds up values, which is wrong on a log axis, and ECharts stacks
+negative and positive values separately, so it breaks with debt. The shape maps both
+edges through the axis itself, so it works on both scales and is clipped to the plot
+area. On the log axis its values get the same 1 € minimum as the lines. It uses the same
+curve as the smoothed lines, so one edge runs exactly along the total line.
 
 The area shares the name of the total line, so ECharts gives both one color (in both
-schemes) and one legend entry that hides and shows them together. It comes last, so
-no line changes its color. The total's tooltip entry reads
-`1,670,724 (940,799 to 2,241,062)`, the area itself has no entry, and the tooltip
-stays inside the chart. The summary line adds the range at the end age. Without
-bounds, the chart options are the same as before. NiceGUI merges chart updates by
-position unless the number of series changes, so `frame.js` replaces the options
-whenever the kind or name of any series changes, and carries over which series the
-user has hidden.
+schemes) and one legend entry that hides and shows them together. It comes last, so no
+line changes its color. The total's tooltip entry reads `1,670,724 (scenario:
+2,241,062)`, the area itself has no entry, and the tooltip stays inside the chart. The
+summary line adds the scenario total at the end age. Without a scenario, the chart
+options are the same as without sliders. NiceGUI merges chart updates by position unless
+the number of series changes, so `frame.js` replaces the options whenever the kind or
+name of any series changes, and carries over which series the user has hidden. The chart
+title has a help icon that explains the area.
 
-The bound inputs sit in one half-width cell next to their rate, are empty by default and
-show "optional". Below 560px the rate and its pair of bounds take a full row each, so
-the labels stay readable. The chart title has a help icon that explains the area.
+## Decisions
+
+- **Rejected: a lower and an upper bound per rate, with a worst and a best case.** Two
+  inputs per rate made the panels long, and the cases mixed every rate at its
+  unfavourable end, which needed extra runs for a part-time income. One slider per rate
+  gives one scenario that the user sets directly.
+- **Rejected: a symmetric ± range per slider.** It brings back two cases per rate and
+  hides which direction the user expects.
+- **Rejected: a scenario line for every series.** The chart would have twice as many
+  lines; only the total gets the area.
+- **Rejected: an added offset (rate + s).** A relative change works the same way for
+  rates of very different size, such as 6% gain and 1% pension adjustment.
+- **Rejected: converting saved bounds into slider values.** A pair of bounds has no
+  single slider value; saved bounds are dropped instead.
 
 ## Requirements
 
-- **RANGE-01** Optional lower and upper bounds on the annual gain of ETF, bAV, Cash and
-  Altersvorsorgedepot assets, on the pension adjustment and on the average inflation
-  rate. The chart then shows the worst to best case of the total as a shaded area behind
-  the lines, with the values in the tooltip and, for the end age, in the summary. Bounds
+- **SCEN-01** The annual gain of every ETF, bAV, Cash and Altersvorsorgedepot row, the
+  pension adjustment and the average inflation rate each have a slider from −1 to +1 in
+  steps of 0.05, at 0 by default, with an accessible name. The scenario rate
+  `rate × (1 + slider)` stands next to the slider and follows the slider and the rate
+  while they change. The forecast runs again when the slider is released. Slider values
   are saved, loaded and reset with the other inputs.
-- **RANGE-02** For one ETF without taxes or withdrawals, gain bounds of 4% and 8% give
-  edges that match compound interest at 4% and 8%. The unfavourable case combines the
-  lowest gains, the lowest pension adjustment and the highest inflation; the forecast
-  lies inside the range in every month of 150 random plans; a one-sided bound leaves the
-  other edge on the forecast.
-- **RANGE-03** With bounds set, the forecast frame, the table and every line keep their
-  values and colors. The area has the color of the total line in both schemes, lies
-  behind the lines, disappears and returns with the legend entry "total" (also across a
-  scheme change and a forecast update), and works on the log axis and with a negative
-  total.
-- **RANGE-04** States and profiles saved before the bounds existed load with no bounds
-  and unchanged results. A rate outside its bounds is refused with a message that names
-  it.
-- **RANGE-05** With a part-time income, the range also contains the lowest gains with the
-  lowest inflation and the highest gains with the highest inflation. Without one, or with
-  an inactive one, the range is the same as before.
+- **SCEN-02** The scenario run uses every scenario rate at once. For one ETF without
+  taxes or withdrawals, 6% with slider 0.5 gives a total that matches compound interest
+  at 9%. The pension adjustment and the inflation rate are scaled in the same way, a
+  part-time income follows the scenario inflation, and the slider of an inactive asset
+  has no effect. If no slider moves a rate, there is no scenario.
+- **SCEN-03** With sliders moved, the forecast frame, the table, the CSV, the CLI and
+  every line keep their values and colors. Only the total gets an area between the
+  forecast total and the scenario total, month by month between the lower and the higher
+  of the two, in the color of the total line in both schemes, behind the lines. It
+  disappears and returns with the legend entry of the total (also across a scheme change
+  and a forecast update) and works on the log axis and with a negative total. The tooltip
+  and the summary name the scenario total. Without a scenario the chart options are the
+  same as without sliders.
+- **SCEN-04** A slider value outside −1 to +1 or not a number, and a scenario rate at or
+  below −100%, are refused with a message that names the asset or field. Inactive assets
+  are not checked.
+- **SCEN-05** States and profiles saved with the earlier lower and upper bounds load with
+  all sliders at 0 and an unchanged forecast. When a row changes type and its gain rate
+  moves to the new default, its slider goes back to 0.

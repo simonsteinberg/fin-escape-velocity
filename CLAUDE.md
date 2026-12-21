@@ -36,7 +36,7 @@ go only in the token blocks of `static/theme.css`.
 | `models.py` | Domain types (`UserProfile`, `Asset`, `StatePension`, `WithdrawalPlan`) and enums |
 | `config.py` | Loads and validates `config.json` |
 | `forecast.py` | Engine: deterministic monthly projection, returns a DataFrame |
-| `uncertainty.py` | Worst and best case of the total: reruns the forecast at the ends of the rate bounds |
+| `uncertainty.py` | Scenario of the total: reruns the forecast with every rate scaled by its slider |
 | `retirement.py` | Earliest retirement age and highest withdrawal without borrowing; pauses after every engine run |
 | `pension.py` | DRV state-pension estimates (display only) |
 | `altersvorsorge.py` | Altersvorsorgedepot rules (sources in `docs/sources/altersvorsorgedepot.md`) |

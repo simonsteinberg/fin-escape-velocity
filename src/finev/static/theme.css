@@ -69,6 +69,8 @@ body {
   --ink: var(--neutral-950);
   --ink-soft: var(--neutral-800);
   --ink-muted: var(--neutral-600);
+  /* The scenario part of an answer: faded next to the entered value. */
+  --ink-scenario: var(--ink-muted);
   --border: var(--neutral-200);
   --border-strong: var(--neutral-300);
   --gridline: var(--neutral-100);
@@ -102,6 +104,7 @@ body {
   --ink: var(--neutral-50);
   --ink-soft: var(--neutral-200);
   --ink-muted: var(--neutral-400);
+  --ink-scenario: var(--ink-muted);
   --border: var(--neutral-700);
   --border-strong: var(--neutral-700);
   --gridline: var(--neutral-800);
@@ -300,6 +303,21 @@ body {
   font-size: 19px; line-height: 26px; font-weight: var(--weight-bold);
   color: var(--ink); font-variant-numeric: tabular-nums;
 }
+/* The scenario after the entered value, faded and lighter. */
+.fev-answer-line { display: flex; flex-wrap: wrap; column-gap: 0.35em; }
+.fev-answer-scenario {
+  display: flex; column-gap: 0.35em;
+  color: var(--ink-scenario); font-weight: 400;
+}
+/* The scenario rate above its slider. */
+.fev-scenario-rate {
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+}
+/* Read by screen readers, not shown. */
+.fev-sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
 .fev-note {
   min-height: 16px; font-size: 12px; line-height: 16px;
   color: var(--ink-muted);
@@ -391,9 +409,9 @@ body {
   .fev-actions .fev-btn { width: var(--control-md); padding: 0; }
   .fev-actions .fev-btn .q-icon.on-left { margin-right: 0; }
   .fev-segments .q-btn { padding: 0 var(--space-2); }
-  /* A rate and its two bounds take one row each, or the labels of the
-   * bounds are cut off. */
-  .fev-bounds, :has(+ .fev-bounds) { grid-column: 1 / -1; }
+  /* A rate and its scenario slider take one row each, or the slider
+   * is too short to set. */
+  .fev-scenario, :has(+ .fev-scenario) { grid-column: 1 / -1; }
   /* Beats Quasar's layered .block, like the focus rule above. */
   @layer theme {
     .fev-actions .fev-btn .block { display: none !important; }

@@ -12,7 +12,7 @@ Income from part-time work during a period the user chooses, before or in retire
 | End age (`job_end_age`) | 67 | Whole years, above the start age. |
 | Monthly income after taxes (`job_monthly_income`) | 0 EUR | In today's money, finite and ≥ 0. |
 
-A part-time income holds no running balance. It has no gain rate, no rate bounds, no
+A part-time income holds no running balance. It has no gain rate, no slider, no
 contribution, no output column and no chart line.
 
 ## Rules
@@ -76,16 +76,15 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
   month before the end age is reached. If the start age is at or below the current age, it
   is paid from month 1. A period outside the plan has no effect.
 - **JOB-02** The amount is in today's money and rises with the average inflation rate
-  like the withdrawal target. In the range of the total, each case uses its own
-  inflation rate, and both ends of the inflation are tried
-  ([uncertainty.md](uncertainty.md#calculation)).
+  like the withdrawal target. In the scenario of the total, it follows the
+  scenario inflation rate ([uncertainty.md](uncertainty.md#calculation)).
 - **JOB-03** In retirement the income covers the living costs that the net pensions leave
   open, before an Altersvorsorgedepot payout and the assets do. What is left repays debt,
   then goes to the ETF assets by balance weight, or to Cash if there is no ETF.
 - **JOB-04** Before retirement the whole income goes to the asset that also receives a
   pension starting before retirement.
 - **JOB-05** Several incomes add up, also when they overlap. An inactive income has no
-  effect. An income has no balance column and no rate bounds.
+  effect. An income has no balance column and no slider.
 - **JOB-06** `net_cashflow` contains only the part of the income that is credited. Without
   growth, interest and tax, total wealth changes by exactly the income minus the living
   costs.

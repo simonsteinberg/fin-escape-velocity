@@ -31,5 +31,3 @@ not. `mise run spec-check` does not enforce this section, so keep it current by 
   it, and CI skips those.
 - UI-06: that the notice is visible at both widths and follows the language toggle.
   Only a browser test checks it, and CI skips it.
-- RANGE-03: the color of the area in both schemes and the legend entry. Only browser
-  tests check them, and CI skips those.

@@ -19,7 +19,7 @@ from finev.retirement import (
 )
 from finev.ui_view import (
     SERIES_COLOR_COUNT,
-    add_total_range,
+    add_scenario_band,
     asset_value_columns,
     chart_series,
     depot_contribution_hint,
@@ -32,7 +32,7 @@ from finev.ui_view import (
     inline_logo_svg,
     retirement_texts,
     yearly_display_frame,
-    yearly_total_range,
+    yearly_scenario_band,
 )
 
 
@@ -399,14 +399,20 @@ def _lines(log_scale: bool = False) -> list[dict[str, Any]]:
     return chart_series(frame, ["World", "total"], log_scale)
 
 
-_EDGES = pd.DataFrame({"lower": [1000, -30_000], "upper": [2000, 500]})
+_BAND = pd.DataFrame(
+    {
+        "lower": [1000, -30_000],
+        "upper": [1500, -20_000],
+        "scenario": [1000, -30_000],
+    }
+)
 
 
-@pytest.mark.spec("RANGE-01", "RANGE-03")
-def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
+@pytest.mark.spec("SCEN-03")
+def test_scenario_band_is_an_unlisted_area_behind_unchanged_lines() -> None:
     lines = _lines()
 
-    *shown, area = add_total_range(lines, _EDGES, make_translator("en"))
+    *shown, area = add_scenario_band(lines, _BAND, make_translator("en"))
 
     # Only the total's tooltip changes; order, names and data stay.
     assert shown[0] == lines[0]
@@ -414,7 +420,7 @@ def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
     # The shared name gives the area the color and legend entry of the total.
     assert area["name"] == "total"
     assert area["type"] == "custom"
-    assert area["data"] == [[0, 1000, 2000], [1, -30_000, 500]]
+    assert area["data"] == [[0, 1000, 1500], [1, -30_000, -20_000]]
     assert area["tooltip"] == {"show": False}
     assert area["silent"] is True
     assert area["z"] < 2  # the default of the lines
@@ -423,28 +429,30 @@ def test_total_range_is_an_unlisted_area_behind_unchanged_lines() -> None:
 @pytest.mark.parametrize(
     ("language", "entry"),
     [
-        ("en", "1,500 (1,000 to 2,000)"),
-        ("de", "1,500 (1,000 bis 2,000)"),
+        ("en", "1,500 (scenario: 1,000)"),
+        ("de", "1,500 (Szenario: 1,000)"),
     ],
 )
-@pytest.mark.spec("RANGE-01")
-def test_total_tooltip_lists_the_range(language: str, entry: str) -> None:
-    series = add_total_range(_lines(), _EDGES, make_translator(language))
+@pytest.mark.spec("SCEN-03")
+def test_total_tooltip_names_the_scenario(language: str, entry: str) -> None:
+    series = add_scenario_band(_lines(), _BAND, make_translator(language))
     formatter = series[1]["tooltip"][":valueFormatter"]
     assert f'"{entry}"' in formatter
     assert "-30,000" in formatter
 
 
-@pytest.mark.spec("RANGE-03")
-def test_total_range_uses_the_value_floor_on_a_log_axis() -> None:
-    series = add_total_range(
-        _lines(log_scale=True), _EDGES, make_translator("en"), log_scale=True
+@pytest.mark.spec("SCEN-03")
+def test_scenario_band_uses_the_value_floor_on_a_log_axis() -> None:
+    series = add_scenario_band(
+        _lines(log_scale=True), _BAND, make_translator("en"), log_scale=True
     )
-    assert series[-1]["data"] == [[0, 1000, 2000], [1, 1, 500]]
-    assert "1 (1 to 500)" in series[1]["tooltip"][":valueFormatter"]
+    assert series[-1]["data"] == [[0, 1000, 1500], [1, 1, 1]]
+    # The tooltip names the real scenario total, not the clamped one.
+    assert "1 (scenario: -30,000)" in series[1]["tooltip"][":valueFormatter"]
 
 
-def test_yearly_range_uses_the_rows_of_the_yearly_view() -> None:
+@pytest.mark.spec("SCEN-03")
+def test_yearly_band_lies_between_the_two_totals() -> None:
     monthly = pd.DataFrame(
         {
             "month_index": range(30),
@@ -453,14 +461,15 @@ def test_yearly_range_uses_the_rows_of_the_yearly_view() -> None:
             "total": 0.0,
         }
     )
-    edges = pd.DataFrame(
-        {"lower": [month - 0.6 for month in range(30)], "upper": range(30)}
-    )
+    total = pd.Series([10.0] * 30)
+    # The scenario total crosses the total.
+    scenario = pd.Series([float(month) for month in range(30)])
 
-    sampled = yearly_total_range(edges, yearly_display_frame(monthly))
+    band = yearly_scenario_band(total, scenario, yearly_display_frame(monthly))
 
-    assert sampled["upper"].tolist() == [0, 11, 23]
-    assert sampled["lower"].tolist() == [-1, 10, 22]
+    assert band["scenario"].tolist() == [0, 11, 23]
+    assert band["lower"].tolist() == [0, 10, 10]
+    assert band["upper"].tolist() == [10, 11, 23]
 
 
 _RETIREMENT_PROFILE = UserProfile(
@@ -474,64 +483,114 @@ _RETIREMENT_PROFILE = UserProfile(
         (
             "en",
             (
-                "63",
-                "Worst case: no age up to 90. Best case: 60 (right away). "
+                "50",
+                "/ 53 (+3)",
                 "Later is not always better: at 70 you would have to borrow.",
-                "2,430 EUR",
-                "Worst case: less than 10 EUR. "
-                "Best case: 1,000,000,000 EUR or more.",
+                "2,450 EUR",
+                "/ 2,980 EUR (+530 EUR)",
             ),
         ),
         (
             "de",
             (
-                "63",
-                "Schlechtester Fall: kein Alter bis 90. Bester Fall: 60 (ab "
-                "sofort). Später ist nicht immer besser: Mit 70 müsstest du "
-                "dir Geld leihen.",
-                "2,430 EUR",
-                "Schlechtester Fall: weniger als 10 EUR. "
-                "Bester Fall: 1,000,000,000 EUR oder mehr.",
+                "50",
+                "/ 53 (+3)",
+                "Später ist nicht immer besser: Mit 70 müsstest du dir Geld "
+                "leihen.",
+                "2,450 EUR",
+                "/ 2,980 EUR (+530 EUR)",
             ),
         ),
     ],
 )
-@pytest.mark.spec("RET-07")
-def test_retirement_texts_name_every_case(
+@pytest.mark.spec("RET-07", "RET-09")
+def test_retirement_texts_show_the_scenario_with_its_difference(
     language: str, texts: tuple[str, ...]
 ) -> None:
+    profile = UserProfile(current_age_years=40, retirement_age=65, end_age=90)
     answers = RetirementAnswers(
-        EarliestAge(normal=63, worst=None, best=60, fails_again_at=70),
-        HighestWithdrawal(normal=2_430, worst=0, best=WITHDRAWAL_LIMIT),
-        has_range=True,
+        EarliestAge(entered=50, scenario=53, fails_again_at=70),
+        HighestWithdrawal(entered=2_450, scenario=2_980),
+        has_scenario=True,
     )
 
-    result = retirement_texts(
-        answers, _RETIREMENT_PROFILE, make_translator(language)
-    )
+    result = retirement_texts(answers, profile, make_translator(language))
 
     assert (
         result.age,
+        result.age_scenario,
         result.age_note,
         result.withdrawal,
-        result.withdrawal_note,
+        result.withdrawal_scenario,
     ) == texts
 
 
-@pytest.mark.spec("RET-07")
-def test_retirement_texts_without_bounds_or_a_solution() -> None:
+@pytest.mark.spec("RET-09")
+def test_retirement_texts_name_a_lower_scenario_with_a_minus() -> None:
+    profile = UserProfile(current_age_years=40, retirement_age=65, end_age=90)
     answers = RetirementAnswers(
-        EarliestAge(normal=None, worst=None, best=None, fails_again_at=None),
-        HighestWithdrawal(normal=0, worst=0, best=0),
-        has_range=False,
+        EarliestAge(entered=53, scenario=50, fails_again_at=None),
+        HighestWithdrawal(entered=2_980, scenario=2_450),
+        has_scenario=True,
+    )
+
+    result = retirement_texts(answers, profile, make_translator("en"))
+
+    assert result.age_scenario == "/ 50 (-3)"
+    assert result.withdrawal_scenario == "/ 2,450 EUR (-530 EUR)"
+
+
+@pytest.mark.spec("RET-09")
+def test_retirement_texts_without_a_number_have_no_difference() -> None:
+    answers = RetirementAnswers(
+        EarliestAge(entered=63, scenario=None, fails_again_at=None),
+        HighestWithdrawal(entered=0, scenario=WITHDRAWAL_LIMIT),
+        has_scenario=True,
     )
 
     result = retirement_texts(
         answers, _RETIREMENT_PROFILE, make_translator("en")
     )
 
-    assert (result.age, result.age_note) == ("no age up to 90", "")
-    assert (result.withdrawal, result.withdrawal_note) == (
+    assert result.age_scenario == "/ no age up to 90"
+    assert result.withdrawal == "less than 10 EUR"
+    assert result.withdrawal_scenario == "/ 1,000,000,000 EUR or more"
+
+
+@pytest.mark.spec("RET-09")
+def test_retirement_texts_right_away_keeps_the_difference() -> None:
+    answers = RetirementAnswers(
+        EarliestAge(entered=63, scenario=60, fails_again_at=None),
+        HighestWithdrawal(entered=1_000, scenario=1_000),
+        has_scenario=True,
+    )
+
+    result = retirement_texts(
+        answers, _RETIREMENT_PROFILE, make_translator("de")
+    )
+
+    assert result.age_scenario == "/ 60 (ab sofort) (-3)"
+    assert result.withdrawal_scenario == "/ 1,000 EUR (\u00b10 EUR)"
+
+
+@pytest.mark.spec("RET-07", "RET-09")
+def test_retirement_texts_without_a_scenario_or_a_solution() -> None:
+    answers = RetirementAnswers(
+        EarliestAge(entered=None, scenario=None, fails_again_at=None),
+        HighestWithdrawal(entered=0, scenario=None),
+        has_scenario=False,
+    )
+
+    result = retirement_texts(
+        answers, _RETIREMENT_PROFILE, make_translator("en")
+    )
+
+    assert (result.age, result.age_scenario, result.age_note) == (
+        "no age up to 90",
+        "",
+        "",
+    )
+    assert (result.withdrawal, result.withdrawal_scenario) == (
         "less than 10 EUR",
         "",
     )
