@@ -46,7 +46,6 @@ EN = make_translator("en")
 
 CHARGES = NEEDS[1:]
 EXTRAS = (
-    "sale_tax",
     "surplus_repaid",
     "surplus_invested",
     "uninvested_income",
@@ -130,6 +129,7 @@ def test_chart_has_a_bar_part_per_source_that_occurs() -> None:
                 "borrowed": 500.0,
                 "income_tax": 60.0,
                 "social_insurance": 40.0,
+                "sale_tax": 30.0,
             },
         ),
         "EUR",
@@ -149,7 +149,7 @@ def test_chart_has_a_bar_part_per_source_that_occurs() -> None:
     }
     assert (line["type"], line["data"]) == ("line", [2_000, 2_100])
     assert line["name"] == "Needed in total"
-    assert (withdrawal["type"], withdrawal["data"]) == ("line", [2_000, 2_000])
+    assert (withdrawal["type"], withdrawal["data"]) == ("line", [2_000, 1_970])
     assert withdrawal["name"] == "Net withdrawal"
     assert withdrawal["lineStyle"]["type"] == "dashed"
 
@@ -213,15 +213,16 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
             "social_insurance": 250.0,
             "gross_income": 1_200.0,
             "tax_rate": 0.125,
-            "sale_tax": 41.7,
+            "sale_tax": 200.0,
             "surplus_invested": 0.0,
             "surplus_repaid": 12.0,
         }
     )
     assert breakdown_rows(funding, 67, "EUR", EN) == [
-        SumRow("Net withdrawal", "2,100 EUR"),
+        SumRow("Net withdrawal", "1,900 EUR"),
         SumRow("Income tax", "+150 EUR"),
         SumRow("Health, care and social insurance", "+250 EUR"),
+        SumRow("Tax on the ETF sale", "+200 EUR"),
         SumRow("Needed in total", "2,500 EUR", "total"),
         SumRow("State pension", "-1,000 EUR"),
         SumRow("bAV payout", "-200 EUR"),
@@ -232,7 +233,6 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     ]
     assert breakdown_extras(funding, 67, "EUR", EN) == [
         SumRow("Income tax in % of the gross income", "12.5%"),
-        SumRow("Tax on the ETF sale, paid on top", "42 EUR"),
         SumRow("Surplus income, used to repay debt", "12 EUR"),
     ]
     assert breakdown_rows(funding, 60, "EUR", EN) == []
@@ -251,6 +251,7 @@ def test_shown_breakdown_adds_up() -> None:
         year |= {
             "income_tax": rng.uniform(-50, 300),
             "social_insurance": rng.uniform(1, 300),
+            "sale_tax": rng.choice([0.0, rng.uniform(1, 200)]),
         }
         rows = breakdown_rows(_funding(year), 67, "EUR", EN)
         need, assets = [

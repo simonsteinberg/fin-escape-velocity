@@ -567,7 +567,7 @@ def test_the_explained_forecast_is_the_forecast(name: str) -> None:
 
 @_no_charges
 @pytest.mark.spec("FLOW-02")
-def test_sources_are_used_in_order_and_after_tax() -> None:
+def test_sources_are_used_in_order() -> None:
     """A month worked out by hand.
 
     The target is 3,000 EUR. Pension 800, job 700 and depot 200 leave 1,300.
@@ -618,8 +618,8 @@ def test_sources_are_used_in_order_and_after_tax() -> None:
 
 
 @_no_charges
-@pytest.mark.spec("FLOW-02")
-def test_the_etf_pays_its_own_tax() -> None:
+@pytest.mark.spec("FLOW-01", "FLOW-02")
+def test_the_tax_on_the_sale_is_part_of_the_need() -> None:
     # A single ETF that is all gains, with a target far above the allowance.
     result = explain_forecast(
         _profile(), [_etf(1_000_000, initial_cost_basis=0)], _plan(10_000)
@@ -631,8 +631,28 @@ def test_the_etf_pays_its_own_tax() -> None:
     assert month["sale_tax"] == pytest.approx(
         taxed * config.capital_gains_tax_rate
     )
-    assert month["from_etf"] == pytest.approx(sold - month["sale_tax"])
-    assert month["from_etf"] == pytest.approx(10_000)
+    assert month["from_etf"] == pytest.approx(sold)
+    assert sold == pytest.approx(10_000 + month["sale_tax"])
+    funding = yearly_funding(result.cashflow)
+    assert funding["need"].tolist() == pytest.approx(
+        (10_000 + funding["sale_tax"]).tolist()
+    )
+    assert funding.loc[61, "sale_tax"] > 1_000
+
+
+@_no_charges
+@pytest.mark.spec("FLOW-02")
+def test_the_tax_on_other_sales_is_not_in_the_need() -> None:
+    # The car costs far more taxable gains than the allowance covers.
+    result = explain_forecast(
+        _profile(),
+        [_etf(1_000_000, initial_cost_basis=0), _purchase(50_000, 61)],
+        _plan(0),
+    )
+    year = yearly_reconciliation(result.cashflow).loc[61]
+    assert year["taxes_on_sales"] < -5_000
+    assert (result.cashflow["sale_tax"] == 0).all()
+    assert (yearly_funding(result.cashflow)["need"] == 0).all()
 
 
 @_no_charges

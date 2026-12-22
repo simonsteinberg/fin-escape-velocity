@@ -320,8 +320,8 @@ def breakdown_rows(
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        The net withdrawal, the income tax and the insurance add up to the
-        need. Less each gross income, it equals what the assets pay, which is
+        The net withdrawal, the income tax, the insurance and the tax on the
+        ETF sale add up to the need. Less each gross income, it equals what the assets pay, which is
         split into its parts. The shown numbers add up exactly. Without a
         retirement month in that year the list is empty.
     """
@@ -376,8 +376,8 @@ def breakdown_extras(
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        The rate of the income tax, the tax on the sale for the need, and
-        what became of the surplus income; only what occurs.
+        The rate of the income tax and what became of the surplus income;
+        only what occurs.
     """
     if age not in funding.index:
         return []
@@ -385,7 +385,6 @@ def breakdown_extras(
     amounts = _without_dust(
         year[
             [
-                "sale_tax",
                 "surplus_invested",
                 "surplus_repaid",
                 "uninvested_income",

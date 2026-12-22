@@ -2052,8 +2052,7 @@ def _apply_income(
     ):
         if before != after:
             drawn[asset.asset_type] += before - after
-    # Only the ETF part of a sale is taxed.
-    flows.from_etf = drawn[AssetType.ETF] - flows.sale_tax
+    flows.from_etf = drawn[AssetType.ETF]
     flows.from_cash = drawn[AssetType.CASH]
 
 

@@ -57,10 +57,10 @@ class OneTimePayment:
 class MonthFlows:
     """The money that moves in one month, as positive amounts.
 
-    The need of a month is ``target + income_tax + social_insurance``. The
-    sources, from ``state_pension`` to ``borrowed``, hold only what is used,
-    before tax, and add up to the need. Before retirement the target is zero,
-    so there they pay only for the charges on the income.
+    The need of a month is ``target + income_tax + social_insurance +
+    sale_tax``. The sources, from ``state_pension`` to ``borrowed``, hold only
+    what is used, before tax, and add up to the need. Before retirement the
+    target is zero, so there they pay only for the charges on the income.
 
     Attributes:
         target: The inflated monthly withdrawal, which the user has left.
@@ -77,10 +77,10 @@ class MonthFlows:
         inheritance: Used part of the inheritance after its tax.
         depot_payout: Used part of the monthly gross payout of the
             Altersvorsorgedepot.
-        from_etf: Drawn from ETF assets, less ``sale_tax``.
+        from_etf: Drawn from ETF assets, with ``sale_tax``.
         from_cash: Drawn from Cash assets, also from a Notgroschen.
         borrowed: What nothing could cover.
-        sale_tax: Tax on the ETF sale for the need.
+        sale_tax: Tax on the ETF sale that pays for the rest of the need.
         surplus_repaid: Regular income that is not needed and repaid debt.
         surplus_invested: Regular income that is not needed and was invested.
         gross_income: Gross pensions, monthly payouts and wages.
@@ -150,7 +150,7 @@ ASSET_SOURCES = ("from_etf", "from_cash", "borrowed")
 #: Everything that pays for the need.
 SOURCES = (*INCOME_SOURCES, *ASSET_SOURCES)
 #: What the need consists of.
-NEEDS = ("target", "income_tax", "social_insurance")
+NEEDS = ("target", "income_tax", "social_insurance", "sale_tax")
 
 #: The components that lead from the opening to the closing wealth of a year,
 #: each with its sign.
@@ -184,17 +184,16 @@ def yearly_funding(
     Returns:
         One row per ``age_years`` with a month in retirement: the monthly
         averages of the parts of the need (:data:`NEEDS`), the ``need``, the
-        sources, ``gross_income``, ``sale_tax``, ``surplus_repaid``,
-        ``surplus_invested`` and ``uninvested_income``, the ``tax_rate`` of
-        the year (income tax by gross income, zero without income) and the
-        number of ``months`` behind them. One-time payments are not in it,
+        sources, ``gross_income``, ``surplus_repaid``, ``surplus_invested``
+        and ``uninvested_income``, the ``tax_rate`` of the year (income tax
+        by gross income, zero without income) and the number of ``months``
+        behind them. One-time payments are not in it,
         except for the part that pays for the need.
     """
     columns = [
         *NEEDS,
         *SOURCES,
         "gross_income",
-        "sale_tax",
         "surplus_repaid",
         "surplus_invested",
         UNINVESTED_INCOME_COLUMN,
