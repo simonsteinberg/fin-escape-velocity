@@ -50,8 +50,10 @@ left. Check it against `forecast_wealth` before you change it.
 
 - `_available_balance` is how much of an asset a draw may take. It is the one place that
   protects a Notgroschen. Every list of source assets for `_sell_assets` is built with it.
+- `_sell_assets` is the one place that raises money from assets, and the only one that puts
+  Cash before the ETFs. A draw that must not use Cash passes ETFs only (the refill).
 - `_draw_from_assets` raises money for `_apply_income` and `_apply_investments`:
-  gross-up, proportional allocation, tax, then borrow the
+  Cash before ETF, gross-up, tax, then borrow the
   shortfall. A purchase therefore costs exactly what a withdrawal of the same size
   costs. Do not write a second path for this.
 - `_apply_notgroschen_topup` never borrows. It sells through `_sell_assets` too, but only
