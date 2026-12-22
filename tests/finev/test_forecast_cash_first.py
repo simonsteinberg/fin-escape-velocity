@@ -135,19 +135,24 @@ def test_only_the_etf_part_is_grossed_up() -> None:
     )
     flows = result.cashflow
 
-    # Month 1: 35% of 2,000 are 700, inside the allowance. 300 are left.
+    # Month 1: 35% of 2,000 are 700, inside the allowance. The interest uses
+    # another 100 after the sale, so 200 are left.
     assert flows.loc[1, "sale_tax"] == 0
     assert result.wealth.loc[1, "ETF"] == pytest.approx(98_000)
     # Month 2: 100 from the buffer, 1,900 net from the ETF. The sale S pays
-    # 26.375% on 35% of S less 300: S - 0.26375 * (0.35 * S - 300) = 1,900.
-    sale = (1_900 - 0.26375 * 300) / (1 - 0.26375 * 0.35)
+    # 26.375% on 35% of S less 200: S - 0.26375 * (0.35 * S - 200) = 1,900.
+    sale = (1_900 - 0.26375 * 200) / (1 - 0.26375 * 0.35)
     assert flows.loc[2, "from_cash"] == pytest.approx(100)
-    assert flows.loc[2, "from_etf"] == pytest.approx(1_900)
+    assert flows.loc[2, "from_etf"] == pytest.approx(sale)
     assert flows.loc[2, "sale_tax"] == pytest.approx(sale - 1_900)
     assert result.wealth.loc[2, "ETF"] == pytest.approx(98_000 - sale)
-    # Month 3: the allowance is used up, so 35% of the sale are taxed.
-    sale = 1_900 / (1 - 0.26375 * 0.35)
-    assert flows.loc[3, "sale_tax"] == pytest.approx(sale - 1_900)
+    # Month 3: the allowance is used up, so 35% of the sale are taxed, and the
+    # interest of month 2 was taxed as well.
+    interest = 100 * (1 - 0.26375)
+    sale = (2_000 - interest) / (1 - 0.26375 * 0.35)
+    assert flows.loc[3, "from_cash"] == pytest.approx(interest)
+    assert flows.loc[3, "from_etf"] == pytest.approx(sale)
+    assert flows.loc[3, "sale_tax"] == pytest.approx(sale - 2_000 + interest)
 
 
 @_no_charges
@@ -159,7 +164,7 @@ def test_no_gain_and_no_allowance_is_used_while_cash_pays() -> None:
         _plan(1_000),
     )
     seen = [
-        (state.capital_gains, state.remaining_etf_allowance, state.taxes)
+        (state.capital_income, state.remaining_allowance, state.taxes)
         for _, state, _ in states
     ]
     assert seen[1:13] == [(0, 1_000, 0)] * 12
