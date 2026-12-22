@@ -8,6 +8,7 @@ Chromium is not installed (``mise run install-browsers``).
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -1374,6 +1375,45 @@ def test_living_costs_chart_keeps_the_colors_of_its_sources(
     colors = dict(zip(light["names"], light["actual"], strict=True))
     for name, color in zip(fewer["names"], fewer["actual"], strict=True):
         assert color == colors[name]
+
+
+@pytest.mark.parametrize("width", [390, 1600, 2560])
+@pytest.mark.spec("FLOW-13")
+def test_the_tables_of_a_year_stand_below_each_other(
+    browser: Browser, app_url: str, tmp_path: Path, width: int
+) -> None:
+    inheritance = new_asset_row() | {
+        "name": "Aunt",
+        "type": "Inheritance",
+        "inheritance_gross_amount": 50_000.0,
+        "inheritance_age": 62,
+    }
+    # Selling shares with gains has a tax, so the table of extras shows too.
+    etf = new_asset_row() | {
+        "name": "Shares",
+        "type": "ETF",
+        "current_value": 60_000.0,
+        "unrealized_gains": 40_000.0,
+    }
+    state = _COSTS_STATE | {"assets": [etf, inheritance]}
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    page = _open(browser, app_url, width)
+    details = page.locator(".fev-sums")
+    expect(details.locator(".fev-check")).to_be_visible()
+
+    # Breakdown, extras, the one-time payment and the yearly check.
+    tables = details.locator(".fev-sum")
+    expect(tables).to_have_count(4)
+    expect(details.locator(".fev-cashflow-payments .fev-sum")).to_have_count(1)
+    expect(details.locator(".fev-cashflow-check .fev-sum")).to_have_count(1)
+    blocks = [*tables.all(), details.locator(".fev-check")]
+    boxes = [block.bounding_box() for block in blocks]
+    for above, below in itertools.pairwise(boxes):
+        assert above and below
+        assert below["y"] >= above["y"] + above["height"]
+    # The column is capped, so that amounts stay close to their labels.
+    column = details.bounding_box()
+    assert column and column["width"] <= 560
 
 
 @pytest.mark.parametrize("width", [390, 1600])
