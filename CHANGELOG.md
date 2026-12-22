@@ -23,6 +23,7 @@ version is retired.
 
 ### Changed
 
+- "Year in detail" shows its tables below each other in one narrower column instead of side by side, with "Change of the total in this year" at the very bottom.
 - **Breaking:** tax rates are calculated and no longer entered. The rates of VBLklassik and Altersvorsorgedepot are gone from the inputs, from saved states (they are dropped when a state loads) and from `config.json` (state pension 16%, VBL 16%, bAV). The results of every plan with a pension, a payout or a job change, and so do those of plans that retire before the state pension starts, because health insurance is due. Plans of ETF, Cash, purchases and inheritances change only by that insurance.
 - **Breaking:** the monthly withdrawal is the net amount: what you have left after income tax, ETF tax, health and care insurance. The earliest retirement age and the highest withdrawal use the same rule. For the example scenario the age stays 65 and the highest withdrawal changes from 3,510 to 3,550 EUR.
 - **Breaking:** part-time income is entered before taxes. Saved net amounts, also those of the scenario, are converted once to the gross income that leaves this amount if it is the only income of a single person. 1,500 EUR net become 2,024.12 EUR gross.

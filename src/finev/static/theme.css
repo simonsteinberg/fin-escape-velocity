@@ -348,11 +348,11 @@ body {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
-/* "Who pays for my living costs?": two calculations side by side, or
- * stacked when narrow. */
+/* "Who pays for my living costs?": the calculations of a year, below each
+ * other. The width is capped so that amounts stay close to their labels. */
 .fev-sums {
-  display: grid; align-items: start; gap: var(--space-4) var(--space-5);
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  display: flex; flex-direction: column; gap: var(--space-4);
+  width: 100%; max-width: 560px;
 }
 .fev-sum { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fev-sum td { padding: 3px 0; vertical-align: baseline; }

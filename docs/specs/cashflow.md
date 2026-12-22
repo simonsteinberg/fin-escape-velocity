@@ -136,7 +136,8 @@ yearly table.
   it existed loads with the switch off.
 - **Year in detail:** a click on a bar or the select box chooses any year of the
   forecast, at first the first year in retirement. The choice stays when an input
-  changes, as long as the year exists. The page shows these calculations:
+  changes, as long as the year exists. The page shows these calculations below each other
+  in this order, in one column of at most 560 px, so that the yearly check is last:
   - the monthly average: withdrawal, plus income tax and insurance, equals the need. Minus
     each gross income, it equals what comes from the assets, split into ETF, Cash and
     borrowed. Below it stand the tax rate of the year, the tax on the sale and the
@@ -178,6 +179,8 @@ yearly table.
   it hides which payment repaid the debt. Rejected: monthly averages, because one twelfth
   of a single payment matches no amount the user knows.
 - **Monthly payouts are not in it.** They pay the living costs and already stand there.
+- **Rejected: calculations side by side.** On a wide window the yearly check stood beside
+  the monthly calculation and not below the one-time payments.
 - **Rejected: a scenario in this chart.** Two sets of stacked bars are hard to read.
 
 ## Requirements
@@ -219,6 +222,9 @@ yearly table.
 - **FLOW-12** The uses of every one-time payment, booked by the engine, add up to its
   amount after tax. Gross amount, tax and uses are not in the monthly calculation of the
   year, except what pays the need under WDR-11.
+- **FLOW-13** At every window width the calculations of the chosen year stand below each
+  other in one column of at most 560 px: the monthly one, the one-time payments and last
+  the yearly check.
 
 ## Out of scope
 
