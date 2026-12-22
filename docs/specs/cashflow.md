@@ -11,7 +11,8 @@ total from the start to the end of a year. Both make the forecast checkable.
 
 `forecast.explain_forecast()` runs the forecast once and returns the frame of
 `forecast_wealth()` together with a second monthly frame, the **cashflow**. The engine
-books each amount into `cashflow.MonthFlows` in the step that moves the money. The
+books each amount into `cashflow.MonthFlows` in the step that moves the money. A third frame
+holds one row for each one-time payment. The
 functions in `cashflow.py` only add months up, so no rule of the forecast exists twice.
 
 ### Sources of the living costs
@@ -21,12 +22,16 @@ In every retirement month, the **need** is the inflated withdrawal
 health, care and other social insurance ([income-tax.md](income-tax.md#use-in-the-forecast)). These sources pay for it, used in this
 order:
 
-1. income before tax: state pension, VBLklassik, bAV payout, part-time income, inheritance
-   (after its own tax), Altersvorsorgedepot payout,
+1. regular income before tax: state pension, VBLklassik, monthly bAV payout, part-time
+   income, monthly Altersvorsorgedepot payout,
 2. assets, by balance weight: ETF and Cash,
 3. borrowed money.
 
 - Every source holds only the used part, so the **sources add up to the need**. The ETF part is the amount sold minus the tax on that sale.
+- A one-time payment is no source: it goes to debt, ETF or Cash
+  ([withdrawals.md](withdrawals.md#one-time-payments)) and has its own calculation below.
+  Only without an active ETF or regular Cash asset does it pay a part of the need. That part
+  is after its tax, comes after the regular income and counts as bAV payout or inheritance.
 - What a Notgroschen gives above its buffer amount counts as Cash.
 - Sales for anything else do not count: purchases, loan payments, the repayment of debt,
   the Notgroschen refill and depot contributions.
@@ -45,7 +50,30 @@ number of months. Month 0 of the forecast is only the starting state and does no
 before the average, so the line of the withdrawal is flat at the entered amount.
 
 The **tax rate of a year** is its income tax divided by its gross income (pensions, payouts
-and wages) in retirement.
+and wages) in retirement. One-time payouts and the tax they bear are in neither number, so it
+is the rate of the regular income.
+
+### One-time payments of the year
+
+Every inheritance, bAV paid out all at once and one-time payment of an Altersvorsorgedepot
+gets its own calculation in the year it arrives, before and in retirement:
+
+```
+  amount before tax
+- tax
+= amount after tax
+    used to repay debt
+    invested in ETF
+    invested in Cash
+    used for living costs    (only without an ETF or regular Cash asset)
+    not invested             (only without an ETF or regular Cash asset)
+```
+
+The amounts are the full payment in the money of that year, not a monthly average and never
+in today's money. The tax is the inheritance tax or the additional income tax that the payout
+causes ([income-tax.md](income-tax.md#use-in-the-forecast)). "Living costs" includes the
+regular tax and the insurance of the month. The engine books the amounts where it moves the
+money, and the uses add up to the amount after tax.
 
 ### Yearly check
 
@@ -59,6 +87,7 @@ total at the end = total before the first month
   + growth
   - withdrawal
   - income tax
+  - income tax on one-time payouts
   - health, care and social insurance
   - tax on ETF sales
   - surplus income that no asset can receive
@@ -88,7 +117,7 @@ total at the end = total before the first month
 - **Lost income** is a second check, by the use of the money instead of the total. The engine
   books all income and payouts where they are earned. The check also
   fails if they are not the same as the income used for the need, credited and reported as
-  uninvested. The page shows the larger of the two errors. Together they find a payout that
+  uninvested, with the tax that one-time payouts bear. The page shows the larger of the two errors. Together they find a payout that
   is lost, one that is paid but not taken from the balance, and a tax or contribution that
   is withheld but not booked.
 
@@ -107,11 +136,15 @@ yearly table.
   it existed loads with the switch off.
 - **Year in detail:** a click on a bar or the select box chooses any year of the
   forecast, at first the first year in retirement. The choice stays when an input
-  changes, as long as the year exists. The page shows two calculations:
+  changes, as long as the year exists. The page shows these calculations:
   - the monthly average: withdrawal, plus income tax and insurance, equals the need. Minus
     each gross income, it equals what comes from the assets, split into ETF, Cash and
     borrowed. Below it stand the tax rate of the year, the tax on the sale and the
     surplus income. It says whether it uses today's money.
+  - each one-time payment of the year under the name of its asset, with only the rows that
+    occur. A note says that these are full amounts in the money of that year. For a payout it
+    also says what the tax is, if there is any, and that contributions follow for ten years where they apply.
+    Without a one-time payment this part is not shown.
   - the yearly check with its difference and whether it passed. It always uses the money
     of that year.
 - **Rounding:** amounts are whole units of the currency. They are rounded so that the
@@ -141,6 +174,10 @@ yearly table.
   check names the exact months it covers.
 - **An own component for uninvested surplus.** Rejected: counting it as withdrawal, because the user did not need it. Rejected: leaving a payout in the bAV, because the
   contract pays it out.
+- **One calculation for each one-time payment.** Rejected: one sum for all of them, because
+  it hides which payment repaid the debt. Rejected: monthly averages, because one twelfth
+  of a single payment matches no amount the user knows.
+- **Monthly payouts are not in it.** They pay the living costs and already stand there.
 - **Rejected: a scenario in this chart.** Two sets of stacked bars are hard to read.
 
 ## Requirements
@@ -168,12 +205,20 @@ yearly table.
 - **FLOW-08** In every month the booked components explain the whole change of the total.
   No component is calculated from that change. All income is used for the need,
   credited or reported as uninvested. A bAV payout that is lost, that stays in the balance
-  or whose tax is not booked fails the check.
+  or whose tax is not booked fails the check, monthly or at once.
 - **FLOW-09** For the chosen year the page shows the components from the opening to the
   closing total and the difference, and says whether the check passed. An unexplained
   difference or lost income is shown as a failed check.
 - **FLOW-10** The colors of the chart are the tokens of the active color scheme, also
   after a change of the scheme.
+- **FLOW-11** For the chosen year the page shows each one-time payment (inheritance, bAV
+  paid out all at once, one-time payment of an Altersvorsorgedepot) with its amount before
+  tax, tax, amount after tax and uses, as full amounts in the money of that year, before
+  and in retirement, also two with the same name. A year without one shows none of it. The
+  shown numbers add up exactly.
+- **FLOW-12** The uses of every one-time payment, booked by the engine, add up to its
+  amount after tax. Gross amount, tax and uses are not in the monthly calculation of the
+  year, except what pays the need under WDR-11.
 
 ## Out of scope
 

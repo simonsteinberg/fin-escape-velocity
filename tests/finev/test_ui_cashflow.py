@@ -28,12 +28,14 @@ from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import Asset, AssetType, UserProfile, WithdrawalPlan
 from finev.ui import _WealthPage
 from finev.ui_cashflow import (
+    PAYMENT_USES,
     SOURCE_COLOR_TOKENS,
     SumRow,
     breakdown_extras,
     breakdown_rows,
     funding_chart_options,
     has_living_costs,
+    payment_views,
     reconciliation_view,
     round_to_sum,
 )
@@ -262,6 +264,104 @@ def test_shown_breakdown_adds_up() -> None:
         assert assets == need + 1 + incomes
 
 
+def _payments(*rows: dict[str, Any]) -> pd.DataFrame:
+    """Return the frame of the engine with one row per payment."""
+    empty = dict.fromkeys(PAYMENT_USES, 0.0) | {
+        "age_years": 67,
+        "age_months": 0,
+        "name": "Estate",
+        "source": "inheritance",
+        "tax": 0.0,
+    }
+    return pd.DataFrame([empty | row for row in rows])
+
+
+@pytest.mark.spec("FLOW-11")
+def test_a_payment_goes_from_its_gross_amount_to_its_uses() -> None:
+    payments = _payments(
+        {
+            "name": "Company pension",
+            "source": "bav_payout",
+            "gross": 40_000.0,
+            "tax": 9_500.4,
+            "repaid": 12_000.0,
+            "to_etf": 18_499.6,
+        },
+        # Two payments may have the same name.
+        {"gross": 5_000.0, "living_costs": 500.0, "uninvested": 4_500.0},
+        {"gross": 6_000.0, "tax": 1_000.0, "to_cash": 5_000.0},
+        {"gross": 7_000.0, "to_cash": 7_000.0, "age_years": 70},
+    )
+    bav, first, second = payment_views(payments, 67, "EUR", EN)
+    assert bav.name == "Company pension"
+    assert bav.rows == [
+        SumRow("Amount before tax", "40,000 EUR"),
+        SumRow("Tax", "-9,500 EUR"),
+        SumRow("Amount after tax", "30,500 EUR", "total"),
+        SumRow("Used to repay debt", "12,000 EUR", "part"),
+        SumRow("Invested in ETF", "18,500 EUR", "part"),
+    ]
+    assert "additional income tax" in bav.note and "ten years" in bav.note
+    assert first.name == second.name == "Estate"
+    assert first.note == ""
+    assert second.note == "The tax is the inheritance tax."
+    assert first.rows == [
+        SumRow("Amount before tax", "5,000 EUR"),
+        SumRow("Amount after tax", "5,000 EUR", "total"),
+        SumRow("Used for living costs", "500 EUR", "part"),
+        SumRow("Not invested", "4,500 EUR", "part"),
+    ]
+    assert second.rows[-1] == SumRow("Invested in Cash", "5,000 EUR", "part")
+    assert payment_views(payments, 68, "EUR", EN) == []
+
+
+@pytest.mark.parametrize("source", ["bav_payout", "depot_payout"])
+@pytest.mark.spec("FLOW-11")
+def test_the_note_explains_the_tax_only_if_there_is_one(source: str) -> None:
+    payout = {"source": source, "gross": 1_000.0}
+    payments = _payments(
+        payout | {"to_etf": 1_000.0},
+        payout | {"tax": 200.0, "to_etf": 800.0},
+    )
+    free, taxed = payment_views(payments, 67, "EUR", EN)
+    assert "additional income tax" not in free.note
+    assert taxed.note.endswith(free.note) and "ten years" in free.note
+    assert "additional income tax" in taxed.note
+
+
+@pytest.mark.spec("FLOW-11")
+def test_shown_payments_add_up() -> None:
+    rng = random.Random(13)
+    for _ in range(200):
+        uses = {
+            use: rng.choice([0.0, rng.uniform(1, 90_000)])
+            for use in PAYMENT_USES
+        }
+        tax = rng.choice([0.0, rng.uniform(1, 50_000)])
+        gross = sum(uses.values()) + tax
+        if not gross:
+            continue
+        payments = _payments({"gross": gross, "tax": tax} | uses)
+        (view,) = payment_views(payments, 67, "EUR", EN)
+        numbers = [_number(row.amount) for row in view.rows]
+        at = [row.kind for row in view.rows].index("total")
+        assert sum(numbers[:at]) == numbers[at] == sum(numbers[at + 1 :])
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("FLOW-11")
+def test_the_depot_note_tells_who_pays_contributions(language: str) -> None:
+    """They are free of them in the compulsory insurance of pensioners."""
+    texts = TRANSLATIONS[language]
+    depot = texts["cashflow.one_time_note_depot_payout"]
+    free, voluntary = {
+        "en": ("free of health and care contributions", "Voluntary"),
+        "de": ("beitragsfrei", "Freiwillig Versicherte"),
+    }[language]
+    assert free in depot and voluntary in depot
+    assert free not in texts["cashflow.one_time_note_bav_payout"]
+
+
 def _yearly_check(**overrides: float) -> pd.DataFrame:
     row = dict.fromkeys(RECONCILIATION_SIGNS, 0.0) | {
         "opening": 100_000.4,
@@ -361,6 +461,17 @@ def test_every_name_is_translated() -> None:
         *(f"cashflow.{name}" for name in (*SOURCES, *NEEDS, *EXTRAS)),
         *("cashflow.total_need", "cashflow.from_assets", "cashflow.tax_rate"),
         *(f"cashflow.change_{name}" for name in RECONCILIATION_SIGNS),
+        *(f"cashflow.one_time_{name}" for name in ("gross", "tax", "net")),
+        *(f"cashflow.one_time_{name}" for name in PAYMENT_USES),
+        *(
+            f"cashflow.one_time_{note}"
+            for note in (
+                "tax_inheritance",
+                "tax_payout",
+                "note_bav_payout",
+                "note_depot_payout",
+            )
+        ),
     ]
     for language in ("en", "de"):
         assert [k for k in keys if k not in TRANSLATIONS[language]] == []
@@ -621,3 +732,48 @@ def test_popup_ignores_the_scenario(built: _Page) -> None:
     )
     built.run(lambda page: None)
     assert built.notes == []
+
+
+@pytest.mark.spec("FLOW-11")
+def test_page_shows_the_payments_of_the_chosen_year(built: _Page) -> None:
+    """Full amounts, before and in retirement, also in today's money."""
+    state = json.loads(json.dumps(STATE))
+    estate = new_asset_row() | {
+        "type": "Inheritance",
+        "inheritance_gross_amount": 30_000.0,
+    }
+    state["assets"] += [
+        estate | {"name": "Early estate", "inheritance_age": 61},
+        estate | {"name": "Late estate", "inheritance_age": 64},
+        new_asset_row()
+        | {
+            "name": "Company pension",
+            "type": "bAV",
+            "current_value": 40_000.0,
+            "bav_retirement_age": 65,
+        },
+    ]
+
+    def check(page: _WealthPage) -> None:
+        panel = page.cashflow_panel
+        heading = "One-time payments of this year"
+        for todays_money in (False, True):
+            panel.switch.value = todays_money
+            for age, name in ((61, "Early estate"), (64, "Late estate")):
+                panel.year.value = age
+                texts = _details(page)
+                assert heading in texts and name in texts
+                assert _amount_after(texts, "Amount after tax") == "30,000 EUR"
+                assert _amount_after(texts, "Invested in Cash") == "30,000 EUR"
+                assert "Check passed. Difference: 0 EUR" in texts
+            assert "Early estate" not in texts
+            panel.year.value = 62
+            assert heading not in _details(page)
+            panel.year.value = 65
+            texts = _details(page)
+            assert "Company pension" in texts
+            # The page runs without charges, so there is no tax to explain.
+            assert EN("cashflow.one_time_note_bav_payout") in texts
+
+    built.save(assets=state["assets"])
+    built.run(check)

@@ -34,11 +34,10 @@ and tax above the limit.
 
 **In retirement** (`_apply_income`):
 
-1. The gross pensions and the gross bAV payout pay for the need of the month: the
+1. The gross pensions and the monthly gross bAV payout pay for the need of the month: the
    withdrawal, the tax and the insurance.
 2. The part-time income covers what they leave open.
-3. An inheritance, then the payout of an Altersvorsorgedepot, cover what the income
-   leaves open.
+3. The monthly payout of an Altersvorsorgedepot covers what the income leaves open.
 4. What is left of any income ([withdrawals.md](withdrawals.md#surplus-income))
    repays debt. The rest goes to the ETF assets by balance weight, or to Cash if there
    is no ETF (`_credit_to_portfolio`).
@@ -87,7 +86,7 @@ Example without growth, inflation, tax and insurance: living costs of 2,000 EUR,
   like the withdrawal target. In the scenario of the total, it follows the
   scenario inflation rate ([uncertainty.md](uncertainty.md#calculation)).
 - **JOB-03** In retirement the income covers the need that the gross pensions and
-  the gross bAV payout leave open, before an Altersvorsorgedepot payout and the assets do.
+  the monthly gross bAV payout leave open, before a monthly Altersvorsorgedepot payout and the assets do.
   What is left repays debt, then goes to the ETF assets by balance weight, or to Cash if
   there is no ETF.
 - **JOB-04** Before retirement the income less its tax and contributions goes to the asset that also receives a

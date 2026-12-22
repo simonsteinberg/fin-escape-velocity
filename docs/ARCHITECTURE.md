@@ -9,8 +9,8 @@ table is in [CLAUDE.md](../CLAUDE.md#modules).
 with an immutable `_EngineParams`. The order matters: a step sees what the earlier ones
 left. Check it against `forecast_wealth` before you change it.
 
-1. `_receive_inheritance`: tax an inheritance due this month. Before retirement its net
-   proceeds are credited here; in retirement step 2 uses them.
+1. `_receive_inheritances`: tax an inheritance due this month and credit its net proceeds
+   as a one-time payment ([withdrawals.md](specs/withdrawals.md#one-time-payments)).
 2. The income of the month:
    - `_apply_contributions` *(before retirement)* and `_settle_depot_year`.
    - `_plan_tax_year` *(first month and every birthday)*: fix all income of the coming year
@@ -18,11 +18,13 @@ left. Check it against `forecast_wealth` before you change it.
      jobs and payouts start only on a birthday, and nothing else changes the balance of a
      bAV or a depot during its payout. It runs after the contributions, which still count
      for a payout.
-   - `_apply_bav_payout` and `_apply_depot_payout` take the gross payouts out of their
-     balances.
+   - `_apply_one_time_payouts` takes a bAV paid out at once and the one-time payment of a
+     depot out of their balances, books the additional tax they bear and credits the rest.
+   - `_apply_bav_payout` and `_apply_depot_payout` take the monthly gross payouts out of
+     their balances.
    - `_apply_income` books the tax and the contributions of the month (`_apply_charges`),
-     pays the need (net withdrawal, tax and insurance) from all gross income first, then
-     from the assets, and credits the surplus
+     pays the need (net withdrawal, tax and insurance) from the regular gross income first,
+     then from what a one-time payment could not place, then from the assets, and credits the surplus
      ([withdrawals.md](specs/withdrawals.md#surplus-income)). Before retirement the
      withdrawal is zero.
 
@@ -58,6 +60,9 @@ left. Check it against `forecast_wealth` before you change it.
 - `_credit_to_portfolio` is the one place that hands money to the user: it repays debt
   and invests the rest. It returns what it could not place, so that the caller reports
   it as uninvested instead of losing it.
+- `_credit_one_time` is the one place that credits a one-time payment and books its uses.
+  What finds no ETF or regular Cash asset waits in `state.unplaced` for `_apply_income` of
+  the same month.
 - `altersvorsorge.plan_instalment` is the monthly payout plan that an
   Altersvorsorgedepot and a bAV share.
 - `tax_year.year_charges` is the only place that turns income into tax and contributions.
@@ -72,7 +77,7 @@ left. Check it against `forecast_wealth` before you change it.
 ### Two ways to run it
 
 `forecast_wealth()` returns the wealth frame. `explain_forecast()` returns the same
-frame plus the monthly cashflows, both from one simulation. The retirement search and
+frame plus the monthly cashflows and the one-time payments, all from one simulation. The retirement search and
 `forecast_wealth()` run without the records (`records_flows=False`), which keeps them
 almost as fast as before (5 to 8% slower, about 20 ms per search). The tax of every year
 makes a search about 1.7 to 2 times as slow (default example: 0.43 instead of 0.26

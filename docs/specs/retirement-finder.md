@@ -25,7 +25,8 @@ withdrawal, the income tax and the insurance ([income-tax.md](income-tax.md#use-
   them, because the money was spent or repays the debt.
 - **Protected money is not available:** a Notgroschen (up to its buffer amount), and the
   balance of a bAV or an Altersvorsorgedepot, before and during its payout. Only the
-  payout counts, as income of its month ([withdrawals.md](withdrawals.md#rules)).
+  payout counts: a monthly one as income of its month, one at once through the ETF or Cash
+  that receives it ([withdrawals.md](withdrawals.md#one-time-payments)).
 - **Rounding.** Less than one cent over the whole plan does not count.
 
 Even a withdrawal of 0 can fail, because somebody without income still pays for health

@@ -47,6 +47,8 @@ SOURCE_COLOR_TOKENS = {
     "from_cash": "--series-6",
     "borrowed": "--borrowed",
 }
+#: What a one-time payment can be used for, in the order it is shown.
+PAYMENT_USES = ("repaid", "to_etf", "to_cash", "living_costs", "uninvested")
 #: Sources drawn with stripes: borrowed money must not be told apart by its
 #: color alone.
 _STRIPED = ("borrowed",)
@@ -81,6 +83,22 @@ class Reconciliation:
     rows: list[SumRow]
     check: str
     ok: bool
+
+
+@dataclass(frozen=True)
+class PaymentView:
+    """One one-time payment as shown on the page.
+
+    Attributes:
+        name: Name of the asset that pays.
+        rows: From the amount before tax to its uses.
+        note: What the tax is, and what the contributions are. Empty for an
+            inheritance without tax.
+    """
+
+    name: str
+    rows: list[SumRow]
+    note: str
 
 
 def _round(value: float) -> int:
@@ -386,6 +404,58 @@ def breakdown_extras(
         rate = f"{year['tax_rate']:.1%}"
         rows.insert(0, SumRow(translate("cashflow.tax_rate"), rate))
     return rows
+
+
+def payment_views(
+    payments: pd.DataFrame, age: int, currency: str, translate: Translate
+) -> list[PaymentView]:
+    """Return the calculation of each one-time payment of a year.
+
+    Args:
+        payments: The payments of :func:`finev.forecast.explain_forecast`.
+        age: The chosen year of age.
+        currency: Currency of the amounts.
+        translate: Translator mapping a catalog key to its localized text.
+
+    Returns:
+        One entry per payment, in the order they arrive: the amount before
+        tax, the tax, the amount after tax and its uses, only what occurs.
+        The full amounts are shown, and the shown numbers add up exactly.
+    """
+
+    def t(key: str) -> str:
+        return translate(f"cashflow.one_time_{key}")
+
+    views = []
+    for _, payment in payments[payments["age_years"] == age].iterrows():
+        gross, tax = float(payment["gross"]), float(payment["tax"])
+        if gross < SMALLEST_AMOUNT:
+            continue
+        net = _round(gross - tax)
+        before = round_to_sum({"gross": gross, "tax": -tax}, net)
+        uses = round_to_sum(_without_dust(payment[list(PAYMENT_USES)]), net)
+        rows = [
+            SumRow(t("gross"), format_currency(before["gross"], currency)),
+            *(
+                [SumRow(t("tax"), _signed_amount(before["tax"], currency))]
+                if before["tax"]
+                else []
+            ),
+            SumRow(t("net"), format_currency(net, currency), "total"),
+            *(
+                SumRow(t(use), format_currency(uses[use], currency), "part")
+                for use in PAYMENT_USES
+                if uses[use]
+            ),
+        ]
+        inherited = payment["source"] == "inheritance"
+        notes = []
+        if before["tax"]:
+            notes.append(t("tax_inheritance" if inherited else "tax_payout"))
+        if not inherited:
+            notes.append(t(f"note_{payment['source']}"))
+        views.append(PaymentView(str(payment["name"]), rows, " ".join(notes)))
+    return views
 
 
 def reconciliation_view(

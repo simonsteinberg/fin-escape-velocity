@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -21,6 +21,7 @@ from finev.cashflow import (
     SOCIAL_INSURANCE_COLUMN,
     UNINVESTED_INCOME_COLUMN,
     MonthFlows,
+    OneTimePayment,
 )
 from finev.config import get_config
 from finev.income_tax import state_pension_tax_free
@@ -738,8 +739,8 @@ class _EngineParams:
     # retirement): the highest-gain-rate ETF, or the highest-rate Cash asset
     # when no ETF exists, or None when neither is present.
     pension_target_index: int | None
-    # Inheritance events as (age_in_months, gross_amount, relationship).
-    inheritance_events: list[tuple[int, float, InheritanceRelationship]]
+    # Active inheritances with an amount.
+    inheritances: list[Asset]
     # Active VBLklassik assets paying lifelong pension income.
     vbl_assets: list[Asset]
     # Active part-time incomes that pay at least once within the plan.
@@ -765,6 +766,26 @@ class _EngineParams:
 
 
 @dataclass(slots=True)
+class _OneTimePayout:
+    """A payout at once of a bAV or a depot, fixed for a tax year.
+
+    Attributes:
+        index: Index of the asset that pays.
+        source: ``"bav_payout"`` or ``"depot_payout"``, as in
+            :class:`~finev.cashflow.OneTimePayment`.
+        gross: Amount before tax.
+        taxable: Its part that counts as income.
+        tax: Additional income tax of the year that it bears.
+    """
+
+    index: int
+    source: str
+    gross: float
+    taxable: float
+    tax: float = 0.0
+
+
+@dataclass(slots=True)
 class _MonthPlan:
     """The income and the charges of one month, fixed for a tax year.
 
@@ -773,11 +794,12 @@ class _MonthPlan:
         state_pension: Gross state pension.
         vbl_pension: Gross VBLklassik pensions.
         wages: Gross wage of each part-time income.
-        bav_payouts: Gross payout of each bAV that pays, by asset index.
-        depot_payouts: Gross payouts of the Altersvorsorgedepot, one after
-            the other: a one-time payment and the instalment.
-        depot_taxable: Taxable part of the depot payouts.
-        income_tax: Income tax withheld in the month.
+        bav_payouts: Gross payout of each bAV that pays monthly, by asset
+            index.
+        depot_payout: Gross monthly payout of the Altersvorsorgedepot.
+        depot_taxable: Its taxable part.
+        one_time_payouts: Payouts at once, first those of the bAVs.
+        income_tax: Income tax withheld in the month from the regular income.
         insurance: Contributions to social insurance of the month.
     """
 
@@ -786,8 +808,9 @@ class _MonthPlan:
     vbl_pension: float = 0.0
     wages: tuple[float, ...] = ()
     bav_payouts: dict[int, float] = field(default_factory=dict)
-    depot_payouts: list[float] = field(default_factory=list)
+    depot_payout: float = 0.0
     depot_taxable: float = 0.0
+    one_time_payouts: list[_OneTimePayout] = field(default_factory=list)
     income_tax: float = 0.0
     insurance: float = 0.0
 
@@ -800,6 +823,12 @@ class _MonthlyState:
     over from month to month. ``taxes``, ``net_cashflow``, ``depot_subsidy``,
     ``insurance`` and ``uninvested_income`` accumulate within a single month and
     are reset by the caller at the start of each month.
+
+    ``unplaced`` holds the one-time payments of the month that no asset could
+    receive in full, until :func:`_apply_income` uses them.
+
+    ``payments`` collects all one-time payments of a run with
+    ``records_flows``, each with its age in months.
 
     ``flows`` explains the month (:class:`~finev.cashflow.MonthFlows`). The
     steps always book into it, but only a run with ``records_flows`` starts a
@@ -843,6 +872,8 @@ class _MonthlyState:
     depot_lump_sums: list[tuple[int, float]] = field(default_factory=list)
     capital_gains: float = 0.0
     last_capital_gains: float = 0.0
+    unplaced: list[OneTimePayment] = field(default_factory=list)
+    payments: list[tuple[int, OneTimePayment]] = field(default_factory=list)
     flows: MonthFlows = field(default_factory=MonthFlows)
     records_flows: bool = False
 
@@ -1021,12 +1052,8 @@ def _build_engine_params(
         and asset.active
         and not asset.notgroschen
     ]
-    inheritance_events: list[tuple[int, float, InheritanceRelationship]] = [
-        (
-            asset.inheritance_age * 12,
-            asset.inheritance_gross_amount,
-            asset.inheritance_relationship,
-        )
+    inheritances = [
+        asset
         for asset in assets_list
         if asset.asset_type == AssetType.INHERITANCE
         and asset.active
@@ -1084,7 +1111,7 @@ def _build_engine_params(
         etf_indices=etf_indices,
         cash_indices=cash_indices,
         pension_target_index=pension_target_index,
-        inheritance_events=inheritance_events,
+        inheritances=inheritances,
         vbl_assets=vbl_assets,
         part_time_incomes=_part_time_incomes(
             metadata,
@@ -1204,45 +1231,54 @@ def _credit_to_portfolio(
     return repaid, amount
 
 
-def _credit_income(
-    params: _EngineParams, state: _MonthlyState, amount: float
-) -> None:
-    """Credit an inheritance before retirement.
-
-    What no asset can receive is only reported, never added to the wealth
-    (``docs/specs/withdrawals.md``).
-    """
-    if amount <= 0:
-        return
-    repaid, invested = _credit_to_portfolio(params, state, amount)
-    state.net_cashflow += repaid + invested
-    state.flows.surplus_repaid += repaid
-    state.flows.surplus_invested += invested
-    state.uninvested_income += amount - repaid - invested
-
-
-def _receive_inheritance(
+def _credit_one_time(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
-) -> float:
-    """Tax the inheritances due this month and return their net proceeds."""
-    net_proceeds = 0.0
-    for (
-        inh_age_months,
-        gross_amount,
-        relationship,
-    ) in params.inheritance_events:
-        if age_months != inh_age_months:
+    payment: OneTimePayment,
+) -> None:
+    """Credit a one-time payment after its tax and book what it is used for.
+
+    It does not pay the need of its month. Only what no asset can receive
+    waits for :func:`_apply_income` (``docs/specs/withdrawals.md``).
+    """
+    state.taxes += payment.tax
+    net = payment.gross - payment.tax
+    payment.repaid, invested = _credit_to_portfolio(params, state, net)
+    if params.etf_indices:
+        payment.to_etf = invested
+    else:
+        payment.to_cash = invested
+    state.flows.one_time_credited += payment.repaid + invested
+    payment.uninvested = net - payment.repaid - invested
+    if payment.uninvested > 0:
+        state.unplaced.append(payment)
+    if state.records_flows:
+        state.payments.append((age_months, payment))
+
+
+def _receive_inheritances(
+    params: _EngineParams,
+    state: _MonthlyState,
+    age_months: int,
+) -> None:
+    """Tax the inheritances due this month and credit their net proceeds."""
+    for asset in params.inheritances:
+        if age_months != asset.inheritance_age * 12:
             continue
-        inh_tax = params.config.inheritance_tax.compute_tax(
-            gross_amount, relationship
+        gross = asset.inheritance_gross_amount
+        tax = params.config.inheritance_tax.compute_tax(
+            gross, asset.inheritance_relationship
         )
-        state.taxes += inh_tax
-        state.flows.tax_on_inheritance += inh_tax
-        net_proceeds += gross_amount - inh_tax
-    state.flows.income_received += net_proceeds
-    return net_proceeds
+        state.flows.tax_on_inheritance += tax
+        state.flows.income_received += gross - tax
+        state.net_cashflow += gross - tax
+        _credit_one_time(
+            params,
+            state,
+            age_months,
+            OneTimePayment(asset.name, "inheritance", gross, tax),
+        )
 
 
 def _apply_contributions(
@@ -1360,20 +1396,68 @@ def _plan_tax_year(
     _plan_bav_payouts(params, state, plans)
     _plan_depot_payouts(params, state, plans)
     person = _person_of_year(params, state, first_month, plans)
-    charges = year_charges(
-        tuple(
-            _month_income(params, state, age, plan)
-            for age, plan in plans.items()
-        ),
-        person,
+    months = tuple(
+        _month_income(params, state, age, plan) for age, plan in plans.items()
     )
+    charges = year_charges(months, person)
     for plan, tax, insurance in zip(
         plans.values(), charges.tax, charges.insurance, strict=True
     ):
         plan.income_tax = tax
         plan.insurance = insurance
+    if any(plan.one_time_payouts for plan in plans.values()):
+        charges = _tax_one_time_payouts(
+            list(plans.values()), months, person, charges
+        )
     state.month_plans = plans
     state.years[first_month // 12] = person, charges
+
+
+def _tax_one_time_payouts(
+    plans: list[_MonthPlan],
+    months: tuple[MonthIncome, ...],
+    person: Person,
+    regular: YearCharges,
+) -> YearCharges:
+    """Let the payouts at once bear the additional tax that they cause.
+
+    Args:
+        plans: The months of the tax year, at least one with such a payout.
+        months: Their income without the payouts at once. The contributions
+            already count them.
+        person: Circumstances of the year.
+        regular: The charges on ``months``.
+
+    Returns:
+        The charges of the year with all its income.
+    """
+
+    def at_once(plan: _MonthPlan, source: str) -> float:
+        return sum(
+            payout.taxable
+            for payout in plan.one_time_payouts
+            if payout.source == source
+        )
+
+    charges = year_charges(
+        tuple(
+            replace(
+                month,
+                occupational=month.occupational + at_once(plan, "bav_payout"),
+                depot_taxable=month.depot_taxable
+                + at_once(plan, "depot_payout"),
+            )
+            for plan, month in zip(plans, months, strict=True)
+        ),
+        person,
+    )
+    additional = sum(charges.tax) - sum(regular.tax)
+    payouts = [payout for plan in plans for payout in plan.one_time_payouts]
+    taxable = sum(payout.taxable for payout in payouts)
+    if taxable > 0:
+        for payout in payouts:
+            payout.tax = additional * payout.taxable / taxable
+    return charges
 
 
 def _plan_bav_payouts(
@@ -1394,9 +1478,13 @@ def _plan_bav_payouts(
             )
             if gross <= 0:
                 continue
-            plan.bav_payouts[bav.index] = gross
             if bav.kind == BAVStrategy.LUMP_SUM:
+                plan.one_time_payouts.append(
+                    _OneTimePayout(bav.index, "bav_payout", gross, gross)
+                )
                 state.bav_lump_sums.append((age, gross))
+            else:
+                plan.bav_payouts[bav.index] = gross
             # The balance changes as in the monthly steps.
             balance = (balance - gross) * (1 + params.monthly_rates[bav.index])
 
@@ -1424,11 +1512,13 @@ def _plan_depot_payouts(
         if age == depot.payout_start:
             lump_sum = balance * depot.lump_sum_ratio
         if lump_sum > 0:
-            plan.depot_payouts.append(lump_sum)
-            state.depot_lump_sums.append((age, lump_sum))
-            plan.depot_taxable += ledger.taxable_part(
+            taxable = ledger.taxable_part(
                 lump_sum, balance, contract_years, params.config.avd
             )
+            plan.one_time_payouts.append(
+                _OneTimePayout(depot.index, "depot_payout", lump_sum, taxable)
+            )
+            state.depot_lump_sums.append((age, lump_sum))
             balance -= lump_sum
         ledger.instalment, gross = plan_instalment(
             balance,
@@ -1438,8 +1528,8 @@ def _plan_depot_payouts(
             ledger.instalment,
         )
         if gross > 0:
-            plan.depot_payouts.append(gross)
-            plan.depot_taxable += ledger.taxable_part(
+            plan.depot_payout = gross
+            plan.depot_taxable = ledger.taxable_part(
                 gross, balance, contract_years, params.config.avd
             )
             balance -= gross
@@ -1535,7 +1625,11 @@ def _month_income(
     age_months: int,
     plan: _MonthPlan,
 ) -> MonthIncome:
-    """Return the income of a month as the tax and the insurance see it."""
+    """Return the income of a month as the tax and the insurance see it.
+
+    A payout at once is only in the bases of the contributions. Its tax is
+    added by :func:`_tax_one_time_payouts`.
+    """
     base = MonthIncome(
         index=plan.price_level,
         state_pension=plan.state_pension,
@@ -1551,7 +1645,6 @@ def _month_income(
         plan.wages, plan.price_level, params.config.sv
     )
     bav = sum(plan.bav_payouts.values())
-    depot = sum(plan.depot_payouts)
     return replace(
         base,
         occupational=plan.vbl_pension + bav,
@@ -1561,7 +1654,7 @@ def _month_income(
         mini_jobs=mini_jobs,
         depot_taxable=plan.depot_taxable,
         depot_base=_contribution_base(
-            params, state.depot_lump_sums, age_months, depot
+            params, state.depot_lump_sums, age_months, plan.depot_payout
         ),
     )
 
@@ -1581,15 +1674,13 @@ def _contribution_base(
         params: Immutable per-run context.
         lump_sums: The one-time payments so far as (age in months, amount).
         age_months: Age in months for the current forecast month.
-        payout: All payouts of the month, with a one-time payment.
+        payout: The monthly payouts of the month.
     """
     spread = params.config.sv.kapitalleistung_monate
     for paid_at, amount in lump_sums:
-        if paid_at == age_months:
-            payout -= amount
-        elif age_months <= paid_at + spread:
+        if paid_at < age_months <= paid_at + spread:
             payout += amount / spread
-    return max(payout, 0.0)
+    return payout
 
 
 def _pays_into_depot_in_retirement(
@@ -1676,25 +1767,40 @@ def _take_payout(state: _MonthlyState, index: int, gross: float) -> None:
     state.flows.payout_received += gross
 
 
+def _apply_one_time_payouts(
+    params: _EngineParams, state: _MonthlyState, age_months: int
+) -> None:
+    """Take the payouts at once out of their balances and credit them."""
+    for payout in state.month_plans[age_months].one_time_payouts:
+        _take_payout(state, payout.index, payout.gross)
+        state.flows.one_time_tax += payout.tax
+        name = params.assets_list[payout.index].name
+        _credit_one_time(
+            params,
+            state,
+            age_months,
+            OneTimePayment(name, payout.source, payout.gross, payout.tax),
+        )
+
+
 def _apply_depot_payout(
     params: _EngineParams, state: _MonthlyState, age_months: int
 ) -> float:
-    """Take this month's payout out of the Altersvorsorgedepot.
+    """Take the instalment of the month out of the Altersvorsorgedepot.
 
     Returns:
         The gross payout of the month, which the caller must pass on.
     """
-    payouts = state.month_plans[age_months].depot_payouts
-    if params.depot is not None:
-        for gross in payouts:
-            _take_payout(state, params.depot.index, gross)
-    return sum(payouts)
+    gross = state.month_plans[age_months].depot_payout
+    if params.depot is not None and gross > 0:
+        _take_payout(state, params.depot.index, gross)
+    return gross
 
 
 def _apply_bav_payout(
     params: _EngineParams, state: _MonthlyState, age_months: int
 ) -> float:
-    """Take this month's payout out of every bAV that is due.
+    """Take the instalment of the month out of every bAV that pays monthly.
 
     Returns:
         The gross payout, which the caller must pass on.
@@ -1706,7 +1812,7 @@ def _apply_bav_payout(
 
 
 def _apply_charges(state: _MonthlyState, age_months: int) -> float:
-    """Book the income tax and the insurance of a month.
+    """Book the income tax and the insurance on the regular income of a month.
 
     Returns:
         Their sum, which the caller must pay from the income or the assets.
@@ -1834,14 +1940,14 @@ def _apply_income(
     age_months: int,
     *,
     bav_payout: float,
-    inheritance: float,
     depot_payout: float,
 ) -> None:
     """Pay the need of the month from its income, then from the assets.
 
     The need is the income tax and the insurance of the month and, in
     retirement, the withdrawal that the user has left after them. The gross
-    income pays for it in the order of ``docs/specs/withdrawals.md``. What is
+    income pays for it in the order of ``docs/specs/withdrawals.md``, then the
+    part of a one-time payment that no asset could receive. What is
     left over is credited to the portfolio; whatever remains open is drawn
     from the withdrawable assets by :func:`_draw_from_assets`.
 
@@ -1853,10 +1959,8 @@ def _apply_income(
         params: Immutable per-run context.
         state: Mutable monthly state.
         age_months: Age in months for the current forecast month.
-        bav_payout: Gross payout of all bAVs this month.
-        inheritance: Inheritances due this month after their tax, if they are
-            not credited yet.
-        depot_payout: Gross payout of an Altersvorsorgedepot this month.
+        bav_payout: Gross instalments of all bAVs this month.
+        depot_payout: Gross instalment of an Altersvorsorgedepot this month.
     """
     plan = state.month_plans[age_months]
     retired = age_months >= params.metadata.retirement_age_months
@@ -1871,21 +1975,21 @@ def _apply_income(
     state.flows.gross_income = earned + bav_payout + depot_payout
 
     need = target + _apply_charges(state, age_months)
-    if need == 0 and earned + bav_payout + inheritance + depot_payout == 0:
+    unplaced, state.unplaced = state.unplaced, []
+    if need == 0 and earned + bav_payout + depot_payout == 0 and not unplaced:
         return
     amounts = (
         plan.state_pension,
         plan.vbl_pension,
         bav_payout,
         wages,
-        inheritance,
         depot_payout,
     )
     used = _spend_in_order(need, amounts)
     left = [
         amount - spent for amount, spent in zip(amounts, used, strict=True)
     ]
-    payout_left = left[2] + left[5]
+    payout_left = left[2] + left[4]
     earned_left = sum(left) - payout_left
     cashflow_before = state.net_cashflow
     repaid = invested = 0.0
@@ -1900,8 +2004,14 @@ def _apply_income(
         repaid, credited = _credit_to_portfolio(params, state, surplus)
         invested += credited
         uninvested = surplus - repaid - credited
-        state.uninvested_income += uninvested
     still_open = need - sum(used)
+    for payment in unplaced:
+        payment.living_costs = min(payment.uninvested, max(still_open, 0.0))
+        payment.uninvested -= payment.living_costs
+        still_open -= payment.living_costs
+        state.flows.one_time_uninvested += payment.uninvested
+        uninvested += payment.uninvested
+    state.uninvested_income += uninvested
     balances_before, taxes_before = state.balances, state.taxes
     borrowed = (
         _draw_from_assets(params, state, still_open, age_months)
@@ -1912,9 +2022,7 @@ def _apply_income(
         state.borrowed_living_costs += borrowed
     # A sale books its proceeds as spent, but part of them only pays the tax
     # and the insurance, so the cashflow of the month is set as a whole.
-    state.net_cashflow = (
-        cashflow_before + earned + inheritance - target - uninvested
-    )
+    state.net_cashflow = cashflow_before + earned - target - uninvested
     if not state.records_flows:
         return
 
@@ -1925,9 +2033,14 @@ def _apply_income(
         flows.vbl_pension,
         flows.bav_payout,
         flows.part_time_income,
-        flows.inheritance,
         flows.depot_payout,
     ) = used
+    for payment in unplaced:
+        # A depot is refused without an asset that can receive its money.
+        if payment.source == "inheritance":
+            flows.inheritance += payment.living_costs
+        else:
+            flows.bav_payout += payment.living_costs
     flows.surplus_repaid += repaid
     flows.surplus_invested += invested
     flows.borrowed = borrowed
@@ -2367,11 +2480,8 @@ def _simulate(
             state.flows = MonthFlows()
         if month_index > 0:
             retired = age_months >= metadata.retirement_age_months
-            inheritance = _receive_inheritance(params, state, age_months)
+            _receive_inheritances(params, state, age_months)
             if not retired:
-                # There is no need yet that the inheritance could pay.
-                _credit_income(params, state, inheritance)
-                inheritance = 0.0
                 _apply_contributions(params, state, age_months)
             # A contribution paid in retirement comes last, from what the month
             # leaves over, and its year is settled after it. No payout can fall
@@ -2383,12 +2493,12 @@ def _simulate(
                 state.last_capital_gains = state.capital_gains
                 state.capital_gains = 0.0
                 _plan_tax_year(params, state, age_months)
+            _apply_one_time_payouts(params, state, age_months)
             _apply_income(
                 params,
                 state,
                 age_months,
                 bav_payout=_apply_bav_payout(params, state, age_months),
-                inheritance=inheritance,
                 depot_payout=_apply_depot_payout(params, state, age_months),
             )
             # Debt costs interest, so it goes before the voluntary refill. Debt
@@ -2465,10 +2575,14 @@ class ExplainedForecast:
             its ``price_level`` relative to the forecast start, the ``total``
             and ``taxes`` of ``wealth``, and the fields of
             :class:`~finev.cashflow.MonthFlows`.
+        payments: One row per one-time payment in the order they arrive:
+            ``age_years``, ``age_months`` and the fields of
+            :class:`~finev.cashflow.OneTimePayment`.
     """
 
     wealth: pd.DataFrame
     cashflow: pd.DataFrame
+    payments: pd.DataFrame
 
 
 def explain_forecast(
@@ -2484,7 +2598,8 @@ def explain_forecast(
         withdrawal: Withdrawal configuration after retirement.
 
     Returns:
-        The forecast of :func:`forecast_wealth` and its monthly cashflows.
+        The forecast of :func:`forecast_wealth`, its monthly cashflows and
+        its one-time payments.
 
     Raises:
         ValueError: If inputs are invalid.
@@ -2514,7 +2629,25 @@ def explain_forecast(
                 **asdict(state.flows),
             }
         )
-    return ExplainedForecast(_wealth_frame(rows), pd.DataFrame(cashflow))
+    # The state is the same object in every month.
+    payments = pd.DataFrame(
+        [
+            {
+                "age_years": age_months // 12,
+                "age_months": age_months % 12,
+                **asdict(payment),
+            }
+            for age_months, payment in state.payments
+        ],
+        columns=[
+            "age_years",
+            "age_months",
+            *(one.name for one in fields(OneTimePayment)),
+        ],
+    )
+    return ExplainedForecast(
+        _wealth_frame(rows), pd.DataFrame(cashflow), payments
+    )
 
 
 def borrows_for_living_costs(

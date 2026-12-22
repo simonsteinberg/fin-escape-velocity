@@ -78,7 +78,7 @@ the payout start the switch changes nothing, and the row says so.
 
 The order within such a month is:
 
-1. inheritance proceeds, a bAV payout and all other income,
+1. one-time payments, then a monthly bAV payout and all other income,
 2. living costs (the withdrawal need), then the surplus income,
 3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
 4. the Notgroschen refill,
@@ -121,9 +121,10 @@ began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
 
-**Where the money goes.** In retirement, the gross payout, one-time or monthly, covers the
-need (withdrawal, tax and insurance) that is left after all other income
-([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement everything above
+**Where the money goes.** In retirement, the monthly gross payout covers the need
+(withdrawal, tax and insurance) that is left after all other income
+([withdrawals.md](withdrawals.md#rules)). The rest, the one-time payment after its tax
+([withdrawals.md](withdrawals.md#one-time-payments)), and before retirement everything above
 the tax, is credited like the refund: it repays debt, and what remains goes to the ETF
 assets by balance weight (in equal parts if all are empty), or to Cash without any ETF.
 This happens before the growth step, so it earns that month's gain. The row says so.
@@ -161,8 +162,9 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 - **AVD-01** Altersvorsorgedepot: a locked, subsidised pension depot with yearly
   Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal
   contribution maximum, and a payout plan either in monthly instalments only or with a
-  one-time payment of up to 30% plus smaller instalments. Gross payouts pay for the
-  need and any surplus is credited to the other assets.
+  one-time payment of up to 30% plus smaller instalments. Monthly gross payouts pay for
+  the need; the one-time payment after its tax and any surplus are credited to the other
+  assets.
 - **AVD-02** An Altersvorsorgedepot can keep taking contributions between an early
   retirement and its payout start. They are raised from ETF and regular Cash assets
   only, taxed like any sale, after living costs, buffer refill, purchases and loan
@@ -188,9 +190,8 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   amount) untouched, is reduced to
   what ETF and Cash cover, and is skipped while there is debt. A contribution year that
   spans the retirement gets one full settlement.
-- **AVD-09** The one-time payment, less the tax and what else the month needs in
-  retirement, is in the ETF assets in the first payout month and earns that month's
-  gain, before and in retirement, with one or several ETFs and with empty ones; debt is
+- **AVD-09** The whole one-time payment, less the additional tax that it causes, is in the
+  ETF assets in the first payout month and earns that month's gain, before and in retirement, with one or several ETFs and with empty ones; debt is
   repaid first.
 
 ## Out of scope

@@ -114,7 +114,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "left until the end age. This is recalculated every year, the "
             "rest keeps earning, and nothing is left at the end age. All at "
             "once: the whole balance is paid out in the first month. The "
-            "payout covers your monthly withdrawal first. The rest repays "
+            "monthly payout covers your monthly withdrawal first. The rest, "
+            "or all of a payout at once after its tax, repays "
             "debt and is then invested in your ETF (in Cash if you have no "
             "ETF). Nothing else can use the bAV: living costs that nothing "
             "covers before the payout are borrowed. The whole payout is "
@@ -240,8 +241,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "start age if yours has not begun. Payouts are taxed as income, "
             "with your other income of the year. A one-time payment usually "
             "costs more tax, because that much income in a single year has "
-            "a higher rate. Payouts cover your monthly withdrawal first; "
-            "the rest goes to your other assets. Not included: a lifelong "
+            "a higher rate. The monthly payout covers your monthly "
+            "withdrawal first; the rest and the one-time payment go to "
+            "your other assets. Not included: a lifelong "
             "annuity, early withdrawal and inheriting the depot."
         ),
         # Inheritance relationship options
@@ -306,10 +308,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "The solid line is what you need: your net withdrawal with "
             "inflation, plus income tax and insurance. The dashed line is "
             "the net withdrawal alone. Income is used first, before tax: "
-            "state pension, VBLklassik, bAV payout, part-time income, "
-            "inheritance and Altersvorsorgedepot. Your assets pay the rest, "
-            "and what they cannot pay is borrowed. The tax on an ETF sale "
-            "is already taken off. Income that is not needed is not in the "
+            "state pension, VBLklassik, monthly bAV payout, part-time income "
+            "and monthly Altersvorsorgedepot payout. Your assets pay the "
+            "rest, and what they cannot pay is borrowed. An inheritance or "
+            "a payout at once is not in the bars: it repays debt and is "
+            "then invested. Only without an ETF or Cash asset does it pay "
+            "for a month. The tax on an ETF sale is already taken off. "
+            "Income that is not needed is not in the "
             "bars: it repays debt or is invested. The chart uses your "
             "entered values, not the scenario. Click a bar or choose a year "
             "to see its numbers."
@@ -354,6 +359,33 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.surplus_invested": "Surplus income, invested",
         "cashflow.surplus_repaid": "Surplus income, used to repay debt",
         "cashflow.uninvested_income": "Surplus income, not invested",
+        "cashflow.one_time": "One-time payments of this year",
+        "cashflow.one_time_note": (
+            "Full amounts in the money of that year, not monthly averages. "
+            "The tax rate of the year counts only the regular income."
+        ),
+        "cashflow.one_time_gross": "Amount before tax",
+        "cashflow.one_time_tax": "Tax",
+        "cashflow.one_time_net": "Amount after tax",
+        "cashflow.one_time_repaid": "Used to repay debt",
+        "cashflow.one_time_to_etf": "Invested in ETF",
+        "cashflow.one_time_to_cash": "Invested in Cash",
+        "cashflow.one_time_living_costs": "Used for living costs",
+        "cashflow.one_time_uninvested": "Not invested",
+        "cashflow.one_time_tax_inheritance": "The tax is the inheritance tax.",
+        "cashflow.one_time_tax_payout": (
+            "The tax is the additional income tax of that year caused by "
+            "this payment."
+        ),
+        "cashflow.one_time_note_bav_payout": (
+            "Where contributions to health and care insurance apply, they "
+            "follow every month for ten years."
+        ),
+        "cashflow.one_time_note_depot_payout": (
+            "This payment is free of health and care contributions if "
+            "you have the compulsory insurance of pensioners. Voluntary "
+            "members pay them every month for ten years."
+        ),
         "cashflow.reconciliation": "Change of the total in this year",
         "cashflow.reconciliation_note": (
             "Whole year, always in the money of that year."
@@ -366,6 +398,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.change_growth": "Growth",
         "cashflow.change_target": "Net withdrawal",
         "cashflow.change_income_tax": "Income tax",
+        "cashflow.change_one_time_tax": "Income tax on one-time payments",
         "cashflow.change_social_insurance": (
             "Health, care and social insurance"
         ),
@@ -611,8 +644,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "durch die Monate bis zum Endalter geteilt. Das wird jedes Jahr "
             "neu berechnet, der Rest erwirtschaftet weiter Rendite, und "
             "beim Endalter ist nichts mehr übrig. Alles auf einmal: Das "
-            "ganze Guthaben wird im ersten Monat ausgezahlt. Die Auszahlung "
-            "deckt zuerst deine monatliche Entnahme. Der Rest tilgt "
+            "ganze Guthaben wird im ersten Monat ausgezahlt. Die monatliche "
+            "Auszahlung deckt zuerst deine monatliche Entnahme. Der Rest, "
+            "oder nach Steuern die ganze einmalige Auszahlung, tilgt "
             "Schulden und wird dann in deinem ETF angelegt (ohne ETF in "
             "Cash). Nichts anderes kann die bAV nutzen: "
             "Lebenshaltungskosten, die vor der Auszahlung nichts deckt, "
@@ -745,8 +779,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Auszahlungen werden als Einkommen versteuert, zusammen mit "
             "deinen anderen Einkünften des Jahres. Eine Einmalzahlung "
             "kostet meist mehr Steuern, weil für so viel Einkommen in einem "
-            "Jahr ein höherer Satz gilt. Auszahlungen decken zuerst deine "
-            "monatliche Entnahme, der Rest geht in dein übriges Vermögen. "
+            "Jahr ein höherer Satz gilt. Die Monatsrate deckt zuerst deine "
+            "monatliche Entnahme. Der Rest und die Einmalzahlung gehen in "
+            "dein übriges Vermögen. "
             "Nicht enthalten: lebenslange Leibrente, vorzeitige Entnahme "
             "und Vererbung des Depots."
         ),
@@ -818,9 +853,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "mit Inflation plus Einkommensteuer und Versicherung. Die "
             "gestrichelte Linie ist nur die Netto-Entnahme. Zuerst zählen "
             "Einkünfte, vor Steuern: gesetzliche Rente, VBLklassik, "
-            "bAV-Auszahlung, Teilzeiteinkommen, Erbschaft und "
-            "Altersvorsorgedepot. Den Rest zahlt dein Vermögen, und was es "
-            "nicht zahlen kann, wird geliehen. Die Steuer auf einen "
+            "monatliche bAV-Auszahlung, Teilzeiteinkommen und Monatsrate des "
+            "Altersvorsorgedepots. Den Rest zahlt dein Vermögen, und was es "
+            "nicht zahlen kann, wird geliehen. Eine Erbschaft oder eine "
+            "einmalige Auszahlung steht nicht in den Balken: Sie tilgt "
+            "Schulden und wird dann angelegt. Nur ohne ETF und Cash "
+            "bezahlt sie einen Monat mit. Die Steuer auf einen "
             "ETF-Verkauf ist schon abgezogen. Nicht benötigte Einkünfte "
             "stehen nicht in den Balken: Sie tilgen Schulden oder werden "
             "angelegt. Das Diagramm nutzt deine eingegebenen Werte, nicht "
@@ -873,6 +911,35 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.uninvested_income": (
             "Überschüssige Einkünfte, nicht angelegt"
         ),
+        "cashflow.one_time": "Einmalzahlungen dieses Jahres",
+        "cashflow.one_time_note": (
+            "Volle Beträge im Geld dieses Jahres, keine Monatsdurchschnitte. "
+            "Der Steuersatz des Jahres zählt nur die laufenden Einkünfte."
+        ),
+        "cashflow.one_time_gross": "Betrag vor Steuern",
+        "cashflow.one_time_tax": "Steuer",
+        "cashflow.one_time_net": "Betrag nach Steuern",
+        "cashflow.one_time_repaid": "Zur Tilgung von Schulden",
+        "cashflow.one_time_to_etf": "In ETF angelegt",
+        "cashflow.one_time_to_cash": "In Cash angelegt",
+        "cashflow.one_time_living_costs": "Für den Lebensunterhalt",
+        "cashflow.one_time_uninvested": "Nicht angelegt",
+        "cashflow.one_time_tax_inheritance": (
+            "Die Steuer ist die Erbschaftsteuer."
+        ),
+        "cashflow.one_time_tax_payout": (
+            "Die Steuer ist die zusätzliche Einkommensteuer dieses Jahres "
+            "durch diese Zahlung."
+        ),
+        "cashflow.one_time_note_bav_payout": (
+            "Fallen Beiträge zur Kranken- und Pflegeversicherung an, folgen "
+            "sie zehn Jahre lang jeden Monat."
+        ),
+        "cashflow.one_time_note_depot_payout": (
+            "In der Krankenversicherung der Rentner ist diese Zahlung "
+            "beitragsfrei. Freiwillig Versicherte zahlen darauf "
+            "zehn Jahre lang jeden Monat Beiträge."
+        ),
         "cashflow.reconciliation": (
             "Veränderung des Gesamtwerts in diesem Jahr"
         ),
@@ -887,6 +954,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.change_growth": "Wertzuwachs",
         "cashflow.change_target": "Netto-Entnahme",
         "cashflow.change_income_tax": "Einkommensteuer",
+        "cashflow.change_one_time_tax": "Einkommensteuer auf Einmalzahlungen",
         "cashflow.change_social_insurance": (
             "Kranken-, Pflege- und Sozialversicherung"
         ),

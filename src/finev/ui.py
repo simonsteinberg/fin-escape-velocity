@@ -25,6 +25,7 @@ from finev.forecast import (
     DEPOT_SUBSIDY_COLUMN,
     STATE_PENSION_MAX_START_AGE,
     STATE_PENSION_MIN_START_AGE,
+    ExplainedForecast,
     explain_forecast,
     first_year_tax_saving,
     forecast_wealth,
@@ -68,6 +69,7 @@ from finev.profile_store import (
 from finev.retirement import RetirementAnswers
 from finev.retirement import search_answers as _search_answers
 from finev.ui_cashflow import (
+    PaymentView,
     SumRow,
 )
 from finev.ui_cashflow import (
@@ -84,6 +86,9 @@ from finev.ui_cashflow import (
 )
 from finev.ui_cashflow import (
     has_living_costs as _has_living_costs,
+)
+from finev.ui_cashflow import (
+    payment_views as _payment_views,
 )
 from finev.ui_cashflow import (
     reconciliation_view as _reconciliation_view,
@@ -1253,7 +1258,7 @@ class _CashflowPanel:
     """Who pays for the living costs: the chart and one year in detail.
 
     Only shows what :mod:`finev.cashflow` adds up. The panel keeps the
-    monthly cashflow of the last forecast, so the switch and the choice of a
+    cashflows of the last forecast, so the switch and the choice of a
     year need no new forecast.
     """
 
@@ -1273,7 +1278,7 @@ class _CashflowPanel:
         self.t = translate
         self.todays_money = todays_money
         self._save = save
-        self._cashflow: pd.DataFrame | None = None
+        self._explained: ExplainedForecast | None = None
         self._funding: pd.DataFrame | None = None
         self._reconciliation: pd.DataFrame | None = None
         self._currency = ""
@@ -1306,18 +1311,19 @@ class _CashflowPanel:
     def set_todays_money(self, todays_money: bool) -> None:
         """Switch between today's money and the money of each year."""
         self.todays_money = todays_money
-        if self._cashflow is not None:
-            self.show(self._cashflow, self._currency)
+        if self._explained is not None:
+            self.show(self._explained, self._currency)
         self._save()
 
-    def show(self, cashflow: pd.DataFrame, currency: str) -> None:
+    def show(self, explained: ExplainedForecast, currency: str) -> None:
         """Show a new forecast and keep the chosen year if it still exists.
 
         Args:
-            cashflow: Monthly frame of ``finev.forecast.explain_forecast``.
+            explained: The forecast with its cashflows and payments.
             currency: Currency of the amounts.
         """
-        self._cashflow, self._currency = cashflow, currency
+        self._explained, self._currency = explained, currency
+        cashflow = explained.cashflow
         self._funding = funding = _yearly_funding(
             cashflow, todays_money=self.todays_money
         )
@@ -1359,18 +1365,23 @@ class _CashflowPanel:
 
     def _show_year(self) -> None:
         """Show the calculation and the check of the chosen year."""
+        explained = self._explained
         funding, reconciliation = self._funding, self._reconciliation
-        if funding is None or reconciliation is None:
+        if explained is None or funding is None or reconciliation is None:
             return
         age = self.year.value
         if age not in reconciliation.index:
             return
-        last_month = int(self._last_months()[age])
+        months = explained.cashflow.groupby("age_years")["age_months"]
+        last_month = int(months.last()[age])
         check = _reconciliation_view(
             reconciliation, age, last_month, self._currency, self.t
         )
         rows = _breakdown_rows(funding, age, self._currency, self.t)
         extras = _breakdown_extras(funding, age, self._currency, self.t)
+        payments = _payment_views(
+            explained.payments, age, self._currency, self.t
+        )
         self.details.clear()
         with self.details:
             with ui.element("div").classes("fev-cashflow-breakdown"):
@@ -1393,6 +1404,7 @@ class _CashflowPanel:
                         "fev-note mt-3"
                     )
                     _sum_table(extras)
+                self._show_payments(payments)
             with ui.element("div").classes("fev-cashflow-check"):
                 _heading(self.t("cashflow.reconciliation"), level=3)
                 ui.label(self.t("cashflow.reconciliation_note")).classes(
@@ -1404,10 +1416,18 @@ class _CashflowPanel:
                     + ("fev-check-ok" if check.ok else "fev-check-failed")
                 )
 
-    def _last_months(self) -> pd.Series:
-        """Return the last month of each year of age in the forecast."""
-        assert self._cashflow is not None
-        return self._cashflow.groupby("age_years")["age_months"].last()
+    def _show_payments(self, payments: list[PaymentView]) -> None:
+        """Show each one-time payment of the chosen year, if there is one."""
+        if not payments:
+            return
+        with ui.element("div").classes("fev-cashflow-payments mt-4"):
+            _heading(self.t("cashflow.one_time"), level=3)
+            ui.label(self.t("cashflow.one_time_note")).classes("fev-note")
+            for payment in payments:
+                ui.label(payment.name).classes("text-sm font-bold mt-2")
+                _sum_table(payment.rows)
+                if payment.note:
+                    ui.label(payment.note).classes("fev-note")
 
 
 class _WealthPage:
@@ -2411,7 +2431,7 @@ class _WealthPage:
                     float(scenario.iloc[-1]), profile.currency
                 )
             )
-        self.cashflow_panel.show(explained.cashflow, profile.currency)
+        self.cashflow_panel.show(explained, profile.currency)
         self._warn_about_uninvested_income(df)
         self._refresh_retirement_answers((profile, assets, withdrawal))
         self._save_state()

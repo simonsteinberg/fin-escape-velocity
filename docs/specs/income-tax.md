@@ -145,8 +145,22 @@ the tax and the contributions of each month.
 state pension, VBL, bAV and depot payouts, wages above the mini-job limit and the partner's
 income. The tax is **withheld in proportion to the taxed income of each month**, so every
 month has the same rate, the months add up to the tax of the year exactly, and no month
-owes more than it receives. A year in which a bAV is paid out at once is taxed mostly in
-that month.
+owes more than it receives.
+
+**Tax on a one-time payout** (a bAV at once, the one-time payment of a depot). It bears the
+additional income tax that it causes:
+
+1. The tax of the year is calculated without the payout as taxed income. The contributions
+   stay the same, also the 1/120 a month that the payout adds from the next month on. This
+   tax is withheld from the regular income as above.
+2. The tax of the year with the payout, less that tax, is set aside from the payout in the
+   month it arrives.
+3. Several payouts in one tax year share it in proportion to their taxable parts, each in its
+   own month.
+
+So the payout does not change the tax on the regular income of its year, except through the
+contributions that become deductible. Regular tax and set-aside tax together are the tax of
+the year. An inheritance has only its own inheritance tax.
 
 **Before retirement** the user lives on the salary (`annual_income` of the state pension
 tile, raised by the salary increase), which is not part of the forecast. Pensions, payouts
@@ -265,6 +279,9 @@ contribution means that the forecast is too low.
 - **Tax in proportion to the income of the month.** Rejected: one payment at the end of the
   year, because the plan may have spent the money by then. Rejected: twelve equal parts,
   because a year with a payout in its last month would need money it does not have yet.
+- **A one-time payout bears its additional tax.** Rejected: one rate for the whole income of
+  the year, because the payout would then raise the tax on the pension, and the monthly
+  numbers of that year would match no other year. The tax of the year is the same either way.
 - **The whole year is planned at its start.** Rejected: an estimate that is corrected in the
   last month, because all income is known.
 - **Limits follow the average inflation rate**, because it is the only general rate of the
@@ -320,7 +337,9 @@ contribution means that the forecast is too low.
 - **INC-18** The forecast calculates the tax of each year of age from all taxable income of
   that year. The tax withheld in its months adds up to the tax of the year exactly, also when
   a pension, a payout or a job starts or ends in that year and in a short first or last
-  year. No month owes more tax than its taxed income.
+  year. No month owes more tax than its taxed income. A one-time payout bears the additional
+  tax that it causes in the month it arrives, several share it by their taxable parts, and the
+  other tax of the year is that without the payout as income.
 - **INC-19** The taxable share of the state pension and the relief for people above 64 follow
   the calendar years that the start year gives. The tax-free amount of the pension stays the
   same in euros. The web app and the CLI use the current year.
