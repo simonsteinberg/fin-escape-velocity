@@ -1367,7 +1367,7 @@ def test_living_costs_chart_keeps_the_colors_of_its_sources(
 
     # Another set of sources replaces the chart options; the colors stay.
     withdrawal = page.get_by_label("Monthly withdrawal (net)", exact=True)
-    withdrawal.fill("600")
+    withdrawal.fill("500")
     withdrawal.press("Enter")
     page.wait_for_timeout(500)
     fewer = check(dark=False)
@@ -1388,14 +1388,14 @@ def test_the_tables_of_a_year_stand_below_each_other(
         "inheritance_gross_amount": 50_000.0,
         "inheritance_age": 62,
     }
-    # Selling shares with gains has a tax, so the table of extras shows too.
-    etf = new_asset_row() | {
-        "name": "Shares",
-        "type": "ETF",
-        "current_value": 60_000.0,
-        "unrealized_gains": 40_000.0,
+    # Interest above the allowance has a tax, so the table of extras shows too.
+    cash = new_asset_row() | {
+        "name": "Savings",
+        "type": "Cash",
+        "current_value": 200_000.0,
+        "annual_gain_rate_pct": 3.0,
     }
-    state = _COSTS_STATE | {"assets": [etf, inheritance]}
+    state = _COSTS_STATE | {"assets": [cash, inheritance]}
     (tmp_path / "state.json").write_text(json.dumps(state))
     page = _open(browser, app_url, width)
     details = page.locator(".fev-sums")

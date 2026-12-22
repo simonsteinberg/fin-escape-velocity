@@ -11,6 +11,10 @@ charges changed nothing else. Those with an inheritance or a bAV at once were
 renewed when one-time payments stopped paying the need of their month. The last
 one comes from the engine before that change, so it proves that plans without a
 one-time payment did not change.
+
+All of them were renewed when interest on Cash became taxed. With
+``_withhold_interest_tax`` switched off, the engine still gives the signatures
+from before.
 """
 
 from __future__ import annotations
@@ -72,7 +76,7 @@ def test_golden_default_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=3000.0)
     )
-    assert _signature(result) == ("18baf8e4c777a8fb", 721)
+    assert _signature(result) == ("d91be53e13667c41", 721)
 
 
 @_no_charges
@@ -92,7 +96,7 @@ def test_golden_bav_monthly_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=2000.0)
     )
-    assert _signature(result) == ("6888cf6d11e2b30c", 721)
+    assert _signature(result) == ("2c03bf4eba617720", 721)
 
 
 @_no_charges
@@ -119,7 +123,7 @@ def test_golden_inheritance_and_pension_scenario() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("e697655f5a387857", 721)
+    assert _signature(result) == ("8ae4ae5e2492183e", 721)
 
 
 @_no_charges
@@ -146,7 +150,7 @@ def test_golden_inactive_asset_and_fractional_start_age() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=1500.0)
     )
-    assert _signature(result) == ("245c183a18092e31", 657)
+    assert _signature(result) == ("8f1070d2c362e5cb", 657)
 
 
 @pytest.mark.spec("WDR-06", "WDR-10", "INC-18")
@@ -191,4 +195,4 @@ def test_golden_monthly_payouts_with_all_charges() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("b538b51bfacfc5cd", 537)
+    assert _signature(result) == ("f842c0c5c7ee9f79", 537)

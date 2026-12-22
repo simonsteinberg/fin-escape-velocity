@@ -198,7 +198,7 @@ month:
 | Situation | Contributions |
 |---|---|
 | Before retirement | Only the additional ones, on top of those on the salary. Without a salary, only those on pensions and jobs. |
-| In retirement with a state pension or an insured job | Compulsory: the tables above. Capital gains and depot payouts are free. |
+| In retirement with a state pension or an insured job | Compulsory: the tables above. Capital gains, interest and depot payouts are free. |
 | In retirement with neither (usually before the state pension starts) | **Voluntary member**, see below |
 | Mini-job | The employee's pension share only. Several mini-jobs up to the limit together stay mini-jobs, above it all of them are insured jobs. |
 
@@ -211,8 +211,9 @@ drawn.
 assets.
 
 - VBL and bAV count at 17.5% without the allowance, everything else at 16.9%.
-- **Gains from ETF sales** count with their taxable part (70%), less 51 EUR a year. What
-  counts is one twelfth of the gains of the tax year **before**, as the health funds do with
+- **Gains from ETF sales** count with their taxable part (70%) and **interest on Cash** in
+  full, together less 51 EUR a year. The saver's allowance does not matter here. What
+  counts is one twelfth of the sum of the tax year **before**, as the health funds do with
   the last tax assessment. This also solves the circle that the contributions are paid by
   selling ETF shares, which causes gains.
 - Depot payouts count. A mini-job counts for care insurance only.
@@ -246,10 +247,9 @@ contribution means that the forecast is too low.
 | Before retirement, everybody is insured through the salary, also if none is entered | Too low for somebody who lives on savings before the retirement age |
 | A full old-age pension before the regular retirement age, with a job, is not a case of its own | Health contribution too high by 0.3% of the wage, because there is no claim to sick pay either |
 | The first and the last tax year can have fewer months. Only these months count as income, but all yearly amounts apply. | Tax too low in such a year |
-| Gains from ETF sales keep the flat tax. There is no check whether the tariff would be lower (Günstigerprüfung), and the relief for people above 64 does not count them. | Tax too high for people with little other income |
+| Gains from ETF sales and interest keep the flat tax. There is no check whether the tariff would be lower (Günstigerprüfung), and the relief for people above 64 does not count them. | Tax too high for people with little other income |
 | One saver's allowance of 1,000 EUR, also for a couple | Tax too high for a couple |
-| The voluntary member's gains are those of the year before, and none in the first year of the forecast | Contributions late by a year, and too low if the plan ends or the state pension starts right after a year with high gains |
-| Interest on Cash is neither taxed nor charged | Too low |
+| The voluntary member's gains and interest are those of the year before, and none in the first year of the forecast | Contributions late by a year, and too low if the plan ends or the state pension starts right after a year with high gains or interest |
 | Increases of the state pension from more working years after its start count as taxed in full | Tax slightly too high |
 | The pension contributions of a mini-job are not deducted from the taxable income | Tax slightly too high |
 | Several mini-jobs next to a regular job stay free, while the law frees only one | Contributions and tax too low |
@@ -288,8 +288,8 @@ contribution means that the forecast is too low.
   forecast. Without it, inflation alone would raise the tax rate every year.
 - **The user gets the whole advantage of the joint tariff.** Rejected: a split by income,
   because the partner's income is only an input for the tax.
-- **Capital gains of the year before.** Rejected: solving the gains and the contributions of
-  the same year together. The health funds use the last tax assessment, too.
+- **Capital gains and interest of the year before.** Rejected: solving them and the
+  contributions of the same year together. The health funds use the last tax assessment, too.
 - **"I have children" is on by default**, because most people have children. Rejected: the
   number of children of an Altersvorsorgedepot, which counts only those with Kindergeld.
 - **No tax inputs any more.** Rejected: an optional rate that replaces the calculation,
@@ -353,7 +353,8 @@ contribution means that the forecast is too low.
   and bAV, and the state pension has its own. Childless people pay the surcharge.
 - **INC-23** Somebody in retirement without a state pension and without an insured job pays
   as a voluntary member: at least on the minimum base, on VBL and bAV at the general rate
-  without an allowance, on depot payouts, and on the ETF gains of the year before.
+  without an allowance, on depot payouts, and on the ETF gains and the
+  interest of the year before.
 - **INC-24** A one-time payment counts with 1/120 in each of the 120 months after it, and not
   in its own month.
 - **INC-25** The limits rise with the average inflation rate. Income that keeps its real

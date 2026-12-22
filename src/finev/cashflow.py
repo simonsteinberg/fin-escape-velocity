@@ -57,10 +57,10 @@ class OneTimePayment:
 class MonthFlows:
     """The money that moves in one month, as positive amounts.
 
-    The need of a month is ``target + income_tax + social_insurance``. The
-    sources, from ``state_pension`` to ``borrowed``, hold only what is used,
-    before tax, and add up to the need. Before retirement the target is zero,
-    so there they pay only for the charges on the income.
+    The need of a month is ``target + income_tax + social_insurance +
+    sale_tax``. The sources, from ``state_pension`` to ``borrowed``, hold only
+    what is used, before tax, and add up to the need. Before retirement the
+    target is zero, so there they pay only for the charges on the income.
 
     Attributes:
         target: The inflated monthly withdrawal, which the user has left.
@@ -77,10 +77,10 @@ class MonthFlows:
         inheritance: Used part of the inheritance after its tax.
         depot_payout: Used part of the monthly gross payout of the
             Altersvorsorgedepot.
-        from_etf: Drawn from ETF assets, less ``sale_tax``.
+        from_etf: Drawn from ETF assets, with ``sale_tax``.
         from_cash: Drawn from Cash assets, also from a Notgroschen.
         borrowed: What nothing could cover.
-        sale_tax: Tax on the ETF sale for the need.
+        sale_tax: Tax on the ETF sale that pays for the rest of the need.
         surplus_repaid: Regular income that is not needed and repaid debt.
         surplus_invested: Regular income that is not needed and was invested.
         gross_income: Gross pensions, monthly payouts and wages.
@@ -96,7 +96,8 @@ class MonthFlows:
         one_time_uninvested: What no asset could receive of them.
         contributions: Paid in from outside before retirement.
         depot_subsidy: State support of an Altersvorsorgedepot.
-        growth: Gains and losses of all balances.
+        growth: Gains and losses of all balances, before tax.
+        interest_tax: Tax on the interest of Cash, withheld from it.
         purchases: Prices of the planned purchases, paid or financed.
         tax_on_inheritance: Tax that is withheld from an inheritance before
             it arrives.
@@ -129,6 +130,7 @@ class MonthFlows:
     contributions: float = 0.0
     depot_subsidy: float = 0.0
     growth: float = 0.0
+    interest_tax: float = 0.0
     purchases: float = 0.0
     tax_on_inheritance: float = 0.0
     loan_interest: float = 0.0
@@ -150,7 +152,7 @@ ASSET_SOURCES = ("from_etf", "from_cash", "borrowed")
 #: Everything that pays for the need.
 SOURCES = (*INCOME_SOURCES, *ASSET_SOURCES)
 #: What the need consists of.
-NEEDS = ("target", "income_tax", "social_insurance")
+NEEDS = ("target", "income_tax", "social_insurance", "sale_tax")
 
 #: The components that lead from the opening to the closing wealth of a year,
 #: each with its sign.
@@ -164,6 +166,7 @@ RECONCILIATION_SIGNS = {
     "one_time_tax": -1,
     "social_insurance": -1,
     "taxes_on_sales": -1,
+    "interest_tax": -1,
     UNINVESTED_INCOME_COLUMN: -1,
     "purchases": -1,
     "loan_interest": -1,
@@ -184,8 +187,8 @@ def yearly_funding(
     Returns:
         One row per ``age_years`` with a month in retirement: the monthly
         averages of the parts of the need (:data:`NEEDS`), the ``need``, the
-        sources, ``gross_income``, ``sale_tax``, ``surplus_repaid``,
-        ``surplus_invested`` and ``uninvested_income``, the ``tax_rate`` of
+        sources, ``gross_income``, ``surplus_repaid``, ``surplus_invested``
+        and ``uninvested_income``, the ``interest_tax``, the ``tax_rate`` of
         the year (income tax by gross income, zero without income) and the
         number of ``months`` behind them. One-time payments are not in it,
         except for the part that pays for the need.
@@ -194,10 +197,10 @@ def yearly_funding(
         *NEEDS,
         *SOURCES,
         "gross_income",
-        "sale_tax",
         "surplus_repaid",
         "surplus_invested",
         UNINVESTED_INCOME_COLUMN,
+        "interest_tax",
     ]
     regular = cashflow.assign(
         **{
@@ -245,7 +248,8 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         taxes_on_sales=cashflow["taxes"]
         - cashflow["income_tax"]
         - cashflow["one_time_tax"]
-        - cashflow["tax_on_inheritance"],
+        - cashflow["tax_on_inheritance"]
+        - cashflow["interest_tax"],
     )
     used = cashflow[
         [

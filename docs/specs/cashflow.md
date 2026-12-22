@@ -18,26 +18,38 @@ functions in `cashflow.py` only add months up, so no rule of the forecast exists
 ### Sources of the living costs
 
 In every retirement month, the **need** is the inflated withdrawal
-([withdrawals.md](withdrawals.md#rules)) plus the income tax and the contributions to the
-health, care and other social insurance ([income-tax.md](income-tax.md#use-in-the-forecast)). These sources pay for it, used in this
-order:
+([withdrawals.md](withdrawals.md#rules)) plus the income tax, the contributions to the
+health, care and other social insurance ([income-tax.md](income-tax.md#use-in-the-forecast))
+and the tax on the ETF sale that pays for these three. These sources pay for it, used in
+this order:
 
 1. regular income before tax: state pension, VBLklassik, monthly bAV payout, part-time
    income, monthly Altersvorsorgedepot payout,
 2. assets, by balance weight: ETF and Cash,
 3. borrowed money.
 
-- Every source holds only the used part, so the **sources add up to the need**. The ETF part is the amount sold minus the tax on that sale.
+- Every source holds only the used part, so the **sources add up to the need**. The ETF part
+  is the full amount sold.
+- The **tax on the ETF sale** is known only after the sale. The engine pays the withdrawal,
+  the income tax and the contributions, and finds the tax by the gross-up
+  ([withdrawals.md](withdrawals.md#rules), which uses "need" for the amount before this
+  tax). Here it is a part of the need, because the user has to raise it as well.
 - A one-time payment is no source: it goes to debt, ETF or Cash
   ([withdrawals.md](withdrawals.md#one-time-payments)) and has its own calculation below.
   Only without an active ETF or regular Cash asset does it pay a part of the need. That part
   is after its tax, comes after the regular income and counts as bAV payout or inheritance.
 - What a Notgroschen gives above its buffer amount counts as Cash.
 - Sales for anything else do not count: purchases, loan payments, the repayment of debt,
-  the Notgroschen refill and depot contributions.
-- Next to the sources stand the tax on the ETF sale and the surplus income
+  the Notgroschen refill and depot contributions. The tax on these sales is not in the need
+  either, only in the yearly check.
+- Next to the sources stands the surplus income
   ([withdrawals.md](withdrawals.md#surplus-income)): invested, used to repay debt, or
-  not invested.
+  not invested. The **tax on the interest of Cash** stands there, too. It is withheld from the
+  interest ([etf-and-tax.md](etf-and-tax.md#interest-on-cash)), so nobody has to pay it and it
+  is not in the need.
+
+Example: a withdrawal of 2,000 EUR, insurance of 300 EUR and a tax of 200 EUR on the ETF sale
+need 2,500 EUR. The ETF gives 2,480 EUR and Cash 20 EUR.
 
 ### Years
 
@@ -90,6 +102,7 @@ total at the end = total before the first month
   - income tax on one-time payouts
   - health, care and social insurance
   - tax on ETF sales
+  - tax on Cash interest
   - surplus income that no asset can receive
   - purchases
   - loan interest
@@ -99,6 +112,7 @@ total at the end = total before the first month
 
 - The total is the one of the forecast, so debt and loans are subtracted
   ([forecast.md](forecast.md#outputs)).
+- **Growth** is the one before tax, so it contains the full interest of Cash.
 - **Income** comes from outside: pensions, part-time income and inheritance, before income
   tax. An inheritance counts after its own tax, which never reaches the assets. That tax is
   in the `taxes` column of the forecast.
@@ -138,10 +152,10 @@ yearly table.
   forecast, at first the first year in retirement. The choice stays when an input
   changes, as long as the year exists. The page shows these calculations below each other
   in this order, in one column of at most 560 px, so that the yearly check is last:
-  - the monthly average: withdrawal, plus income tax and insurance, equals the need. Minus
-    each gross income, it equals what comes from the assets, split into ETF, Cash and
-    borrowed. Below it stand the tax rate of the year, the tax on the sale and the
-    surplus income. It says whether it uses today's money.
+  - the monthly average: withdrawal, plus income tax, insurance and the tax on the ETF sale,
+    equals the need. Minus each gross income, it equals what comes from the assets, split
+    into ETF, Cash and borrowed. Below it stand the tax rate of the year, the surplus
+    income and the tax on the interest of Cash. It says whether it uses today's money.
   - each one-time payment of the year under the name of its asset, with only the rows that
     occur. A note says that these are full amounts in the money of that year. For a payout it
     also says what the tax is, if there is any, and that contributions follow for ten years where they apply.
@@ -166,6 +180,13 @@ yearly table.
 - **Gross income in both calculations.** The tax belongs to the whole income of a year and
   not to one source. Rejected: net amounts per source, because they need a rule for sharing
   the tax.
+- **The tax on the ETF sale is a part of the need.** The money has to come from the assets
+  like the rest. Trade-off: the need then depends on how it is paid, so a year paid from
+  Cash needs less than one paid from the ETF. Rejected: showing the ETF part after its tax
+  and the tax next to it, because "needed in total" then leaves out money that is needed.
+- **The tax on interest is not a part of the need.** It never leaves the account as a payment.
+  Rejected: adding it to the need like the tax on the ETF sale, because the need would then
+  contain money that nobody withdraws, and Cash would seem to pay for living costs.
 - **Two lines in the chart.** Rejected: tax and insurance as parts of the bars, because the
   bars show where the money comes from and not where it goes.
 - **The check stays in the money of its year.** The start and the end of a year have
@@ -186,11 +207,12 @@ yearly table.
 ## Requirements
 
 - **FLOW-01** In every retirement month the sources add up to the need: the inflated
-  withdrawal, the income tax and the contributions. They come from the same simulation as the
-  forecast.
-- **FLOW-02** Each source holds what it pays: used gross income only, the ETF sale minus its
-  tax, a Notgroschen above its buffer amount as Cash, and borrowed money. Purchases, loan
-  payments, repaid debt, refills and depot contributions are not in it.
+  withdrawal, the income tax, the contributions and the tax on the ETF sale for them. They
+  come from the same simulation as the forecast.
+- **FLOW-02** Each source holds what it pays: used gross income only, the full ETF sale with
+  its tax, a Notgroschen above its buffer amount as Cash, and borrowed money. Purchases, loan
+  payments, repaid debt, refills and depot contributions are not in it, and neither is the tax
+  on sales for them.
 - **FLOW-03** A year is N years 0 months to N years 11 months. Its amounts are the
   averages over its existing months in retirement.
 - **FLOW-04** The chart has one stacked bar per year in retirement, only the sources that
@@ -202,9 +224,9 @@ yearly table.
   the chart. Insurance is due in every month of retirement, so with the shipped rates there
   is always a need.
 - **FLOW-07** A click on a bar or the select box chooses a year. Its calculation goes
-  from the withdrawal, the income tax and the insurance over each gross income to what the
-  assets pay and its parts, and names the tax rate of the year, the tax on the sale and the
-  surplus income. The shown numbers add up exactly.
+  from the withdrawal, the income tax, the insurance and the tax on the ETF sale over each
+  gross income to what the assets pay and its parts, and names the tax rate of the year and
+  the surplus income. The shown numbers add up exactly.
 - **FLOW-08** In every month the booked components explain the whole change of the total.
   No component is calculated from that change. All income is used for the need,
   credited or reported as uninvested. A bAV payout that is lost, that stays in the balance
@@ -225,6 +247,9 @@ yearly table.
 - **FLOW-13** At every window width the calculations of the chosen year stand below each
   other in one column of at most 560 px: the monthly one, the one-time payments and last
   the yearly check.
+- **FLOW-14** The tax on the interest of Cash has its own component in the yearly check and
+  its own row next to the monthly calculation of the year, if it occurs. It is not in the need,
+  and the growth stays the one before tax.
 
 ## Out of scope
 

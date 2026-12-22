@@ -748,15 +748,17 @@ class _EngineParams:
     # Active Notgroschen buffers as (index, asset); withdrawn from only above
     # their buffer amount.
     notgroschen_indices: list[tuple[int, Asset]]
+    # All active Cash accounts, also a Notgroschen: their interest is taxed.
+    interest_indices: list[int]
     # Active planned purchases with their (pre-computed) loan interest rate.
     investment_plans: list[_InvestmentPlan]
     # The active Altersvorsorgedepot, if there is one.
     depot: _DepotPlan | None
     # The payout of every active bAV.
     bav_plans: list[_BavPlan]
-    etf_tax_rate: float
+    capital_gains_tax_rate: float
     etf_taxable_share: float
-    etf_annual_allowance: float
+    savers_allowance: float
     debt_monthly_rate: float
     insolvency_floor: float
     # Tax-free part of the state pension of a month, fixed for life.
@@ -819,7 +821,7 @@ class _MonthPlan:
 class _MonthlyState:
     """Mutable state evolving across the monthly timeline.
 
-    ``balances``, ``cost_bases``, ``remaining_etf_allowance`` and ``debt`` carry
+    ``balances``, ``cost_bases``, ``remaining_allowance`` and ``debt`` carry
     over from month to month. ``taxes``, ``net_cashflow``, ``depot_subsidy``,
     ``insurance`` and ``uninvested_income`` accumulate within a single month and
     are reset by the caller at the start of each month.
@@ -843,13 +845,15 @@ class _MonthlyState:
 
     ``month_plans`` holds the income and the charges of the running tax year
     by age in months, ``years`` the charges of every tax year so far by age.
-    ``capital_gains`` adds up the taxable gains of the ETF sales of the
-    running tax year and ``last_capital_gains`` holds those of the year before.
+    ``capital_income`` adds up the taxable gains of the ETF sales and the
+    interest on Cash of the running tax year, ``last_capital_income`` holds
+    that of the year before. ``remaining_allowance`` is what both have left of
+    the saver's allowance of the year.
     """
 
     balances: list[float]
     cost_bases: list[float]
-    remaining_etf_allowance: float
+    remaining_allowance: float
     # Subsidy and tax bookkeeping of the Altersvorsorgedepot.
     depot_ledger: DepotLedger
     # Outstanding balance of each financed investment's loan, keyed by asset
@@ -870,8 +874,8 @@ class _MonthlyState:
     # One-time payments as (age in months, amount), for their contributions.
     bav_lump_sums: list[tuple[int, float]] = field(default_factory=list)
     depot_lump_sums: list[tuple[int, float]] = field(default_factory=list)
-    capital_gains: float = 0.0
-    last_capital_gains: float = 0.0
+    capital_income: float = 0.0
+    last_capital_income: float = 0.0
     unplaced: list[OneTimePayment] = field(default_factory=list)
     payments: list[tuple[int, OneTimePayment]] = field(default_factory=list)
     flows: MonthFlows = field(default_factory=MonthFlows)
@@ -1119,6 +1123,10 @@ def _build_engine_params(
             has_credit_target=bool(etf_indices or cash_indices),
         ),
         notgroschen_indices=notgroschen_indices,
+        interest_indices=[
+            *cash_indices,
+            *(index for index, _ in notgroschen_indices),
+        ],
         investment_plans=investment_plans,
         depot=_build_depot_plan(
             metadata,
@@ -1126,9 +1134,9 @@ def _build_engine_params(
             has_credit_target=bool(etf_indices or cash_indices),
         ),
         bav_plans=_build_bav_plans(metadata, assets_list),
-        etf_tax_rate=config.capital_gains_tax_rate,
+        capital_gains_tax_rate=config.capital_gains_tax_rate,
         etf_taxable_share=config.etf.taxable_share,
-        etf_annual_allowance=config.etf.steuerfreibetrag_euro,
+        savers_allowance=config.etf.steuerfreibetrag_euro,
         debt_monthly_rate=annual_to_monthly_rate(profile.debt_interest_rate),
         insolvency_floor=config.insolvency.schwelle_euro,
         pension_tax_free=_monthly_pension_tax_free(
@@ -1196,7 +1204,7 @@ def _initial_state(
     return _MonthlyState(
         balances=balances,
         cost_bases=cost_bases,
-        remaining_etf_allowance=params.etf_annual_allowance,
+        remaining_allowance=params.savers_allowance,
         depot_ledger=(
             DepotLedger.open_for(params.depot.asset)
             if params.depot is not None
@@ -1572,9 +1580,9 @@ def _person_of_year(
             if age > params.config.est.altersentlastung_ab_alter
             else None
         ),
-        # Only voluntary members pay on them.
-        capital_gains=(
-            state.last_capital_gains
+        # Only voluntary members pay on it.
+        capital_income=(
+            state.last_capital_income
             if retired and plans[first_month].state_pension <= 0
             else 0.0
         ),
@@ -1909,23 +1917,27 @@ def _gross_up_withdrawal(
         )
 
     gross_target = withdrawal_target
-    if taxable_gains_ratio > 0 and params.etf_tax_rate > 0:
-        if state.remaining_etf_allowance > 0:
+    if taxable_gains_ratio > 0 and params.capital_gains_tax_rate > 0:
+        if state.remaining_allowance > 0:
             allowance_threshold = (
-                state.remaining_etf_allowance / taxable_gains_ratio
+                state.remaining_allowance / taxable_gains_ratio
             )
             if withdrawal_target > allowance_threshold:
                 numerator = withdrawal_target - (
-                    params.etf_tax_rate * state.remaining_etf_allowance
+                    params.capital_gains_tax_rate * state.remaining_allowance
                 )
-                denominator = 1 - params.etf_tax_rate * taxable_gains_ratio
+                denominator = (
+                    1 - params.capital_gains_tax_rate * taxable_gains_ratio
+                )
                 gross_target = (
                     numerator / denominator
                     if denominator > 0
                     else total_balance
                 )
         else:
-            denominator = 1 - params.etf_tax_rate * taxable_gains_ratio
+            denominator = (
+                1 - params.capital_gains_tax_rate * taxable_gains_ratio
+            )
             gross_target = (
                 withdrawal_target / denominator
                 if denominator > 0
@@ -2052,8 +2064,7 @@ def _apply_income(
     ):
         if before != after:
             drawn[asset.asset_type] += before - after
-    # Only the ETF part of a sale is taxed.
-    flows.from_etf = drawn[AssetType.ETF] - flows.sale_tax
+    flows.from_etf = drawn[AssetType.ETF]
     flows.from_cash = drawn[AssetType.CASH]
 
 
@@ -2211,11 +2222,11 @@ def _sell_assets(
 
         state.balances = new_balances
         state.cost_bases = new_cost_bases
-        allowance_used = min(state.remaining_etf_allowance, etf_taxable_gains)
+        allowance_used = min(state.remaining_allowance, etf_taxable_gains)
         taxable_after_allowance = etf_taxable_gains - allowance_used
-        draw_taxes = taxable_after_allowance * params.etf_tax_rate
-        state.remaining_etf_allowance -= allowance_used
-        state.capital_gains += etf_taxable_gains
+        draw_taxes = taxable_after_allowance * params.capital_gains_tax_rate
+        state.remaining_allowance -= allowance_used
+        state.capital_income += etf_taxable_gains
         state.taxes += draw_taxes
         net_from_assets = drawn - draw_taxes
         state.net_cashflow += -drawn + draw_taxes
@@ -2333,7 +2344,15 @@ def _apply_growth(
     params: _EngineParams,
     state: _MonthlyState,
 ) -> None:
-    """Compound each balance by its monthly rate."""
+    """Compound each balance and withhold the tax on the interest of Cash.
+
+    The booked growth is the one before tax.
+    """
+    interest = {
+        index: earned
+        for index in params.interest_indices
+        if (earned := state.balances[index] * params.monthly_rates[index]) > 0
+    }
     if state.records_flows:
         state.flows.growth = sum(
             balance * params.monthly_rates[i]
@@ -2343,6 +2362,36 @@ def _apply_growth(
         balance * (1 + params.monthly_rates[i])
         for i, balance in enumerate(state.balances)
     ]
+    if interest:
+        _withhold_interest_tax(params, state, interest)
+
+
+def _withhold_interest_tax(
+    params: _EngineParams,
+    state: _MonthlyState,
+    interest: dict[int, float],
+) -> None:
+    """Take the capital-gains tax on interest out of the Cash accounts.
+
+    Interest is taxable in full. It uses what is left of the saver's allowance
+    of the year, and every account bears the tax in proportion to its interest.
+
+    Args:
+        params: Immutable per-run context.
+        state: Mutable monthly state, with the interest already credited.
+        interest: The interest of each account by its index, all above zero.
+    """
+    total = sum(interest.values())
+    state.capital_income += total
+    allowance_used = min(state.remaining_allowance, total)
+    state.remaining_allowance -= allowance_used
+    tax = (total - allowance_used) * params.capital_gains_tax_rate
+    if tax <= 0:
+        return
+    for index, earned in interest.items():
+        state.balances[index] -= tax * earned / total
+    state.taxes += tax
+    state.flows.interest_tax = tax
 
 
 def _apply_debt_interest(
@@ -2469,7 +2518,7 @@ def _simulate(
     for month_index in range(months + 1):
         age_months = metadata.start_age_months + month_index
         if month_index > 0 and age_months % 12 == 0:
-            state.remaining_etf_allowance = params.etf_annual_allowance
+            state.remaining_allowance = params.savers_allowance
 
         state.taxes = 0.0
         state.net_cashflow = 0.0
@@ -2490,8 +2539,8 @@ def _simulate(
             if not pays_in_late:
                 _settle_depot_year(params, state, age_months)
             if month_index == 1 or age_months % 12 == 0:
-                state.last_capital_gains = state.capital_gains
-                state.capital_gains = 0.0
+                state.last_capital_income = state.capital_income
+                state.capital_income = 0.0
                 _plan_tax_year(params, state, age_months)
             _apply_one_time_payouts(params, state, age_months)
             _apply_income(

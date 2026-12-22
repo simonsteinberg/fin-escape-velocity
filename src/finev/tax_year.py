@@ -53,8 +53,8 @@ class Person:
             unemployment insurance.
         relief_year: Calendar year that fixes the relief for people above 64,
             or None while there is none.
-        capital_gains: Taxable gains from ETF sales in the year before.
-            Voluntary members pay contributions on them.
+        capital_income: Taxable gains from ETF sales and interest on Cash in
+            the year before. Voluntary members pay contributions on it.
     """
 
     config: FinevConfig = field(hash=False)
@@ -65,7 +65,7 @@ class Person:
     childless: bool = False
     full_pensioner: bool = False
     relief_year: int | None = None
-    capital_gains: float = 0.0
+    capital_income: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,7 +292,7 @@ def _month_contributions(
     if person.retired and month.state_pension <= 0 and month.wage <= 0:
         sv = config.sv
         gains = max(
-            person.capital_gains
+            person.capital_income
             - sv.kapitalertrag_werbungskosten_euro * index,
             0.0,
         )

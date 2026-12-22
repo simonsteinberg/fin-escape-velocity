@@ -293,7 +293,8 @@ members](https://www.gkv-spitzenverband.de/media/dokumente/krankenversicherung/g
 The [catalog of income for § 240
 SGB V](https://www.gkv-spitzenverband.de/media/dokumente/krankenversicherung/grundprinzipien/finanzierung/beitragsbemessung/2026-05-26-katalog-einnahmen-beitragsrechtliche-bewertung-240-sgb-v-bf.pdf)
 (26.05.2026) lists a mini-job as "zur Krankenversicherung: nein" and "zur Pflegeversicherung:
-ja", fund income as "ja, unter Berücksichtigung der §§ 20 und 56 Abs. 6 InvStG", and pensions
+ja", interest ("Zinsen aus Kapitalvermögen") as "ja", fund income as "ja, unter
+Berücksichtigung der §§ 20 und 56 Abs. 6 InvStG", and pensions
 and one-time payments of a Riester pension insurance as "ja". An Altersvorsorgedepot is not in
 the list; the forecast treats its payouts like the latter.
 [§ 20 Abs. 1 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__20.html): "Steuerfrei sind bei Aktienfonds 30 Prozent

@@ -17,8 +17,6 @@ when its requirement gets a test.
 The main claim of these requirements has a marked test, but the part named here has
 not. `mise run spec-check` does not enforce this section, so keep it current by hand.
 
-- TAX-01: the yearly reset of the allowance. Only tests that compare whole results
-  with stored values notice a change.
 - FCST-01: the total of several assets. Only tests of other areas notice a change.
 - AVD-06: named profiles and unchanged results. Only saved rows are tested.
 - UI-02: scrolling to a section, narrow windows and the colors of the chart. Only

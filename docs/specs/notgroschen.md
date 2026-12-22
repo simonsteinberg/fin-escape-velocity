@@ -63,6 +63,9 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
   withdrawal and can trigger ETF capital-gains tax. It is not spending, though:
   the money moves between the user's own assets, so `net_cashflow` reports the
   withdrawal alone and only the tax the draw incurred lands in `taxes`.
+- **Interest** is taxed like that of other Cash
+  ([etf-and-tax.md](etf-and-tax.md#interest-on-cash)). The tax is smaller than the interest,
+  so it never lowers the protected amount.
 
 ## Requirements
 

@@ -306,14 +306,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.help": (
             "One bar per year of age in retirement, as a monthly average. "
             "The solid line is what you need: your net withdrawal with "
-            "inflation, plus income tax and insurance. The dashed line is "
+            "inflation, plus income tax, insurance and the tax on the ETF "
+            "sale that pays for them. The dashed line is "
             "the net withdrawal alone. Income is used first, before tax: "
             "state pension, VBLklassik, monthly bAV payout, part-time income "
             "and monthly Altersvorsorgedepot payout. Your assets pay the "
             "rest, and what they cannot pay is borrowed. An inheritance or "
             "a payout at once is not in the bars: it repays debt and is "
             "then invested. Only without an ETF or Cash asset does it pay "
-            "for a month. The tax on an ETF sale is already taken off. "
+            "for a month. The ETF part of a bar is the full amount sold, "
+            "with its tax. The tax on the interest of your Cash is withheld "
+            "from that interest, so it is not in the bars. "
             "Income that is not needed is not in the "
             "bars: it repays debt or is invested. The chart uses your "
             "entered values, not the scenario. Click a bar or choose a year "
@@ -355,10 +358,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.not_retired": "No withdrawal before retirement.",
         "cashflow.extras": "In the same months",
         "cashflow.tax_rate": "Income tax in % of the gross income",
-        "cashflow.sale_tax": "Tax on the ETF sale, paid on top",
+        "cashflow.sale_tax": "Tax on the ETF sale",
         "cashflow.surplus_invested": "Surplus income, invested",
         "cashflow.surplus_repaid": "Surplus income, used to repay debt",
         "cashflow.uninvested_income": "Surplus income, not invested",
+        "cashflow.interest_tax": (
+            "Tax on Cash interest, withheld from the interest"
+        ),
         "cashflow.one_time": "One-time payments of this year",
         "cashflow.one_time_note": (
             "Full amounts in the money of that year, not monthly averages. "
@@ -405,6 +411,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.change_uninvested_income": "Surplus income, not invested",
         "cashflow.change_purchases": "Purchases (full price)",
         "cashflow.change_taxes_on_sales": "Tax on ETF sales",
+        "cashflow.change_interest_tax": "Tax on Cash interest",
         "cashflow.change_loan_interest": "Loan interest",
         "cashflow.change_debt_interest": "Debt interest",
         "cashflow.change_debt_written_off": "Debt written off (insolvency)",
@@ -554,7 +561,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "monthly contribution once per forecast year (e.g. to keep pace "
             "with inflation); it may be negative, but a contribution never "
             "drops below zero. The slider next to the annual gain sets the "
-            "gain of the scenario in the chart. A Cash asset marked as a "
+            "gain of the scenario in the chart. Enter gains before tax: "
+            "interest on Cash is taxed when it is earned, gains of an ETF "
+            "when it is sold. Both share the saver's allowance of 1,000 EUR "
+            "a year. A Cash asset marked as a "
             "Notgroschen protects exactly its buffer amount: what the "
             "account holds above it is spent like other Cash, and 0 keeps "
             "nothing. In retirement a shortfall is refilled from your ETFs "
@@ -850,7 +860,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.help": (
             "Ein Balken je Lebensjahr in der Rente, als Monatsdurchschnitt. "
             "Die durchgezogene Linie ist dein Bedarf: deine Netto-Entnahme "
-            "mit Inflation plus Einkommensteuer und Versicherung. Die "
+            "mit Inflation plus Einkommensteuer, Versicherung und die Steuer "
+            "auf den ETF-Verkauf, der das bezahlt. Die "
             "gestrichelte Linie ist nur die Netto-Entnahme. Zuerst zählen "
             "Einkünfte, vor Steuern: gesetzliche Rente, VBLklassik, "
             "monatliche bAV-Auszahlung, Teilzeiteinkommen und Monatsrate des "
@@ -858,8 +869,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "nicht zahlen kann, wird geliehen. Eine Erbschaft oder eine "
             "einmalige Auszahlung steht nicht in den Balken: Sie tilgt "
             "Schulden und wird dann angelegt. Nur ohne ETF und Cash "
-            "bezahlt sie einen Monat mit. Die Steuer auf einen "
-            "ETF-Verkauf ist schon abgezogen. Nicht benötigte Einkünfte "
+            "bezahlt sie einen Monat mit. Der ETF-Teil eines Balkens ist der "
+            "ganze verkaufte Betrag samt Steuer. Die Steuer auf die Zinsen "
+            "deines Cash wird von den Zinsen einbehalten und steht nicht in "
+            "den Balken. Nicht benötigte Einkünfte "
             "stehen nicht in den Balken: Sie tilgen Schulden oder werden "
             "angelegt. Das Diagramm nutzt deine eingegebenen Werte, nicht "
             "das Szenario. Klicke auf einen Balken oder wähle ein Jahr, um "
@@ -903,13 +916,16 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.not_retired": "Keine Entnahme vor der Rente.",
         "cashflow.extras": "In denselben Monaten",
         "cashflow.tax_rate": "Einkommensteuer in % der Bruttoeinkünfte",
-        "cashflow.sale_tax": "Steuer auf den ETF-Verkauf, zusätzlich gezahlt",
+        "cashflow.sale_tax": "Steuer auf den ETF-Verkauf",
         "cashflow.surplus_invested": "Überschüssige Einkünfte, angelegt",
         "cashflow.surplus_repaid": (
             "Überschüssige Einkünfte, zur Tilgung von Schulden"
         ),
         "cashflow.uninvested_income": (
             "Überschüssige Einkünfte, nicht angelegt"
+        ),
+        "cashflow.interest_tax": (
+            "Steuer auf Cash-Zinsen, von den Zinsen einbehalten"
         ),
         "cashflow.one_time": "Einmalzahlungen dieses Jahres",
         "cashflow.one_time_note": (
@@ -963,6 +979,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "cashflow.change_purchases": "Anschaffungen (voller Preis)",
         "cashflow.change_taxes_on_sales": "Steuer auf ETF-Verkäufe",
+        "cashflow.change_interest_tax": "Steuer auf Cash-Zinsen",
         "cashflow.change_loan_interest": "Kreditzinsen",
         "cashflow.change_debt_interest": "Schuldzinsen",
         "cashflow.change_debt_written_off": "Erlassene Schulden (Insolvenz)",
@@ -1132,7 +1149,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Prognosejahr (z. B. als Inflationsausgleich); sie darf negativ "
             "sein, der Beitrag wird jedoch nie kleiner als null. Der "
             "Schieberegler neben der jährlichen Rendite legt die Rendite "
-            "des Szenarios im Diagramm fest. Ein als Notgroschen markiertes "
+            "des Szenarios im Diagramm fest. Gib Renditen vor Steuern ein: "
+            "Zinsen auf Cash werden sofort versteuert, Gewinne eines ETF "
+            "beim Verkauf. Beide teilen sich den Sparerpauschbetrag von "
+            "1.000 EUR im Jahr. Ein als Notgroschen markiertes "
             "Cash-Konto schützt genau seinen Pufferbetrag: Was darüber "
             "liegt, wird wie anderes Cash ausgegeben, und bei 0 bleibt "
             "nichts erhalten. Im Ruhestand wird eine Lücke jeden Monat mit "

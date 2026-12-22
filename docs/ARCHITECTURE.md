@@ -39,7 +39,9 @@ left. Check it against `forecast_wealth` before you change it.
    buffer from the ETFs up to its buffer amount.
 5. `_apply_investments`: pay for a purchase due this month and service a financed
    investment loan. Debt caused here is repaid from the next month on.
-6. `_apply_growth`: compound each balance by its monthly rate.
+6. `_apply_growth`: compound each balance by its monthly rate and withhold the tax on the
+   interest of Cash (`_withhold_interest_tax`). It comes after all sales of the month, so
+   these use the yearly allowance first ([etf-and-tax.md](specs/etf-and-tax.md#allowance)).
 7. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
    and cap it ([debt.md](specs/debt.md#rules)). Capping the carried state, not only
    the output row, is what stops a capped debt from compounding.
@@ -134,8 +136,8 @@ in a function). The review has to catch that.
 
 | Term | Meaning |
 |---|---|
-| **Abgeltungssteuer**, **Soli** | Flat capital-gains tax and its surcharge on ETF gains. |
-| **Sparerpauschbetrag** | Yearly tax-free allowance on capital gains. |
+| **Abgeltungssteuer**, **Soli** | Flat capital-gains tax and its surcharge on ETF gains and Cash interest. |
+| **Sparerpauschbetrag** | Yearly tax-free allowance on capital gains and interest. |
 | **Teilfreistellung** | Partial exemption of equity-fund gains. |
 | **bAV** | Betriebliche Altersvorsorge, occupational pension. |
 | **DRV** | Deutsche Rentenversicherung, the state pension. |
