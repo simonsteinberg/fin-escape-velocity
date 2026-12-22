@@ -45,7 +45,9 @@ independently**: each is its own scroll frame (`.fev-frame`), so a tall input
 column (many asset rows) does not push the chart/table out of view and the page
 never scrolls as a single block. Below 800px the two stack in one column and the
 panel scrolls as a whole. The ECharts chart is pinned to its fixed 500px height
-(`shrink-0`) so flexbox does not collapse it inside the scroll frame.
+(`shrink-0`) so flexbox does not collapse it inside the scroll frame. A button
+or control in the inputs keeps the scroll position of its frame, also when it
+rebuilds the asset rows: the new rows replace the old ones in one step.
 
 A **log-scale toggle** (a `ui.switch` next to the summary label) switches the
 capital (y) axis between a linear and a logarithmic scale live —

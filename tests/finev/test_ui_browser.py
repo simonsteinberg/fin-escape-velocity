@@ -1222,3 +1222,40 @@ def test_the_tile_reset_clears_only_its_tile(
     pension = t("tile.reset_scenario_name").format(tile=t("pension.section"))
     expect(page.get_by_role("button", name=pension)).to_be_disabled()
     page.close()
+
+
+#: Reads how far the inputs frame is scrolled.
+_INPUTS_TOP_JS = "document.querySelector('.fev-inputs').scrollTop"
+
+
+@pytest.mark.parametrize(
+    ("button", "index"),
+    [("Include in forecast", -1), ("Delete asset", 2), ("Add asset", -1)],
+)
+def test_buttons_in_the_inputs_keep_the_scroll_position(
+    browser: Browser, app_url: str, button: str, index: int
+) -> None:
+    page = _open(browser, app_url)
+    page.wait_for_timeout(300)
+    page.locator(".fev-inputs").evaluate(
+        "frame => { window.jumps = [];"
+        " frame.addEventListener('scroll', () => window.jumps.push(1)); }"
+    )
+    # Picking a type from the menu is what used to set up the jump.
+    page.get_by_role("button", name="Add asset").click()
+    page.locator(".fev-asset").last.get_by_label("Type").click()
+    page.get_by_role("option", name="Part-time income").click()
+    expect(page.locator(".fev-asset")).to_have_count(5)
+    target = page.get_by_role("button", name=button).nth(index)
+    target.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    before = page.evaluate(_INPUTS_TOP_JS)
+    assert before > 0
+    page.evaluate("window.jumps = []")
+
+    target.click()
+    page.wait_for_timeout(800)
+
+    assert page.evaluate("window.jumps") == []
+    assert page.evaluate(_INPUTS_TOP_JS) == before
+    page.close()

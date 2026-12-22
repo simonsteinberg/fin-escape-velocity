@@ -10,6 +10,10 @@ version is retired.
 
 ## [Unreleased]
 
+### Fixed
+
+- A button in an asset row, such as "Include in forecast" or "Delete asset", no longer makes the inputs panel jump up to the profile.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added

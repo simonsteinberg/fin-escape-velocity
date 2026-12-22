@@ -1213,6 +1213,7 @@ class _WealthPage:
     profile_tile: _ScenarioTile
     pension_tile: _ScenarioTile
     assets_container: ui.column
+    _assets_slot: ui.element
     summary_label: ui.label
     retirement_age_answer: ui.label
     retirement_age_note: ui.label
@@ -1879,8 +1880,16 @@ class _WealthPage:
         return [_asset_from_row(row) for row in self.asset_rows]
 
     def render_asset_rows(self) -> None:
-        """Render the asset input rows."""
-        self.assets_container.clear()
+        """Render the asset input rows.
+
+        The rows go into a fresh column that replaces the old one as a whole.
+        Clearing the rows one by one let the browser lay out the half-built
+        list, and the shorter inputs frame then jumped up (lost its scroll
+        position); a whole new subtree is attached in one step.
+        """
+        self._assets_slot.clear()
+        with self._assets_slot:
+            self.assets_container = ui.column().classes("w-full gap-2")
         self._age_dependent_notes.clear()
         self._row_tiles.clear()
         for index, row in enumerate(self.asset_rows):
@@ -2523,9 +2532,7 @@ class _WealthPage:
                             "text-xs fev-muted"
                         )
 
-                        self.assets_container = ui.column().classes(
-                            "w-full gap-2"
-                        )
+                        self._assets_slot = ui.element("div").classes("w-full")
                         self.render_asset_rows()
 
                         with ui.row().classes("gap-2"):
