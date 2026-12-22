@@ -23,18 +23,18 @@ The monthly withdrawal target in retirement and how the assets pay for it.
 2. Subtract the month's income, in this order, until nothing is left to cover:
    1. the **net state pension** and the **net VBLklassik pension**
       ([vblklassik.md](vblklassik.md#rules)),
-   2. the **net bAV income** ([bav.md](bav.md#rules)),
+   2. the **net bAV payout**, monthly or all at once ([bav.md](bav.md#rules)),
    3. the **part-time income** ([part-time-income.md](part-time-income.md#rules)),
    4. the **net inheritance** ([inheritance.md](inheritance.md#rules)),
    5. the **net Altersvorsorgedepot payout**, monthly or one-time
       ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)).
 
    What is left over is **surplus income** (see below).
-3. Determine **withdrawable** assets: ETF and Cash always; bAV only once its bAV
-   retirement age is reached. (State and VBLklassik pensions and part-time income are
+3. Determine **withdrawable** assets: ETF and Cash. (State and VBLklassik pensions and part-time income are
    not withdrawable balances; a Cash asset marked as a Notgroschen
    counts only above its buffer amount,
-   [notgroschen.md](notgroschen.md#rules), and an Altersvorsorgedepot is excluded,
+   [notgroschen.md](notgroschen.md#rules), and a bAV and an Altersvorsorgedepot pay
+   out by their own plan only, [bav.md](bav.md#rules),
    [altersvorsorgedepot.md](altersvorsorgedepot.md#rules).)
 4. **Gross up** the net target to cover ETF capital-gains tax on the taxable gains
    portion, accounting for any remaining annual allowance (`_gross_up_withdrawal`).
@@ -59,7 +59,8 @@ never lost silently:
 3. Without an active ETF, it goes to the active **Cash** assets by balance weight, but
    never to a Notgroschen.
 4. Without either, it cannot be invested. The forecast still runs and leaves this money
-   out of the wealth and of `net_cashflow`. The column `uninvested_income`
+   out of the wealth. Income from outside is then not in `net_cashflow` either. A bAV
+   payout comes out of the wealth, so there it is a negative `net_cashflow`. The column `uninvested_income`
    ([forecast.md](forecast.md#outputs)) holds the amount (if it is at least one cent
    over the whole plan), and the web app shows a
    **pop-up warning** that asks the user to create an ETF or Cash asset.
@@ -106,11 +107,12 @@ both, the warning appears and the wealth does not change.
   allocation.
 - **WDR-06** Income beyond the month's withdrawal target, monthly or one-time, repays
   debt, then goes to the active ETF assets by balance weight, or without an ETF to the
-  active regular Cash assets. This holds for the state pension, VBLklassik, bAV income,
-  part-time income, inheritance and the Altersvorsorgedepot payout.
+  active regular Cash assets. This holds for the state pension, VBLklassik, the bAV
+  payout, part-time income, inheritance and the Altersvorsorgedepot payout.
 - **WDR-07** Surplus income without an active ETF or regular Cash asset does not stop the
   forecast. It is reported in `uninvested_income` and raises neither the total nor
-  `net_cashflow`. The column is absent if there is no such income.
+  `net_cashflow`. A bAV payout without such an asset lowers both, because it leaves the
+  bAV. The column is absent if there is no such income.
 - **WDR-08** The web app then shows a pop-up warning, in English or German, that asks for
   an ETF or Cash asset. It appears once when the problem starts, and again only after the
   problem was solved and came back.

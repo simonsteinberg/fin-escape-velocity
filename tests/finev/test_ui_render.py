@@ -149,6 +149,22 @@ def test_depot_shows_lump_sum_fields_only_for_that_option() -> None:
         assert label in lump_sum
 
 
+@pytest.mark.spec("BAV-11")
+def test_bav_shows_the_end_age_only_for_the_monthly_payout() -> None:
+    bav = AssetType.BAV.value
+    monthly = _rendered_labels(type=bav, bav_strategy="monthly")
+    lump_sum = _rendered_labels(type=bav, bav_strategy="lump_sum")
+
+    for labels in (monthly, lump_sum):
+        assert "bAV retirement age" in labels
+        assert "Payout" in labels
+        assert not any("ETF share" in label for label in labels)
+        assert not any("nrealized" in label for label in labels)
+        assert not any("ax" in label.split() for label in labels)
+    assert "Payout ends at age" in monthly
+    assert "Payout ends at age" not in lump_sum
+
+
 def test_depot_row_says_where_the_one_time_payment_goes() -> None:
     depot = AssetType.ALTERSVORSORGEDEPOT.value
     text = make_translator("en")("asset.avd_lump_sum_note")
@@ -366,11 +382,11 @@ def _values_after_blur(build_ui: Callable[[], None]) -> dict[str, Any]:
         },
         {
             "type": AssetType.BAV.value,
-            "bav_strategy": BAVStrategy.TRANSFER.value,
+            "bav_strategy": BAVStrategy.LUMP_SUM.value,
         },
         {
             "type": AssetType.BAV.value,
-            "bav_strategy": BAVStrategy.INCOME.value,
+            "bav_strategy": BAVStrategy.MONTHLY.value,
         },
         {"type": AssetType.INHERITANCE.value},
         {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
@@ -427,8 +443,8 @@ _ROW_VARIANTS = [
         "notgroschen": True,
         "notgroschen_keep_inflation": True,
     },
-    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.TRANSFER.value},
-    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.INCOME.value},
+    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.LUMP_SUM.value},
+    {"type": AssetType.BAV.value, "bav_strategy": BAVStrategy.MONTHLY.value},
     {"type": AssetType.INHERITANCE.value},
     {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "points"},
     {"type": AssetType.VBL_KLASSIK.value, "vbl_input_mode": "euro"},
@@ -901,3 +917,44 @@ def test_current_value_edit_updates_the_gains_field_in_place(
         assert _in_row(page, 0, "Unrealized gains") is gains
 
     _run_on_page(monkeypatch, tmp_path, check)
+
+
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [("en", "Monthly until 85"), ("de", "Monatlich bis 85")],
+)
+@pytest.mark.spec("BAV-11")
+def test_the_bav_option_names_the_entered_end_age(
+    language: str, text: str
+) -> None:
+    row = new_asset_row() | {
+        "type": AssetType.BAV.value,
+        "bav_strategy": BAVStrategy.MONTHLY.value,
+    }
+    found: list[Any] = []
+
+    async def build() -> None:
+        client = Client(lambda: None, request=None)
+        with client:
+            refresh = _render_asset_row(
+                0,
+                row,
+                lambda *_args: None,
+                lambda *_args: None,
+                make_translator(language),
+                _ages,
+            )
+            (select,) = [
+                element
+                for element in client.elements.values()
+                if isinstance(element, ui.select)
+                and "monthly" in element.options
+            ]
+            found.append(select.options["monthly"])
+            row["bav_payout_end_age"] = 90
+            assert refresh is not None
+            refresh()
+            found.append(select.options["monthly"])
+
+    asyncio.run(build())
+    assert found == [text, text.replace("85", "90")]

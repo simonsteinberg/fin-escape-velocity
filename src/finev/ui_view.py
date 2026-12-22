@@ -27,7 +27,12 @@ from finev.cashflow import UNINVESTED_INCOME_COLUMN
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN
 from finev.greet import get_version
-from finev.models import NON_BALANCE_ASSET_TYPES, Asset, UserProfile
+from finev.models import (
+    NON_BALANCE_ASSET_TYPES,
+    Asset,
+    BAVStrategy,
+    UserProfile,
+)
 from finev.retirement import (
     WITHDRAWAL_LIMIT,
     WITHDRAWAL_STEP,
@@ -129,6 +134,43 @@ def format_currency(value: float, currency: str) -> str:
         Formatted currency string.
     """
     return f"{value:,.0f} {currency}".strip()
+
+
+def bav_text_values() -> dict[str, str]:
+    """Return the configured tax rates that the bAV texts name.
+
+    Returns:
+        Formatted percentages by placeholder name.
+    """
+    rates = get_config().bav
+    return {
+        "payout_tax": f"{rates.auszahlung_steuersatz * 100:.0f}",
+        "lump_tax": f"{rates.einmalzahlung_steuersatz * 100:.0f}",
+    }
+
+
+def bav_payout_note(
+    asset: Asset, start_age_months: int, translate: Callable[[str], str]
+) -> str:
+    """Say what happens to a bAV payout that is already due.
+
+    Args:
+        asset: The bAV asset as built from its row.
+        start_age_months: Current age in months.
+        translate: Translator mapping a catalog key to its localized text.
+
+    Returns:
+        The note, or an empty text while the payout lies ahead.
+    """
+    first_month = start_age_months + 1
+    if asset.bav_retirement_age * 12 >= first_month:
+        return ""
+    if (
+        asset.bav_strategy == BAVStrategy.MONTHLY
+        and asset.bav_payout_end_age * 12 <= first_month
+    ):
+        return translate("asset.bav_note_ended")
+    return translate("asset.bav_note_running")
 
 
 def depot_text_values() -> dict[str, str]:

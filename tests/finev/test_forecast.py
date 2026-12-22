@@ -104,16 +104,15 @@ def test_inactive_asset_is_left_out(values: dict[str, float]) -> None:
 
 
 @pytest.mark.spec("FCST-07")
-def test_inactive_asset_receives_no_transfer() -> None:
-    """Move a bAV into the active ETF only and keep the inactive column."""
+def test_inactive_asset_receives_no_payout() -> None:
+    """Pay a bAV into the active ETF only and keep the inactive column."""
     profile = UserProfile(current_age_years=66, retirement_age=67, end_age=69)
     bav = Asset(
         "bAV",
         AssetType.BAV,
         12_000.0,
-        bav_strategy=BAVStrategy.TRANSFER,
+        bav_strategy=BAVStrategy.LUMP_SUM,
         bav_retirement_age=67,
-        bav_transfer_etf_ratio=1.0,
     )
     etf = Asset("ETF", AssetType.ETF, 0.0)
     off = Asset("Off", AssetType.ETF, 0.0, active=False)
@@ -555,175 +554,6 @@ def test_non_etf_withdrawal_has_no_tax() -> None:
 
     assert result.loc[1, "taxes"] == pytest.approx(0.0)
     assert result.loc[1, "net_cashflow"] == pytest.approx(-500.0)
-
-
-@pytest.mark.spec("BAV-01", "BAV-02")
-def test_bav_transfer_moves_balance_to_targets_and_taxes_gains() -> None:
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=67,
-        end_age=68,
-        average_inflation_rate=0.0,
-    )
-    assets = [
-        Asset(
-            name="bAV",
-            asset_type=AssetType.BAV,
-            current_value=100_000.0,
-            initial_cost_basis=60_000.0,
-            annual_gain_rate=0.0,
-            monthly_contribution=0.0,
-            bav_strategy=BAVStrategy.TRANSFER,
-            bav_retirement_age=67,
-            bav_transfer_etf_ratio=0.75,
-        ),
-        Asset(
-            name="ETF",
-            asset_type=AssetType.ETF,
-            current_value=0.0,
-            annual_gain_rate=0.0,
-            monthly_contribution=0.0,
-        ),
-        Asset(
-            name="Cash",
-            asset_type=AssetType.CASH,
-            current_value=0.0,
-            annual_gain_rate=0.0,
-            monthly_contribution=0.0,
-        ),
-    ]
-    withdrawal = WithdrawalPlan(monthly_withdrawal=0.0)
-
-    result = forecast_wealth(
-        profile=profile, assets=assets, withdrawal=withdrawal
-    )
-
-    start_months = 67 * 12
-    end_months = (67 + 1) * 12 - 1
-    age_months = start_months + 1
-    remaining_months = end_months - age_months + 1
-    transfer_fraction = 1 / remaining_months
-
-    config = get_config()
-    gross_transfer = 100_000.0 * transfer_fraction
-    gains = 40_000.0 * transfer_fraction
-    expected_tax = gains * config.capital_gains_tax_rate
-    expected_net = gross_transfer - expected_tax
-    expected_etf = expected_net * 0.75
-    expected_cash = expected_net * 0.25
-    expected_bav = 100_000.0 - gross_transfer
-
-    assert result.loc[1, "bAV"] == pytest.approx(expected_bav)
-    assert result.loc[1, "ETF"] == pytest.approx(expected_etf)
-    assert result.loc[1, "Cash"] == pytest.approx(expected_cash)
-    assert result.loc[1, "taxes"] == pytest.approx(expected_tax)
-    assert result.loc[1, "net_cashflow"] == pytest.approx(-expected_tax)
-
-
-@pytest.mark.spec("BAV-02", "FCST-02", "FCST-06")
-def test_bav_income_grows_before_withdraw_start_age() -> None:
-    """bAV INCOME balance compounds at annual_gain_rate before bav_retirement_age."""
-    profile = UserProfile(
-        current_age_years=62,
-        retirement_age=62,
-        end_age=63,
-        average_inflation_rate=0.0,
-    )
-    asset = Asset(
-        name="bAV",
-        asset_type=AssetType.BAV,
-        current_value=100_000.0,
-        annual_gain_rate=0.12,
-        monthly_contribution=0.0,
-        bav_strategy=BAVStrategy.INCOME,
-        bav_retirement_age=67,
-    )
-    withdrawal = WithdrawalPlan(monthly_withdrawal=0.0)
-
-    result = forecast_wealth(
-        profile=profile, assets=[asset], withdrawal=withdrawal
-    )
-
-    monthly_rate = (1 + 0.12) ** (1 / 12) - 1
-    expected_balance = 100_000.0 * (1 + monthly_rate)
-
-    # Balance must grow — income not yet active before withdraw start age
-    assert result.loc[1, "bAV"] == pytest.approx(expected_balance)
-    assert result.loc[1, "net_cashflow"] == pytest.approx(0.0)
-    assert result.loc[1, "taxes"] == pytest.approx(0.0)
-
-
-@pytest.mark.spec("BAV-01", "BAV-02")
-def test_bav_income_pays_from_withdraw_start_age() -> None:
-    """bAV INCOME pays monthly gains and freezes balance once withdraw start age is reached."""
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=62,
-        end_age=68,
-        average_inflation_rate=0.0,
-    )
-    asset = Asset(
-        name="bAV",
-        asset_type=AssetType.BAV,
-        current_value=100_000.0,
-        annual_gain_rate=0.12,
-        monthly_contribution=0.0,
-        bav_strategy=BAVStrategy.INCOME,
-        bav_retirement_age=67,
-    )
-    withdrawal = WithdrawalPlan(monthly_withdrawal=0.0)
-
-    result = forecast_wealth(
-        profile=profile, assets=[asset], withdrawal=withdrawal
-    )
-
-    config = get_config()
-    monthly_rate = (1 + 0.12) ** (1 / 12) - 1
-    expected_gain = 100_000.0 * monthly_rate
-    expected_tax = expected_gain * config.capital_gains_tax_rate
-    expected_net = expected_gain - expected_tax
-
-    # Balance must stay flat — all gain paid as income
-    assert result.loc[1, "bAV"] == pytest.approx(100_000.0)
-    assert result.loc[1, "taxes"] == pytest.approx(expected_tax)
-    # Without a withdrawal, an ETF or Cash nothing can receive the payout.
-    assert result.loc[1, "net_cashflow"] == pytest.approx(0.0)
-    assert result.loc[1, "uninvested_income"] == pytest.approx(expected_net)
-
-
-@pytest.mark.spec("BAV-01", "BAV-02")
-def test_bav_income_pays_monthly_gains_after_retirement() -> None:
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=67,
-        end_age=68,
-        average_inflation_rate=0.0,
-    )
-    asset = Asset(
-        name="bAV",
-        asset_type=AssetType.BAV,
-        current_value=120_000.0,
-        annual_gain_rate=0.12,
-        monthly_contribution=0.0,
-        bav_strategy=BAVStrategy.INCOME,
-    )
-    withdrawal = WithdrawalPlan(monthly_withdrawal=0.0)
-
-    result = forecast_wealth(
-        profile=profile, assets=[asset], withdrawal=withdrawal
-    )
-
-    config = get_config()
-    monthly_rate = (1 + 0.12) ** (1 / 12) - 1
-    expected_gain = 120_000.0 * monthly_rate
-    expected_tax = expected_gain * config.capital_gains_tax_rate
-    expected_net = expected_gain - expected_tax
-
-    assert result.loc[1, "bAV"] == pytest.approx(120_000.0)
-    assert result.loc[1, "taxes"] == pytest.approx(expected_tax)
-    # Without a withdrawal, an ETF or Cash nothing can receive the payout.
-    assert result.loc[1, "net_cashflow"] == pytest.approx(0.0)
-    assert result.loc[1, "uninvested_income"] == pytest.approx(expected_net)
 
 
 @pytest.mark.spec("PENS-01", "PENS-02", "PENS-03")
@@ -1817,36 +1647,23 @@ def test_notgroschen_takes_contributions_before_retirement() -> None:
 
 
 @pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_is_not_a_bav_transfer_target() -> None:
-    """Refuse to park a bAV transfer in the untouchable buffer."""
-    profile = UserProfile(current_age_years=60, retirement_age=67, end_age=68)
-    etf = Asset(
-        name="ETF",
-        asset_type=AssetType.ETF,
-        current_value=1_000.0,
-        monthly_contribution=0.0,
-    )
-    bav = Asset(
-        name="bAV",
-        asset_type=AssetType.BAV,
-        current_value=10_000.0,
-        monthly_contribution=0.0,
-        bav_strategy=BAVStrategy.TRANSFER,
-        bav_retirement_age=67,
-        bav_transfer_etf_ratio=0.5,
-    )
+def test_notgroschen_receives_no_bav_payout() -> None:
+    """Leave a payout uninvested rather than park it in the buffer."""
+    profile = UserProfile(current_age_years=66, retirement_age=67, end_age=68)
+    bav = Asset("bAV", AssetType.BAV, 10_000.0, annual_gain_rate=0.0)
     buffer_ = Asset(
         name="Notgroschen",
         asset_type=AssetType.CASH,
         current_value=5_000.0,
-        monthly_contribution=0.0,
+        annual_gain_rate=0.0,
         notgroschen=True,
     )
 
-    with pytest.raises(
-        ValueError, match="bAV transfer requires at least one Cash asset"
-    ):
-        forecast_wealth(profile=profile, assets=[etf, bav, buffer_])
+    result = forecast_wealth(profile, [bav, buffer_])
+
+    assert (result["Notgroschen"] == 5_000.0).all()
+    assert result.loc[12, "bAV"] == 0.0
+    assert result.loc[12, "uninvested_income"] == pytest.approx(7_000.0)
 
 
 @pytest.mark.spec("NOTG-03")
@@ -2056,7 +1873,6 @@ def test_notgroschen_refill_is_full_or_skipped_and_never_borrows(
             notgroschen=True,
             notgroschen_target=300_000.0,
         )
-        # A bAV transfer needs an ETF and a regular Cash asset as targets.
         cash = Asset("Cash", AssetType.CASH, 0.0, annual_gain_rate=0.0)
         plan = WithdrawalPlan(monthly_withdrawal=rng.choice([0.0, 500.0]))
         forecast_wealth(profile, [*sources, cash, buffer_], plan)

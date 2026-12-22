@@ -13,8 +13,8 @@ left. Check it against `forecast_wealth` before you change it.
    proceeds are credited here; in retirement step 2 uses them.
 2. `_apply_contributions` and `_apply_pre_retirement_income` (pensions and part-time
    income) *(before retirement)*; `_settle_depot_year` and `_apply_depot_payout` for an
-   Altersvorsorgedepot (both phases); `_apply_bav_income` *(in retirement)*: the monthly
-   gains of an INCOME bAV (freezes its principal); `_apply_withdrawal` *(in retirement)*,
+   Altersvorsorgedepot and `_apply_bav_payout` (both phases), whose net payouts
+   `_credit_payout` invests *(before retirement)*; `_apply_withdrawal` *(in retirement)*,
    which uses all income of the month first and credits the surplus
    ([withdrawals.md](specs/withdrawals.md#surplus-income)). An Altersvorsorgedepot
    contribution after retirement and its year settlement run after step 5 instead
@@ -27,10 +27,8 @@ left. Check it against `forecast_wealth` before you change it.
    buffer from the ETFs up to its buffer amount.
 5. `_apply_investments`: pay for a purchase due this month and service a financed
    investment loan. Debt caused here is repaid from the next month on.
-6. `_apply_bav_transfer`: move an in-window slice of each TRANSFER bAV to ETF/Cash. The
-   money arrives after step 3, so it repays debt one month later.
-7. `_apply_growth`: compound each balance by its monthly rate (frozen assets skipped).
-8. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
+6. `_apply_growth`: compound each balance by its monthly rate.
+7. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
    and cap it ([debt.md](specs/debt.md#rules)). Capping the carried state, not only
    the output row, is what stops a capped debt from compounding.
 
@@ -50,6 +48,9 @@ left. Check it against `forecast_wealth` before you change it.
 - `_credit_to_portfolio` is the one place that hands money to the user: it repays debt
   and invests the rest. It returns what it could not place, so that the caller reports
   it as uninvested instead of losing it.
+- `altersvorsorge.plan_instalment` is the monthly payout plan that an
+  Altersvorsorgedepot and a bAV share. `_bav_payout_tax` is the only place that taxes a
+  bAV payout.
 - Every step books what it moves into `state.flows` (`cashflow.MonthFlows`). A new step
   or a new kind of payment needs its booking there, or the check of
   [cashflow.md](specs/cashflow.md#rules) fails. Book the amount where the money moves

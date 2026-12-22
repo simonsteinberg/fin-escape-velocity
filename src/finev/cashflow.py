@@ -27,28 +27,30 @@ class MonthFlows:
         target: The inflated withdrawal target.
         state_pension: Used part of the net state pension.
         vbl_pension: Used part of the net VBLklassik pensions.
-        bav_income: Used part of the net gains paid out by a bAV.
+        bav_payout: Used part of the net payout of the bAVs.
         part_time_income: Used part of the part-time income.
         inheritance: Used part of the net inheritance.
         depot_payout: Used part of the net Altersvorsorgedepot payout.
         from_etf: Drawn from ETF assets, less ``sale_tax``.
         from_cash: Drawn from Cash assets, also from a Notgroschen.
-        from_bav: Drawn from the capital of a bAV.
         borrowed: What nothing could cover.
         sale_tax: Tax on the ETF sale for the living costs.
         surplus_repaid: Surplus income that repaid debt.
         surplus_invested: Surplus income that was invested.
-        income_received: All net income of the month except a depot payout,
-            booked where it is earned, before anything is done with it.
+        income_received: All net income of the month from outside the
+            portfolio, so without :data:`PAYOUT_SOURCES`, booked where it is
+            earned, before anything is done with it.
         contributions: Paid in from outside before retirement.
         income_added: Income from outside the portfolio that was invested or
             repaid debt.
+        uninvested_payout: Net bAV payout that no asset could receive. It
+            leaves the wealth.
         depot_subsidy: State support of an Altersvorsorgedepot.
-        growth: Gains and losses of all balances. The gains of a bAV that are
-            paid out are income instead.
+        growth: Gains and losses of all balances.
         purchases: Prices of the planned purchases, paid or financed.
         tax_on_income: The part of the month's taxes that is withheld from
-            income before it arrives (bAV income, inheritance).
+            income from outside the portfolio before it arrives
+            (inheritance).
         loan_interest: Interest on the loans of financed purchases.
         debt_interest: Interest on debt.
         debt_written_off: Debt above the Privatinsolvenz floor.
@@ -57,13 +59,12 @@ class MonthFlows:
     target: float = 0.0
     state_pension: float = 0.0
     vbl_pension: float = 0.0
-    bav_income: float = 0.0
+    bav_payout: float = 0.0
     part_time_income: float = 0.0
     inheritance: float = 0.0
     depot_payout: float = 0.0
     from_etf: float = 0.0
     from_cash: float = 0.0
-    from_bav: float = 0.0
     borrowed: float = 0.0
     sale_tax: float = 0.0
     surplus_repaid: float = 0.0
@@ -71,6 +72,7 @@ class MonthFlows:
     income_received: float = 0.0
     contributions: float = 0.0
     income_added: float = 0.0
+    uninvested_payout: float = 0.0
     depot_subsidy: float = 0.0
     growth: float = 0.0
     purchases: float = 0.0
@@ -84,13 +86,16 @@ class MonthFlows:
 INCOME_SOURCES = (
     "state_pension",
     "vbl_pension",
-    "bav_income",
+    "bav_payout",
     "part_time_income",
     "inheritance",
     "depot_payout",
 )
+#: The income that comes out of the user's own assets, so that spending it
+#: lowers the wealth.
+PAYOUT_SOURCES = ("bav_payout", "depot_payout")
 #: What covers the need that the income leaves open.
-ASSET_SOURCES = ("from_etf", "from_cash", "from_bav", "borrowed")
+ASSET_SOURCES = ("from_etf", "from_cash", "borrowed")
 #: Everything that pays for the living costs.
 SOURCES = (*INCOME_SOURCES, *ASSET_SOURCES)
 
@@ -102,7 +107,9 @@ RECONCILIATION_SIGNS = {
     "depot_subsidy": 1,
     "growth": 1,
     "living_costs": -1,
+    "bav_payout": -1,
     "depot_payout": -1,
+    "uninvested_payout": -1,
     "purchases": -1,
     "taxes_on_assets": -1,
     "loan_interest": -1,
@@ -155,18 +162,18 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         One row per month after the first: ``age_years``, ``opening`` and
         ``closing`` total, the components of :data:`RECONCILIATION_SIGNS`
         with their sign, the ``difference`` that they leave unexplained, and
-        the ``lost_income``: received, but neither spent on living costs nor
-        credited nor reported as uninvested. Such income never reaches the
-        total, so ``difference`` cannot show it.
+        the ``lost_income``: received from outside, but neither spent on
+        living costs nor credited nor reported as uninvested. Such income
+        never reaches the total, so ``difference`` cannot show it.
     """
     living_costs = cashflow[list(ASSET_SOURCES)].sum(axis="columns")
     amounts = cashflow.assign(
         living_costs=living_costs,
         taxes_on_assets=cashflow["taxes"] - cashflow["tax_on_income"],
     )
-    # A depot payout comes out of the total, so ``difference`` covers it.
+    # A payout comes out of the total, so ``difference`` covers it.
     spent_income = cashflow[
-        [source for source in INCOME_SOURCES if source != "depot_payout"]
+        [source for source in INCOME_SOURCES if source not in PAYOUT_SOURCES]
     ].sum(axis="columns")
     signs = pd.Series(RECONCILIATION_SIGNS)
     components = amounts[list(signs.index)] * signs
@@ -180,7 +187,7 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         lost_income=cashflow["income_received"]
         - spent_income
         - cashflow["income_added"]
-        - cashflow[UNINVESTED_INCOME_COLUMN],
+        - (cashflow[UNINVESTED_INCOME_COLUMN] - cashflow["uninvested_payout"]),
     ).iloc[1:]
 
 

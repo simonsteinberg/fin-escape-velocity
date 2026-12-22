@@ -425,10 +425,15 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
                     f"Asset '{asset.name}' bAV retirement age must be "
                     "non-negative"
                 )
-            if not 0 <= asset.bav_transfer_etf_ratio <= 1:
+            if (
+                asset.active
+                and asset.bav_strategy == BAVStrategy.MONTHLY
+                and asset.bav_payout_end_age <= asset.bav_retirement_age
+            ):
                 raise ValueError(
-                    f"Asset '{asset.name}' bAV transfer ETF ratio must be "
-                    "between 0 and 1"
+                    f"Asset '{asset.name}' bAV payout end age "
+                    f"({asset.bav_payout_end_age}) must be greater than the "
+                    f"bAV retirement age ({asset.bav_retirement_age})"
                 )
 
     return assets_list
@@ -704,6 +709,26 @@ class _DepotPlan:
 
 
 @dataclass(frozen=True)
+class _BavPlan:
+    """The payout of one active bAV with its resolved timeline.
+
+    Attributes:
+        index: Position of the bAV in the run's asset list.
+        contribution_stop: Age in months from which nothing is paid in.
+        payout_start: Age in months of the first payout in this forecast.
+        payout_end: Age in months at which the balance is used up. A payout
+            at once is a plan of one month.
+        kind: Kind of the payout, which decides about its tax.
+    """
+
+    index: int
+    contribution_stop: int
+    payout_start: int
+    payout_end: int
+    kind: BAVStrategy
+
+
+@dataclass(frozen=True)
 class _EngineParams:
     """Immutable per-run context shared by every monthly step.
 
@@ -736,10 +761,11 @@ class _EngineParams:
     investment_plans: list[_InvestmentPlan]
     # The active Altersvorsorgedepot, if there is one.
     depot: _DepotPlan | None
+    # The payout of every active bAV.
+    bav_plans: list[_BavPlan]
     etf_tax_rate: float
     etf_taxable_share: float
     etf_annual_allowance: float
-    bav_tax_rate: float
     debt_monthly_rate: float
     insolvency_floor: float
 
@@ -773,6 +799,8 @@ class _MonthlyState:
     # index; entries appear in the purchase month and are dropped to zero once
     # the loan is repaid.
     loan_balances: dict[int, float] = field(default_factory=dict)
+    # Monthly payout of each bAV as fixed at its last review, by asset index.
+    bav_instalments: dict[int, float] = field(default_factory=dict)
     debt: float = 0.0
     borrowed_living_costs: float = 0.0
     taxes: float = 0.0
@@ -865,6 +893,40 @@ def _build_depot_plan(
     )
 
 
+def _build_bav_plans(
+    metadata: ForecastMetadata, assets_list: list[Asset]
+) -> list[_BavPlan]:
+    """Resolve the payout of every active bAV.
+
+    A payout that is already due begins in the first simulated month. If its
+    end age has passed as well, no month is left for a monthly payout, so the
+    whole balance is paid out at once instead of staying locked forever.
+    """
+    plans = []
+    for index, asset in enumerate(assets_list):
+        if asset.asset_type != AssetType.BAV or not asset.active:
+            continue
+        planned_start = asset.bav_retirement_age * 12
+        # Month 0 is only the seeded state, so nothing can be paid out there.
+        start = max(planned_start, metadata.start_age_months + 1)
+        end = asset.bav_payout_end_age * 12
+        kind = BAVStrategy(asset.bav_strategy)
+        if kind == BAVStrategy.LUMP_SUM or end <= start:
+            kind, end = BAVStrategy.LUMP_SUM, start + 1
+        plans.append(
+            _BavPlan(
+                index=index,
+                contribution_stop=min(
+                    planned_start, metadata.retirement_age_months
+                ),
+                payout_start=start,
+                payout_end=end,
+                kind=kind,
+            )
+        )
+    return plans
+
+
 def _part_time_incomes(
     metadata: ForecastMetadata,
     assets_list: list[Asset],
@@ -916,17 +978,17 @@ def _build_engine_params(
     """Build the immutable per-run context and validate cross-asset rules.
 
     Raises:
-        ValueError: If a bAV transfer or a part-time income lacks a required
-            ETF or Cash target, or the Altersvorsorgedepot cannot be run (see
+        ValueError: If a part-time income lacks a required ETF or Cash
+            target, or the Altersvorsorgedepot cannot be run (see
             :func:`_build_depot_plan`).
     """
-    # Only consider active assets for allocation targets and transfer checks.
+    # Only consider active assets for allocation targets.
     etf_indices = [
         index
         for index, asset in enumerate(assets_list)
         if asset.asset_type == AssetType.ETF and asset.active
     ]
-    # A Notgroschen is left out of the Cash target pool: a bAV transfer,
+    # A Notgroschen is left out of the Cash target pool: a bAV payout,
     # pension income or inheritance proceeds below its buffer amount could not
     # be withdrawn again. Only contributions and refills pay into it.
     cash_indices = [
@@ -935,13 +997,6 @@ def _build_engine_params(
         if asset.asset_type == AssetType.CASH
         and asset.active
         and not asset.notgroschen
-    ]
-    transfer_assets = [
-        asset
-        for asset in assets_list
-        if asset.asset_type == AssetType.BAV
-        and asset.active
-        and BAVStrategy(asset.bav_strategy) == BAVStrategy.TRANSFER
     ]
     inheritance_events: list[tuple[int, float, InheritanceRelationship]] = [
         (
@@ -979,18 +1034,6 @@ def _build_engine_params(
         and asset.active
         and asset.investment_amount > 0
     ]
-    if transfer_assets:
-        if (
-            any(asset.bav_transfer_etf_ratio > 0 for asset in transfer_assets)
-            and not etf_indices
-        ):
-            raise ValueError("bAV transfer requires at least one ETF asset")
-        if (
-            any(asset.bav_transfer_etf_ratio < 1 for asset in transfer_assets)
-            and not cash_indices
-        ):
-            raise ValueError("bAV transfer requires at least one Cash asset")
-
     # Pre-retirement state pension is invested in the asset with the highest
     # annual gain rate: an ETF if any exist, otherwise a Cash asset. Ties resolve
     # to the lowest index. This target is fixed for the whole run.
@@ -1033,10 +1076,10 @@ def _build_engine_params(
             config,
             has_credit_target=bool(etf_indices or cash_indices),
         ),
+        bav_plans=_build_bav_plans(metadata, assets_list),
         etf_tax_rate=config.capital_gains_tax_rate,
         etf_taxable_share=config.etf.taxable_share,
         etf_annual_allowance=config.etf.steuerfreibetrag_euro,
-        bav_tax_rate=config.capital_gains_tax_rate,
         debt_monthly_rate=annual_to_monthly_rate(profile.debt_interest_rate),
         insolvency_floor=config.insolvency.schwelle_euro,
     )
@@ -1153,7 +1196,8 @@ def _apply_contributions(
     amount is floored at zero, so a paying-in asset can never pay out here.
     An Altersvorsorgedepot takes no more than its legal yearly maximum and
     nothing once its payout has begun. Its adaption steps with the
-    contribution year, so that one year never mixes two amounts.
+    contribution year, so that one year never mixes two amounts. A bAV takes
+    nothing from its payout start on either.
     """
     months_run = age_months - params.metadata.start_age_months
     years_elapsed = months_run // 12
@@ -1176,6 +1220,9 @@ def _apply_contributions(
             if age_months < depot.contribution_stop
             else 0.0
         )
+    for plan in params.bav_plans:
+        if age_months >= plan.contribution_stop:
+            contributions[plan.index] = 0.0
     state.balances = [
         balance + contribution
         for balance, contribution in zip(
@@ -1401,6 +1448,72 @@ def _apply_depot_payout(
     )
 
 
+def _bav_payout_tax(gross: float, kind: BAVStrategy) -> float:
+    """Return the tax on a bAV payout.
+
+    The whole payout is taxable, not only its gains. The flat rates of
+    ``config.json`` are planning assumptions (``docs/specs/bav.md``).
+
+    Args:
+        gross: The gross payout.
+        kind: Whether it is a monthly payout or the whole balance at once.
+
+    Returns:
+        The tax that is withheld from the payout.
+    """
+    rates = get_config().bav
+    return gross * (
+        rates.auszahlung_steuersatz
+        if kind == BAVStrategy.MONTHLY
+        else rates.einmalzahlung_steuersatz
+    )
+
+
+def _apply_bav_payout(
+    params: _EngineParams, state: _MonthlyState, age_months: int
+) -> float:
+    """Take this month's payout out of every bAV that is due.
+
+    Returns:
+        The net payout, which the caller must pass on: towards the withdrawal
+        need in retirement, otherwise to the other assets.
+    """
+    net_payout = 0.0
+    for plan in params.bav_plans:
+        if not plan.payout_start <= age_months < plan.payout_end:
+            continue
+        balance = state.balances[plan.index]
+        state.bav_instalments[plan.index], gross = plan_instalment(
+            balance,
+            age_months,
+            plan.payout_start,
+            plan.payout_end,
+            state.bav_instalments.get(plan.index),
+        )
+        if gross <= 0:
+            continue
+        tax = _bav_payout_tax(gross, plan.kind)
+        state.balances[plan.index] = balance - gross
+        state.cost_bases[plan.index] *= 1 - gross / balance
+        state.taxes += tax
+        net_payout += gross - tax
+    return net_payout
+
+
+def _credit_payout(
+    params: _EngineParams, state: _MonthlyState, amount: float
+) -> None:
+    """Credit a net depot or bAV payout before retirement.
+
+    Moving it to another asset is no cashflow. What no asset can receive
+    leaves the wealth, so it is booked as paid out to the user.
+    """
+    uninvested = amount - sum(_credit_to_portfolio(params, state, amount))
+    state.uninvested_income += uninvested
+    state.net_cashflow -= uninvested
+    state.flows.uninvested_payout += uninvested
+
+
 def _buffer_amount(
     params: _EngineParams, asset: Asset, age_months: int
 ) -> float:
@@ -1441,22 +1554,14 @@ def _withdrawable_balances(
 ) -> dict[int, float]:
     """Return what a draw may take from each withdrawable asset, by index.
 
-    ETFs and Cash are always withdrawable; bAV becomes withdrawable once its
-    configured bAV retirement age has been reached. An Altersvorsorgedepot is
-    never withdrawable: it pays out by its own plan only. For a Notgroschen
-    see :func:`_available_balance`.
+    Only ETFs and Cash are withdrawable. A bAV and an Altersvorsorgedepot pay
+    out by their own plan only. For a Notgroschen see
+    :func:`_available_balance`.
     """
     return {
         i: _available_balance(params, state, i, age_months)
         for i, asset in enumerate(params.assets_list)
-        if asset.active
-        and (
-            asset.asset_type in (AssetType.ETF, AssetType.CASH)
-            or (
-                asset.asset_type == AssetType.BAV
-                and age_months >= asset.bav_retirement_age * 12
-            )
-        )
+        if asset.active and asset.asset_type in (AssetType.ETF, AssetType.CASH)
     }
 
 
@@ -1523,7 +1628,7 @@ def _apply_withdrawal(
     state: _MonthlyState,
     age_months: int,
     *,
-    bav_income: float,
+    bav_payout: float,
     inheritance: float,
     depot_payout: float,
 ) -> None:
@@ -1533,15 +1638,16 @@ def _apply_withdrawal(
     What the target leaves over is credited to the portfolio; whatever remains
     open is drawn from the withdrawable assets by :func:`_draw_from_assets`.
 
-    Income from outside the portfolio (everything but the depot payout) that
-    is spent here never touches it, so only the credited rest appears in
-    ``net_cashflow``.
+    Income from outside the portfolio (everything but the bAV and the depot
+    payout) that is spent here never touches it, so only the credited rest
+    appears in ``net_cashflow``. The two payouts come out of the portfolio:
+    there the spent part appears, and what no asset can receive.
 
     Args:
         params: Immutable per-run context.
         state: Mutable monthly state.
         age_months: Age in months for the current forecast month.
-        bav_income: Net gains paid out by INCOME bAVs this month.
+        bav_payout: Net payout of all bAVs this month.
         inheritance: Net proceeds of the inheritances due this month.
         depot_payout: Net payout of an Altersvorsorgedepot this month.
     """
@@ -1568,7 +1674,7 @@ def _apply_withdrawal(
     income = (
         state_pension
         + vbl_pension
-        + bav_income
+        + bav_payout
         + part_time_income
         + inheritance
     )
@@ -1577,17 +1683,26 @@ def _apply_withdrawal(
     need = target - income_spent
     depot_spent = min(depot_payout, need)
     need -= depot_spent
-    state.net_cashflow -= depot_spent
+    bav_spent = min(bav_payout, max(target - state_pension - vbl_pension, 0.0))
+    state.net_cashflow -= bav_spent + depot_spent
 
     repaid = invested = 0.0
     surplus = surplus_income + depot_payout - depot_spent
     if surplus > 0:
         repaid, invested = _credit_to_portfolio(params, state, surplus)
-        # Never depot money: a depot is refused without an asset for it.
         uninvested = surplus - repaid - invested
+        # Income from outside is credited first, so a payout is the first to
+        # stay without an asset.
+        bav_left = bav_payout - bav_spent
+        payout_left = bav_left + depot_payout - depot_spent
+        uninvested_payout = min(uninvested, payout_left)
+        income_added = (
+            surplus_income - bav_left - (uninvested - uninvested_payout)
+        )
         state.uninvested_income += uninvested
-        state.net_cashflow += surplus_income - uninvested
-        state.flows.income_added += surplus_income - uninvested
+        state.net_cashflow += income_added - uninvested_payout
+        state.flows.income_added += income_added
+        state.flows.uninvested_payout += uninvested_payout
     balances_before, taxes_before = state.balances, state.taxes
     borrowed = (
         _draw_from_assets(params, state, need, age_months) if need > 0 else 0.0
@@ -1601,7 +1716,7 @@ def _apply_withdrawal(
     (
         flows.state_pension,
         flows.vbl_pension,
-        flows.bav_income,
+        flows.bav_payout,
         flows.part_time_income,
         flows.inheritance,
     ) = _spend_in_order(
@@ -1609,7 +1724,7 @@ def _apply_withdrawal(
         (
             state_pension,
             vbl_pension,
-            bav_income,
+            bav_payout,
             part_time_income,
             inheritance,
         ),
@@ -1620,7 +1735,7 @@ def _apply_withdrawal(
     flows.borrowed = borrowed
     flows.sale_tax = state.taxes - taxes_before
     # A sale replaces the list of balances, so the old one is still intact.
-    drawn = {AssetType.ETF: 0.0, AssetType.CASH: 0.0, AssetType.BAV: 0.0}
+    drawn = {AssetType.ETF: 0.0, AssetType.CASH: 0.0}
     for asset, before, after in zip(
         params.assets_list, balances_before, state.balances, strict=True
     ):
@@ -1629,7 +1744,6 @@ def _apply_withdrawal(
     # Only the ETF part of a sale is taxed.
     flows.from_etf = drawn[AssetType.ETF] - flows.sale_tax
     flows.from_cash = drawn[AssetType.CASH]
-    flows.from_bav = drawn[AssetType.BAV]
 
 
 def _spend_in_order(need: float, amounts: Iterable[float]) -> list[float]:
@@ -1897,116 +2011,24 @@ def _apply_notgroschen_topup(
         # The sale books its proceeds as money leaving the portfolio, but a
         # refill only moves them between the user's own assets, so that entry
         # is reversed: net cashflow must show the month's actual spending, not
-        # the internal transfer. Any tax the sale incurred stays in ``taxes``,
-        # the same split the bAV transfer uses.
+        # the internal transfer. Any tax the sale incurred stays in ``taxes``.
         state.net_cashflow += raised
         state.balances[index] += raised
         state.cost_bases[index] += raised
 
 
-def _apply_bav_transfer(
-    params: _EngineParams,
-    state: _MonthlyState,
-    age_months: int,
-) -> None:
-    """Transfer a slice of each bAV (TRANSFER) balance to ETF/Cash.
-
-    The transfer is spread across the 12 months of the bAV retirement year.
-    """
-    for index, asset in enumerate(params.assets_list):
-        if not asset.active:
-            continue
-        if not (
-            asset.asset_type == AssetType.BAV
-            and BAVStrategy(asset.bav_strategy) == BAVStrategy.TRANSFER
-        ):
-            continue
-        start_months = asset.bav_retirement_age * 12
-        end_months = (asset.bav_retirement_age + 1) * 12 - 1
-        if not (start_months <= age_months <= end_months):
-            continue
-        remaining_months = end_months - age_months + 1
-        if remaining_months <= 0:
-            continue
-        transfer_fraction = 1 / remaining_months
-        gross_transfer = state.balances[index] * transfer_fraction
-        if gross_transfer <= 0:
-            continue
-        cost_basis_transfer = state.cost_bases[index] * transfer_fraction
-        gains = gross_transfer - cost_basis_transfer
-        tax = params.bav_tax_rate * max(gains, 0.0)
-        state.taxes += tax
-        state.net_cashflow -= tax
-        net_transfer = gross_transfer - tax
-        etf_amount = net_transfer * asset.bav_transfer_etf_ratio
-        cash_amount = net_transfer - etf_amount
-        for target_index, allocation in _allocate_amount(
-            etf_amount, params.etf_indices, state.balances
-        ):
-            state.balances[target_index] += allocation
-            state.cost_bases[target_index] += allocation
-        for target_index, allocation in _allocate_amount(
-            cash_amount, params.cash_indices, state.balances
-        ):
-            state.balances[target_index] += allocation
-            state.cost_bases[target_index] += allocation
-        state.balances[index] -= gross_transfer
-        state.cost_bases[index] = max(
-            state.cost_bases[index] - cost_basis_transfer, 0.0
-        )
-
-
-def _apply_bav_income(
-    params: _EngineParams,
-    state: _MonthlyState,
-    age_months: int,
-) -> tuple[float, set[int]]:
-    """Pay out the monthly gains of the income-strategy bAV assets.
-
-    Runs before anything is drawn from the bAV, so the gain is that of the
-    balance at the start of the month.
-
-    Returns:
-        The net payout, which the caller must pass on to the withdrawal, and
-        the indices whose balance must not compound this month (income bAV
-        freezes its principal once payouts have begun).
-    """
-    net_income = 0.0
-    frozen_indices: set[int] = set()
-    for index, asset in enumerate(params.assets_list):
-        if not asset.active:
-            continue
-        if (
-            asset.asset_type == AssetType.BAV
-            and BAVStrategy(asset.bav_strategy) == BAVStrategy.INCOME
-            and age_months >= asset.bav_retirement_age * 12
-        ):
-            monthly_gain = state.balances[index] * params.monthly_rates[index]
-            if monthly_gain > 0:
-                tax = monthly_gain * params.bav_tax_rate
-                state.taxes += tax
-                state.flows.tax_on_income += tax
-                net_income += monthly_gain - tax
-                state.flows.income_received += monthly_gain - tax
-            frozen_indices.add(index)
-    return net_income, frozen_indices
-
-
 def _apply_growth(
     params: _EngineParams,
     state: _MonthlyState,
-    frozen_indices: set[int],
 ) -> None:
-    """Compound each balance by its monthly rate, skipping frozen assets."""
+    """Compound each balance by its monthly rate."""
     if state.records_flows:
         state.flows.growth = sum(
             balance * params.monthly_rates[i]
             for i, balance in enumerate(state.balances)
-            if i not in frozen_indices
         )
     state.balances = [
-        balance
-        * (1 + (0.0 if i in frozen_indices else params.monthly_rates[i]))
+        balance * (1 + params.monthly_rates[i])
         for i, balance in enumerate(state.balances)
     ]
 
@@ -2098,9 +2120,8 @@ def _simulate(
     """Run the monthly pipeline and hand over the state after every month.
 
     The monthly timeline is an ordered pipeline of per-month steps (inheritance,
-    contributions or bAV income and withdrawal, debt repayment, bAV transfer,
-    growth); each step is a small function operating on the shared
-    :class:`_MonthlyState`.
+    contributions, payouts, withdrawal, debt repayment, purchases, growth);
+    each step is a small function operating on the shared :class:`_MonthlyState`.
 
     Args:
         profile: User profile values for the forecast.
@@ -2158,21 +2179,18 @@ def _simulate(
             if not pays_in_late:
                 _settle_depot_year(params, state, age_months)
             depot_payout = _apply_depot_payout(params, state, age_months)
-            frozen_indices: set[int] = set()
+            bav_payout = _apply_bav_payout(params, state, age_months)
             if retired:
-                bav_income, frozen_indices = _apply_bav_income(
-                    params, state, age_months
-                )
                 _apply_withdrawal(
                     params,
                     state,
                     age_months,
-                    bav_income=bav_income,
+                    bav_payout=bav_payout,
                     inheritance=inheritance,
                     depot_payout=depot_payout,
                 )
             else:
-                _credit_to_portfolio(params, state, depot_payout)
+                _credit_payout(params, state, bav_payout + depot_payout)
             # Debt costs interest, so it goes before the voluntary refill. Debt
             # caused by a purchase below is repaid from the next month on.
             _repay_debt(params, state, age_months)
@@ -2182,8 +2200,7 @@ def _simulate(
             if pays_in_late:
                 _apply_retirement_depot_contribution(params, state, age_months)
                 _settle_depot_year(params, state, age_months)
-            _apply_bav_transfer(params, state, age_months)
-            _apply_growth(params, state, frozen_indices)
+            _apply_growth(params, state)
             _apply_debt_interest(params, state)
             _apply_insolvency_floor(params, state)
 

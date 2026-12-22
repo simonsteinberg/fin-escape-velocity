@@ -23,9 +23,9 @@ withdrawal of that month (`forecast.borrows_for_living_costs`).
   ([investments.md](investments.md#rules)) can cause debt and a negative total while the
   pensions still pay the living costs. It counts from the moment it leaves too little for
   them, because the money was spent or repays the debt.
-- **Protected money is not available:** a Notgroschen (up to its buffer amount), and a bAV or an
-  Altersvorsorgedepot outside its payout, as in every withdrawal
-  ([withdrawals.md](withdrawals.md#rules)).
+- **Protected money is not available:** a Notgroschen (up to its buffer amount), and the
+  balance of a bAV or an Altersvorsorgedepot, before and during its payout. Only the net
+  payout counts, as income of its month ([withdrawals.md](withdrawals.md#rules)).
 - **Rounding.** Less than one cent over the whole plan does not count.
 
 Without living costs nothing can be borrowed for them, so a withdrawal of 0 always works.

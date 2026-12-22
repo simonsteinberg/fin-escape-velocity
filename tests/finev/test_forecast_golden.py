@@ -52,27 +52,26 @@ def test_golden_default_scenario() -> None:
             AssetType.BAV,
             20_000.0,
             monthly_contribution=100.0,
-            bav_strategy=BAVStrategy.TRANSFER,
+            bav_strategy=BAVStrategy.LUMP_SUM,
             bav_retirement_age=67,
-            bav_transfer_etf_ratio=0.5,
         ),
         Asset("Daily account", AssetType.CASH, 50_000.0),
     ]
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=3000.0)
     )
-    assert _signature(result) == ("f393133f7a689069", 721)
+    assert _signature(result) == ("6fa29d57f1f15d74", 721)
 
 
-def test_golden_bav_income_scenario() -> None:
+def test_golden_bav_monthly_scenario() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=100)
     assets = [
         Asset("ETF", AssetType.ETF, 100_000.0, monthly_contribution=300.0),
         Asset(
-            "bAV inc",
+            "bAV",
             AssetType.BAV,
             50_000.0,
-            bav_strategy=BAVStrategy.INCOME,
+            bav_strategy=BAVStrategy.MONTHLY,
             bav_retirement_age=67,
         ),
         Asset("Cash", AssetType.CASH, 20_000.0),
@@ -80,7 +79,7 @@ def test_golden_bav_income_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=2000.0)
     )
-    assert _signature(result) == ("03fa6ece68a121c4", 721)
+    assert _signature(result) == ("d56b76c23da6ace2", 721)
 
 
 def test_golden_inheritance_and_pension_scenario() -> None:
@@ -125,12 +124,11 @@ def test_golden_inactive_asset_and_fractional_start_age() -> None:
             AssetType.BAV,
             15_000.0,
             monthly_contribution=50.0,
-            bav_strategy=BAVStrategy.TRANSFER,
+            bav_strategy=BAVStrategy.LUMP_SUM,
             bav_retirement_age=63,
-            bav_transfer_etf_ratio=0.5,
         ),
     ]
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=1500.0)
     )
-    assert _signature(result) == ("93da5197b6fe4710", 657)
+    assert _signature(result) == ("bcdcac20c4f35abc", 657)

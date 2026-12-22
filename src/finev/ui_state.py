@@ -20,6 +20,7 @@ from finev.config import get_config
 from finev.i18n import normalize_language
 from finev.models import (
     DEFAULT_ANNUAL_GAIN_RATES,
+    DEFAULT_BAV_PAYOUT_END_AGE,
     Asset,
     AssetType,
     BAVStrategy,
@@ -156,9 +157,9 @@ def new_asset_row() -> dict[str, Any]:
         "notgroschen_keep_inflation": False,
         "notgroschen_inflation_rate_pct": DEFAULT_NOTGROSCHEN_INFLATION_PCT,
         "notgroschen_target": 0.0,
-        "bav_strategy": BAVStrategy.TRANSFER.value,
+        "bav_strategy": BAVStrategy.LUMP_SUM.value,
         "bav_retirement_age": 67,
-        "bav_transfer_etf_ratio_pct": 50.0,
+        "bav_payout_end_age": DEFAULT_BAV_PAYOUT_END_AGE,
         "inheritance_gross_amount": 0.0,
         "inheritance_age": 67,
         "inheritance_relationship": InheritanceRelationship.KIND.value,
@@ -475,6 +476,49 @@ def _coerce_depot_field(field: str, value: Any) -> Any:
     return min(max(coerce_float(value, f"assets.{field}"), 0.0), upper)
 
 
+def _coerce_bav_strategy(value: Any) -> str:
+    """Return the payout option of a bAV row, also for a value saved before.
+
+    Up to version 0.11 a bAV was moved to the other assets within a year
+    (``transfer``), or only its gains were paid out (``income``).
+
+    Args:
+        value: The raw incoming value.
+
+    Returns:
+        The payout option; an unknown value means all at once.
+    """
+    if str(value) == "income":
+        return BAVStrategy.MONTHLY.value
+    try:
+        return BAVStrategy(str(value)).value
+    except ValueError:
+        return BAVStrategy.LUMP_SUM.value
+
+
+def _bav_payout_end_age(row: dict[str, Any], retirement_age: int) -> int:
+    """Return the end age of the bAV payout of a saved row.
+
+    A row saved before the end age existed gets the default, or a later age if
+    its payout starts later, so that it still gives a forecast.
+
+    Args:
+        row: The saved row.
+        retirement_age: The bAV retirement age of the row.
+
+    Returns:
+        The end age in years.
+    """
+    value = row.get("bav_payout_end_age")
+    if value not in (None, ""):
+        return max(coerce_int(value, "assets.bav_payout_end_age"), 0)
+    scenario = coerce_scenario(row.get(SCENARIO_FIELD), "assets.scenario")
+    latest_start = max(
+        retirement_age, scenario.get("bav_retirement_age", retirement_age)
+    )
+    return max(DEFAULT_BAV_PAYOUT_END_AGE, latest_start + 1)
+
+
 def _coerce_job_field(field: str, value: Any) -> Any:
     """Coerce one ``job_*`` row value; negative values become zero.
 
@@ -538,11 +582,7 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
             unrealized_gains_raw, "assets.unrealized_gains"
         )
     unrealized_gains = max(min(unrealized_gains, current_value), 0.0)
-    strategy_value = row.get("bav_strategy", BAVStrategy.TRANSFER.value)
-    try:
-        bav_strategy = BAVStrategy(str(strategy_value)).value
-    except ValueError:
-        bav_strategy = BAVStrategy.TRANSFER.value
+    bav_strategy = _coerce_bav_strategy(row.get("bav_strategy"))
     retirement_age_raw = row.get("bav_retirement_age")
     if retirement_age_raw in (None, ""):
         bav_retirement_age = 67
@@ -550,16 +590,7 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         bav_retirement_age = max(
             coerce_int(retirement_age_raw, "assets.bav_retirement_age"), 0
         )
-    ratio_raw = row.get("bav_transfer_etf_ratio_pct")
-    if ratio_raw in (None, ""):
-        bav_transfer_etf_ratio_pct = 50.0
-    else:
-        bav_transfer_etf_ratio_pct = coerce_float(
-            ratio_raw, "assets.bav_transfer_etf_ratio_pct"
-        )
-    bav_transfer_etf_ratio_pct = max(
-        min(bav_transfer_etf_ratio_pct, 100.0), 0.0
-    )
+    bav_payout_end_age = _bav_payout_end_age(row, bav_retirement_age)
     notgroschen_raw = row.get("notgroschen")
     if isinstance(notgroschen_raw, bool):
         notgroschen = notgroschen_raw
@@ -752,7 +783,7 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "notgroschen_target": notgroschen_target,
         "bav_strategy": bav_strategy,
         "bav_retirement_age": bav_retirement_age,
-        "bav_transfer_etf_ratio_pct": bav_transfer_etf_ratio_pct,
+        "bav_payout_end_age": bav_payout_end_age,
         "inheritance_gross_amount": inheritance_gross_amount,
         "inheritance_age": inheritance_age,
         "inheritance_relationship": inheritance_relationship,
@@ -1090,19 +1121,12 @@ def _asset_from_values(row: dict[str, Any]) -> Asset:
     unrealized_gains = float(row.get("unrealized_gains") or 0)
     unrealized_gains = min(unrealized_gains, current_value)
     initial_cost_basis = current_value - unrealized_gains
-    strategy_value = row.get("bav_strategy", BAVStrategy.TRANSFER.value)
-    try:
-        bav_strategy = BAVStrategy(str(strategy_value))
-    except ValueError:
-        bav_strategy = BAVStrategy.TRANSFER
     bav_retirement_age = int(row.get("bav_retirement_age") or 67)
-    ratio_pct = float(row.get("bav_transfer_etf_ratio_pct") or 50.0)
-    bav_transfer_etf_ratio = min(max(ratio_pct / 100, 0.0), 1.0)
     is_cash = asset_type == AssetType.CASH
     is_depot = asset_type == AssetType.ALTERSVORSORGEDEPOT
-    if is_depot:
-        # Gains inside the depot are not taxed separately, so the row has no
-        # such input; drop a value left over from another type.
+    if is_depot or asset_type == AssetType.BAV:
+        # Gains inside them are not taxed separately, so the row has no such
+        # input; drop a value left over from another type or an old state.
         initial_cost_basis = current_value
     contribution_growth_pct = max(
         float(row.get("monthly_contribution_growth_pct") or 0),
@@ -1132,9 +1156,13 @@ def _asset_from_values(row: dict[str, Any]) -> Asset:
         notgroschen_target=(
             float(row.get("notgroschen_target") or 0) if is_cash else 0.0
         ),
-        bav_strategy=bav_strategy,
+        bav_strategy=BAVStrategy(
+            _coerce_bav_strategy(row.get("bav_strategy"))
+        ),
         bav_retirement_age=bav_retirement_age,
-        bav_transfer_etf_ratio=bav_transfer_etf_ratio,
+        bav_payout_end_age=int(
+            row.get("bav_payout_end_age") or DEFAULT_BAV_PAYOUT_END_AGE
+        ),
         **(_depot_fields_from_row(row) if is_depot else {}),
     )
 
@@ -1179,11 +1207,11 @@ def apply_type_change_defaults(
         if row.get("notgroschen_target") in (None, ""):
             row["notgroschen_target"] = 0.0
         if row.get("bav_strategy") in (None, ""):
-            row["bav_strategy"] = BAVStrategy.TRANSFER.value
+            row["bav_strategy"] = BAVStrategy.LUMP_SUM.value
         if row.get("bav_retirement_age") in (None, ""):
             row["bav_retirement_age"] = 67
-        if row.get("bav_transfer_etf_ratio_pct") in (None, ""):
-            row["bav_transfer_etf_ratio_pct"] = 50.0
+        if row.get("bav_payout_end_age") in (None, ""):
+            row["bav_payout_end_age"] = DEFAULT_BAV_PAYOUT_END_AGE
     if row.get("inheritance_gross_amount") in (None, ""):
         row["inheritance_gross_amount"] = 0.0
     if row.get("inheritance_age") in (None, ""):
@@ -1236,10 +1264,7 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
     if field == SCENARIO_FIELD:
         return coerce_scenario(value, f"assets.{field}")
     if field == "bav_strategy":
-        try:
-            return BAVStrategy(str(value)).value
-        except ValueError:
-            return BAVStrategy.TRANSFER.value
+        return _coerce_bav_strategy(value)
     if field == "inheritance_relationship":
         try:
             return InheritanceRelationship(str(value)).value
@@ -1260,8 +1285,8 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         return max(min(float(value or 0), current_value), 0.0)
     if field == "bav_retirement_age":
         return max(int(value or 0), 0)
-    if field == "bav_transfer_etf_ratio_pct":
-        return max(min(float(value or 0), 100.0), 0.0)
+    if field == "bav_payout_end_age":
+        return max(int(value or DEFAULT_BAV_PAYOUT_END_AGE), 0)
     if field == "vbl_input_mode":
         return str(value) if str(value) in ("points", "euro") else "points"
     if field in ("vbl_points", "vbl_monthly_pension"):

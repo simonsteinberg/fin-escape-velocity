@@ -342,7 +342,8 @@ def plan_instalment(
     """Return one month of a payout plan that uses up a balance.
 
     The instalment is fixed at the start and reviewed every twelve months. The
-    last one pays out whatever is left, so the plan ends at exactly zero.
+    last one pays out whatever is left, so the plan ends at exactly zero. An
+    Altersvorsorgedepot and a bAV with monthly payouts share this plan.
 
     Args:
         balance: Capital left before this payout.

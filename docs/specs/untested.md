@@ -9,7 +9,6 @@ when its requirement gets a test.
 
 - **TAX-03** Cost basis after a contribution and after a withdrawal. Only the
   golden hashes in `test_forecast_golden.py` notice a change.
-- **BAV-03** No withdrawal from a bAV before its retirement age.
 - **PENS-04** The read-only pension figures on the page. Only the functions that
   compute them are tested.
 
@@ -20,8 +19,6 @@ not. `mise run spec-check` does not enforce this section, so keep it current by 
 
 - TAX-01: the yearly reset of the allowance. Only tests that compare whole results
   with stored values notice a change.
-- BAV-01: a retirement age other than 67. For the transfer, only a stored result
-  notices a change. For the monthly gains, nothing does.
 - FCST-01: the total of several assets. Only tests of other areas notice a change.
 - AVD-06: named profiles and unchanged results. Only saved rows are tested.
 - UI-02: scrolling to a section, narrow windows and the colors of the chart. Only

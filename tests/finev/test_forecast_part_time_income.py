@@ -13,7 +13,6 @@ from finev.forecast import forecast_wealth
 from finev.models import (
     Asset,
     AssetType,
-    BAVStrategy,
     StatePension,
     UserProfile,
     WithdrawalPlan,
@@ -377,7 +376,7 @@ def test_invalid_income_is_refused(job: Asset, message: str) -> None:
     [
         _asset(AssetType.CASH, 1_000, notgroschen=True),
         _asset(AssetType.ETF, 1_000, active=False),
-        _asset(AssetType.BAV, 1_000, bav_strategy=BAVStrategy.INCOME),
+        _asset(AssetType.BAV, 1_000),
     ],
 )
 @pytest.mark.spec("JOB-07")

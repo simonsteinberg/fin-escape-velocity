@@ -13,7 +13,7 @@ the output columns.
 |---|---|---|
 | Current age (years) | — (30 in UI) | Required; whole years. |
 | Current age (months) | 0 | 0–11; fractional start offset. |
-| Retirement age | 67 | Contributions stop (an Altersvorsorgedepot can be the exception, [altersvorsorgedepot.md](altersvorsorgedepot.md#rules)) / withdrawals begin. |
+| Retirement age | 67 | Contributions stop (an Altersvorsorgedepot can be the exception, [altersvorsorgedepot.md](altersvorsorgedepot.md#rules); those of a bAV can stop earlier, [bav.md](bav.md#rules)) / withdrawals begin. |
 | End age | 100 | Must be ≥ retirement age and > current age. |
 | Currency | `EUR` | Display label only; no FX. |
 | Average inflation rate | 2% (UI) / 0.02 (model) | Annual; inflates withdrawal targets. Must be > −100%. |
@@ -25,7 +25,7 @@ Each asset row carries a name, a type (`ETF`, `bAV`, `Cash`, `Inheritance`,
 `VBLklassik`, `Investment`, `Altersvorsorgedepot`, `Part-time income`), a current value,
 an optional annual gain-rate override, a monthly contribution, an annual **contribution
 adaption** (`monthly_contribution_growth_rate`,
-[contributions.md](contributions.md#rules)), and an `active` toggle. ETF/Cash/bAV also
+[contributions.md](contributions.md#rules)), and an `active` toggle. ETF and Cash also
 carry *unrealized gains* in the UI, which is converted to an `initial_cost_basis =
 current_value − unrealized_gains`.
 
@@ -71,8 +71,8 @@ cashflow events so a contribution earns growth in the same month.
 ### Asset activation toggle
 
 Deactivating an asset (`active = false`) excludes it from contributions,
-withdrawal allocation, transfers, and as a transfer/inheritance target — it is
-treated as a zero balance — while its row and configuration remain in the UI and
+withdrawal allocation, payouts, and as a payout/inheritance target. It is
+treated as a zero balance, while its row and configuration remain in the UI and
 persisted cache, so it can be re-activated to compare scenarios.
 
 ### Outputs
@@ -83,8 +83,8 @@ persisted cache, so it can be re-activated to compare scenarios.
 |---|---|
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
-| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. Of the pensions, a bAV income, a part-time income and an inheritance in retirement, only the part beyond the living costs appears ([withdrawals.md](withdrawals.md#surplus-income)). |
-| `taxes` | Total tax deducted that month (ETF + bAV + inheritance + Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
+| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of a bAV or an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets, and the part of a bAV payout that no asset can receive. Of the pensions, a part-time income and an inheritance in retirement, only the part beyond the living costs appears ([withdrawals.md](withdrawals.md#surplus-income)). |
+| `taxes` | Total tax deducted that month (ETF sales, inheritance, bAV and Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
 | `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). Only present while such a depot is active, so other scenarios keep their columns. |
 | `uninvested_income` | Surplus income of the month that no ETF or regular Cash asset could receive ([withdrawals.md](withdrawals.md#surplus-income)). Only present if there is any. |
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik, investments and part-time income hold no balance and have no column. |
@@ -129,7 +129,7 @@ output:
   per-asset and total values per row.
 - **FCST-06** Type-default gain rate used where no override is given; overrides take
   precedence.
-- **FCST-07** Deactivating an asset excludes it from contributions/allocation/transfers
+- **FCST-07** Deactivating an asset excludes it from contributions/allocation/payouts
   while preserving its row and persisted config; reactivation restores it.
 - **FCST-08** In the yearly table, net cashflow and taxes are the sums of the twelve
   months up to the row and are labelled "p.a.", in English and German. The CSV export

@@ -252,7 +252,7 @@ def test_asset_from_row_maps_unrealized_gains_to_cost_basis() -> None:
     )
 
     assert asset.initial_cost_basis == pytest.approx(300_000.0)
-    assert asset.bav_strategy == BAVStrategy.TRANSFER
+    assert asset.bav_strategy == BAVStrategy.LUMP_SUM
 
 
 def test_asset_from_row_maps_unrealized_gains_for_non_etf() -> None:
@@ -270,7 +270,7 @@ def test_asset_from_row_maps_unrealized_gains_for_non_etf() -> None:
     assert asset.initial_cost_basis == pytest.approx(8_000.0)
 
 
-def test_asset_from_row_maps_bav_ratio_pct() -> None:
+def test_asset_from_row_maps_bav_payout() -> None:
     asset = _asset_from_row(
         {
             "name": "bAV",
@@ -279,14 +279,16 @@ def test_asset_from_row_maps_bav_ratio_pct() -> None:
             "unrealized_gains": 20_000.0,
             "annual_gain_rate_pct": 2.0,
             "monthly_contribution": 0.0,
-            "bav_strategy": BAVStrategy.INCOME.value,
+            "bav_strategy": BAVStrategy.MONTHLY.value,
             "bav_retirement_age": 68,
-            "bav_transfer_etf_ratio_pct": 75.0,
+            "bav_payout_end_age": 80,
         }
     )
 
-    assert asset.bav_strategy == BAVStrategy.INCOME
-    assert asset.bav_transfer_etf_ratio == pytest.approx(0.75)
+    assert asset.bav_strategy == BAVStrategy.MONTHLY
+    assert (asset.bav_retirement_age, asset.bav_payout_end_age) == (68, 80)
+    # The whole payout is taxed, so the gains make no difference.
+    assert asset.initial_cost_basis == 100_000.0
 
 
 @pytest.mark.spec("VBL-01", "VBL-02")
@@ -359,12 +361,10 @@ def test_normalize_asset_row_clamps_unrealized_gains() -> None:
             "unrealized_gains": 200.0,
             "annual_gain_rate_pct": 0.5,
             "monthly_contribution": 0.0,
-            "bav_transfer_etf_ratio_pct": 140.0,
         }
     )
 
     assert normalized["unrealized_gains"] == pytest.approx(100.0)
-    assert normalized["bav_transfer_etf_ratio_pct"] == pytest.approx(100.0)
 
 
 def test_cached_state_roundtrip(

@@ -22,7 +22,7 @@ Applies only to the ETF gains portion of a withdrawal:
 
 The allowance resets at the start of each forecast year.
 
-A market loss never lowers the cost basis. Only a withdrawal or a transfer does, in
+A market loss never lowers the cost basis. Only a withdrawal or another sale does, in
 proportion to the amount taken out.
 
 ## Requirements

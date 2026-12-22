@@ -7,7 +7,9 @@ Monthly contributions before retirement and their annual adaption.
 ## Rules
 
 Each active, non-inheritance asset receives its monthly contribution, added to
-both balance and cost basis; the sum is recorded as positive net cashflow.
+both balance and cost basis; the sum is recorded as positive net cashflow. The
+contributions to a bAV end earlier if its payout starts before retirement
+([bav.md](bav.md#rules)).
 
 **Contribution adaption ("Dynamik").** Each asset carries an optional annual
 adaption rate (`monthly_contribution_growth_rate`, default 0 = flat) that
@@ -45,8 +47,8 @@ step 2), and only what exceeds it is invested, so they are never counted twice.
 ## Requirements
 
 - **CONT-01** Pre-retirement monthly contributions per asset, applied (contribution then
-  growth) until the retirement month ([AVD-02](altersvorsorgedepot.md#requirements) is
-  the exception).
+  growth) until the retirement month ([AVD-02](altersvorsorgedepot.md#requirements) and
+  [BAV-08](bav.md#requirements) are the exceptions).
 - **CONT-02** Per-asset annual contribution adaption (default 0%, may be negative,
   entered in 0.1% steps in the UI): the monthly contribution steps once per forecast
   year and is floored at zero, so a pre-retirement contribution is never negative.

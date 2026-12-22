@@ -19,13 +19,15 @@ version is retired.
 
 ### Changed
 
+- **Breaking:** a bAV is now paid out either monthly until an end age (85 by default) or all at once at the bAV retirement age. This replaces "Transfer to ETF/Cash" and "Monthly gains income", so the results of every plan with a bAV change. The whole payout is taxed (16% monthly, 30% at once, both planning assumptions in `config.json`), not only the gains. The bAV is locked: living costs, purchases and debt no longer use its capital, so a plan that retires before the bAV age may have to borrow. Its contributions end when the payout starts. Saved states and profiles load with "All at once" for the old transfer and "Monthly until 85" for the old income. The ETF share is gone: what the living costs leave over repays debt and goes to the ETF, or to Cash without an ETF. In Python, `BAVStrategy` has the members `MONTHLY` and `LUMP_SUM`, and `Asset` has `bav_payout_end_age` instead of `bav_transfer_etf_ratio`. Plans without a bAV do not change.
 - **Breaking:** a Notgroschen no longer protects the whole account. Saved states and profiles without a buffer amount load with the current Cash balance as the amount, so contributions and interest above it become spendable. The example scenario protects 15,000 and now spends the interest above it, which changes its results slightly. The inflation switch now raises the buffer amount; it no longer tops up the whole balance from the other assets. In Python, an `Asset` with `notgroschen=True` protects nothing until `notgroschen_target` is set.
 - Income that a retirement month does not need, monthly or one-time, now repays debt and is then invested in the ETFs, or in Cash without an ETF. An inheritance and the one-time payment of an Altersvorsorgedepot in retirement first pay the living costs of that month.
 - The yearly table shows net cashflow and taxes as sums over the year ("p.a."), not as the values of the birthday month. A one-time purchase no longer looks like a monthly payment.
 
 ### Fixed
 
-- The income of a bAV with the income strategy was taxed but never reached the plan. It now pays for the living costs, and the rest is invested. Plans with such a bAV end with more wealth.
+- The income of a bAV was taxed but never reached the plan. The new payout pays for the living costs, and the rest is invested.
+- The capital of a bAV was spent like Cash from its retirement age on, without any tax. Now only the taxed payout is used.
 - A state or VBLklassik pension above the monthly withdrawal was lost. The surplus is now invested.
 - A button in an asset row, such as "Include in forecast" or "Delete asset", no longer makes the inputs panel jump up to the profile.
 

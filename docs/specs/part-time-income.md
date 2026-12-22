@@ -30,7 +30,7 @@ overlap.
 
 **In retirement** (`_apply_withdrawal`):
 
-1. The net pensions and the net bAV income lower the withdrawal need.
+1. The net pensions and the net bAV payout lower the withdrawal need.
 2. The part-time income covers what they leave open.
 3. An inheritance, then the payout of an Altersvorsorgedepot, cover what the income
    leaves open.
@@ -82,7 +82,7 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
   like the withdrawal target. In the scenario of the total, it follows the
   scenario inflation rate ([uncertainty.md](uncertainty.md#calculation)).
 - **JOB-03** In retirement the income covers the living costs that the net pensions and
-  the net bAV income leave open, before an Altersvorsorgedepot payout and the assets do.
+  the net bAV payout leave open, before an Altersvorsorgedepot payout and the assets do.
   What is left repays debt, then goes to the ETF assets by balance weight, or to Cash if
   there is no ETF.
 - **JOB-04** Before retirement the whole income goes to the asset that also receives a

@@ -21,10 +21,15 @@ class AssetType(StrEnum):
 
 
 class BAVStrategy(StrEnum):
-    """Enum for bAV handling strategies."""
+    """How a bAV is paid out (``docs/specs/bav.md``).
 
-    TRANSFER = "transfer"
-    INCOME = "income"
+    Attributes:
+        MONTHLY: In monthly instalments until the payout end age.
+        LUMP_SUM: The whole balance at once in the first payout month.
+    """
+
+    MONTHLY = "monthly"
+    LUMP_SUM = "lump_sum"
 
 
 class FilingStatus(StrEnum):
@@ -107,6 +112,9 @@ NON_BALANCE_ASSET_TYPES: frozenset[AssetType] = frozenset(
     }
 )
 
+#: Age at which the monthly payout of a bAV ends unless another is entered.
+DEFAULT_BAV_PAYOUT_END_AGE = 85
+
 DEFAULT_ANNUAL_GAIN_RATES: dict[AssetType, float] = {
     AssetType.ETF: 0.06,
     AssetType.BAV: 0.02,
@@ -186,10 +194,11 @@ class Asset:
             much of a Notgroschen is protected, so 0 protects nothing; a
             shortfall in retirement is refilled from the ETFs at the last
             monthly contribution.
-        bav_strategy: Strategy for handling bAV assets.
-        bav_retirement_age: Age (years) at which bAV retirement occurs (transfer
-            year for the transfer strategy; payout start for the income strategy).
-        bav_transfer_etf_ratio: Share of transfer allocated to ETF assets.
+        bav_strategy: How the bAV is paid out (BAV only, like all ``bav_*``
+            fields).
+        bav_retirement_age: Age (years) at which the payout begins.
+        bav_payout_end_age: Age (years) at which the monthly payout has used
+            up the balance (``MONTHLY`` only).
         inheritance_gross_amount: Gross inheritance amount before tax (INHERITANCE only).
         inheritance_age: Age (years) at which the inheritance is received (INHERITANCE only).
         inheritance_relationship: Heir relationship key for tax computation (INHERITANCE only).
@@ -261,9 +270,9 @@ class Asset:
     notgroschen_keep_inflation: bool = False
     notgroschen_inflation_rate: float = 0.0
     notgroschen_target: float = 0.0
-    bav_strategy: BAVStrategy = BAVStrategy.TRANSFER
+    bav_strategy: BAVStrategy = BAVStrategy.LUMP_SUM
     bav_retirement_age: int = 67
-    bav_transfer_etf_ratio: float = 0.5
+    bav_payout_end_age: int = DEFAULT_BAV_PAYOUT_END_AGE
     inheritance_gross_amount: float = 0.0
     inheritance_age: int = 67
     inheritance_relationship: InheritanceRelationship = (

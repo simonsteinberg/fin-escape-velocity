@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 
 from finev.forecast import forecast_wealth
-from finev.models import AssetType, DepotPayoutOption, InvestmentKind
+from finev.models import (
+    AssetType,
+    BAVStrategy,
+    DepotPayoutOption,
+    InvestmentKind,
+)
 from finev.ui_scenario import (
     PENSION_FIELDS,
     PROFILE_FIELDS,
@@ -61,8 +66,8 @@ _ROWS = {
     "bav": _row(
         AssetType.BAV,
         current_value=8_000.0,
-        unrealized_gains=500.0,
         monthly_contribution=100.0,
+        bav_strategy=BAVStrategy.MONTHLY.value,
     ),
     "depot": _row(
         AssetType.ALTERSVORSORGEDEPOT,
@@ -264,7 +269,7 @@ def test_inputs_without_a_slider() -> None:
         ("retirement_age", 62.0, "62"),
         ("annual_gain_rate_pct", 9.0, "9.0%"),
         ("annual_gain_rate_pct", 6.03, "6.03%"),
-        ("bav_transfer_etf_ratio_pct", 55.0, "55%"),
+        ("avd_lump_sum_ratio_pct", 25.0, "25%"),
         ("monthly_contribution", 1_500.0, "1,500 EUR"),
         ("monthly_contribution", 12.5, "12.5 EUR"),
         ("vbl_points", 21.5, "21.5"),
@@ -283,3 +288,19 @@ def test_the_buffer_amount_slider_reaches_zero() -> None:
 
     assert positions[0] == 0
     assert 4_000.0 in positions
+
+
+@pytest.mark.spec("SCEN-08", "BAV-09")
+def test_the_bav_ages_stay_in_order_in_a_scenario() -> None:
+    """With a monthly payout, the start slider stays below the end age."""
+    row = _ROWS["bav"] | {"bav_retirement_age": 80, "bav_payout_end_age": 85}
+    assert slider_range("bav_retirement_age", row, {}).positions[-1] == 84
+    assert slider_range("bav_payout_end_age", row, {}).positions[0] == 81
+    later = {"bav_retirement_age": 83}
+    assert slider_range("bav_payout_end_age", row, later).positions[0] == 84
+
+    at_once = row | {"bav_strategy": BAVStrategy.LUMP_SUM.value}
+    assert slider_range("bav_retirement_age", at_once, {}).positions[-1] == 90
+    assert "bav_payout_end_age" in asset_fields(row)
+    assert "bav_payout_end_age" not in asset_fields(at_once)
+    assert "unrealized_gains" not in asset_fields(row)

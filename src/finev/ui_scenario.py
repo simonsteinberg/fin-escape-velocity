@@ -20,7 +20,12 @@ from finev.forecast import (
     STATE_PENSION_MIN_START_AGE,
     annual_to_monthly_rate,
 )
-from finev.models import DEFAULT_ANNUAL_GAIN_RATES, AssetType, InvestmentKind
+from finev.models import (
+    DEFAULT_ANNUAL_GAIN_RATES,
+    AssetType,
+    BAVStrategy,
+    InvestmentKind,
+)
 
 #: Lowest annual rate in percent that a rate input accepts.
 _MIN_RATE_PCT = -99.9
@@ -192,6 +197,22 @@ def _job_end_ok(value: float, values: Values) -> bool:
     return value > start
 
 
+def _pays_monthly(values: Values) -> bool:
+    return str(values.get("bav_strategy")) == BAVStrategy.MONTHLY.value
+
+
+def _bav_start_ok(value: float, values: Values) -> bool:
+    end = _number(values.get("bav_payout_end_age"))
+    return value >= 0 and (
+        not _pays_monthly(values) or end is None or value < end
+    )
+
+
+def _bav_end_ok(value: float, values: Values) -> bool:
+    start = _number(values.get("bav_retirement_age")) or 0.0
+    return value > start
+
+
 def _payout_end_ok(value: float, _values: Values) -> bool:
     return value >= get_config().avd.auszahlungsplan_ende_min_alter
 
@@ -266,10 +287,8 @@ _FIELDS: dict[str, _Field] = {
         _PERCENT, _NOT_NEGATIVE, unit="%"
     ),
     "notgroschen_target": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
-    "bav_retirement_age": _Field(_AGE, _NOT_NEGATIVE),
-    "bav_transfer_etf_ratio_pct": _Field(
-        SliderKind.SHARE, _between(0, 100), unit="%"
-    ),
+    "bav_retirement_age": _Field(_AGE, _bav_start_ok),
+    "bav_payout_end_age": _Field(_AGE, _bav_end_ok),
     # Altersvorsorgedepot
     "avd_children": _Field(SliderKind.COUNT, _NOT_NEGATIVE),
     "avd_child_benefit_end_age": _Field(_AGE, _NOT_NEGATIVE),
@@ -402,9 +421,11 @@ def asset_fields(row: Values) -> tuple[str, ...]:
         if row.get("notgroschen_keep_inflation"):
             fields += ("notgroschen_inflation_rate_pct",)
     if asset_type == AssetType.BAV.value:
+        # The whole payout is taxed, so the gains make no difference.
+        fields = tuple(f for f in fields if f != "unrealized_gains")
         fields += ("bav_retirement_age",)
-        if str(row.get("bav_strategy")) == "transfer":
-            fields += ("bav_transfer_etf_ratio_pct",)
+        if _pays_monthly(row):
+            fields += ("bav_payout_end_age",)
     return fields
 
 
@@ -496,8 +517,6 @@ def _window(field: str, entered: float) -> list[float]:
             for k in range(-steps, steps + 1)
         ]
     if kind is SliderKind.SHARE:
-        if field == "bav_transfer_etf_ratio_pct":
-            return [float(share) for share in range(0, 101, 5)]
         top = get_config().avd.teilkapitalauszahlung_max_anteil * 100
         return [float(share) for share in range(0, int(top) + 1)]
     step = _nice_step(entered)

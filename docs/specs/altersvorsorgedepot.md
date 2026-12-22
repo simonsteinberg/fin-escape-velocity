@@ -76,14 +76,14 @@ the payout start the switch changes nothing, and the row says so.
 
 The order within such a month is:
 
-1. inheritance proceeds and all other income,
+1. inheritance proceeds, a bAV payout and all other income,
 2. living costs (the withdrawal need), then the surplus income,
 3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
 4. the Notgroschen refill,
 5. purchases and loan payments,
 6. the depot contribution,
 7. the year settlement, if a contribution year ends,
-8. bAV transfer, growth, debt interest and the insolvency floor.
+8. growth, debt interest and the insolvency floor.
 
 The contribution comes after everything the user has to pay, because it is
 voluntary. It also comes after the refill: the emergency buffer is there for the
@@ -113,7 +113,8 @@ instalment is `remaining capital / remaining months`, set at the start and
 reviewed every twelve months. That is 100% where the law asks for at least 80%,
 at a review interval shorter than the three years it allows. The rest keeps
 earning the gain rate, and the last instalment pays out everything that is left,
-so the depot is at exactly zero when the user reaches the end age. A payout that
+so the depot is at exactly zero when the user reaches the end age. A monthly payout of a
+[bAV](bav.md#rules) uses the same plan. A payout that
 began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
