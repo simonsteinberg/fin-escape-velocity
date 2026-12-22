@@ -13,7 +13,7 @@ from finev.altersvorsorge import (
     DepotLedger,
     contribution_stop,
     contribution_year,
-    monthly_payout,
+    plan_instalment,
 )
 from finev.cashflow import UNINVESTED_INCOME_COLUMN, MonthFlows
 from finev.config import get_config
@@ -1389,14 +1389,12 @@ def _apply_depot_payout(
         )
     balance = state.balances[depot.index]
     ledger = state.depot_ledger
-    remaining_months = depot.payout_end - age_months
-    if (
-        ledger.instalment is None
-        or (age_months - depot.payout_start) % 12 == 0
-    ):
-        ledger.instalment = monthly_payout(balance, remaining_months)
-    gross = (
-        balance if remaining_months == 1 else min(ledger.instalment, balance)
+    ledger.instalment, gross = plan_instalment(
+        balance,
+        age_months,
+        depot.payout_start,
+        depot.payout_end,
+        ledger.instalment,
     )
     return net_lump_sum + _pay_out_of_depot(
         params, state, age_months, gross, depot.payout_tax_rate
