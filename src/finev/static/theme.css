@@ -63,7 +63,7 @@
 body {
   color-scheme: light;
   --surface-page: var(--neutral-50);
-  --surface-panel: var(--neutral-0);
+  --surface-panel: var(--neutral-50);
   --surface-chrome: var(--neutral-0);
   --surface-raised: var(--neutral-0);
   --surface-well: var(--neutral-100);
@@ -110,8 +110,8 @@ body {
   --ink-scenario: var(--ink-muted);
   --border: var(--neutral-700);
   --border-strong: var(--neutral-700);
-  --gridline: var(--neutral-800);
-  --axis: var(--neutral-700);
+  --gridline: var(--neutral-700);
+  --axis: var(--neutral-600);
   --brand: var(--petrol-400);
   --brand-hover: var(--petrol-300);
   --brand-contrast: var(--neutral-950);
@@ -259,7 +259,8 @@ body {
   font-weight: var(--weight-bold);
 }
 
-/* Lab panel: inputs on the left, chart and table on the right. */
+/* Lab panel: inputs on the left, charts and tables on the right. It is
+ * tinted, so that the cards of both sides stand out. */
 .fev-content {
   width: 100%; min-width: 0; margin: 0 auto; padding: var(--space-4);
 }
@@ -278,8 +279,11 @@ body {
 .fev-section { scroll-margin-top: var(--space-4); }
 /* Focused by a rail link only to move the Tab order there. */
 .fev-section:focus { outline: none; }
+/* A block of the outputs: a card like those of the inputs. The small gap
+ * makes up for its padding, so the age axis stays in view on laptops. */
 .fev-output {
-  display: flex; flex-direction: column; gap: var(--space-3); width: 100%;
+  display: flex; flex-direction: column; gap: var(--space-2); width: 100%;
+  padding: var(--space-3);
 }
 .fev-heading {
   font-size: 16px; line-height: 24px; font-weight: var(--weight-bold);
@@ -354,6 +358,11 @@ body {
   display: flex; flex-direction: column; gap: var(--space-4);
   width: 100%; max-width: 560px;
 }
+/* A hairline sets the calculations apart. */
+.fev-sums > * + *, .fev-cashflow-payments {
+  padding-top: var(--space-3); border-top: 1px solid var(--border);
+}
+.fev-cashflow-payments { margin-top: var(--space-4); }
 .fev-sum { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fev-sum td { padding: 3px 0; vertical-align: baseline; }
 .fev-sum td:last-child {
@@ -364,6 +373,8 @@ body {
   border-top: 1px solid var(--border-strong); color: var(--ink);
   font-weight: var(--weight-bold);
 }
+/* Nothing stands above a sum in the first row. */
+.fev-sum tr:first-child td { border-top: 0; }
 .fev-sum .fev-sum-part td:first-child { padding-left: var(--space-4); }
 .fev-check { font-size: 14px; font-weight: var(--weight-bold); }
 .fev-check-ok { color: var(--brand); }
@@ -382,7 +393,7 @@ body {
 }
 
 /* Quasar surfaces. */
-.q-card, .q-menu {
+.q-card, .q-menu, .fev-output {
   background: var(--surface-raised); color: var(--ink-soft);
   border: 1px solid var(--border); border-radius: var(--radius-card);
   box-shadow: var(--shadow-resting);
@@ -413,6 +424,8 @@ body {
   background: var(--surface-raised); color: var(--ink-soft);
   border: 1px solid var(--border-strong); border-radius: var(--radius-card);
 }
+/* The card around the yearly table is its frame. */
+.fev-output .q-table__container { border: 0; border-radius: 0; }
 .q-table { font-variant-numeric: tabular-nums; }
 .q-table thead tr { background: var(--surface-well); }
 .q-table thead th { font-weight: var(--weight-bold); color: var(--ink-muted); }
@@ -465,6 +478,7 @@ body {
 }
 /* Phones: icon-only actions keep the top bar on one row. */
 @media (max-width: 559px) {
+  .fev-frame { padding: var(--space-2); }
   .fev-navbar { gap: var(--space-2); padding: 0 var(--space-2); }
   .fev-actions { gap: var(--space-1); }
   .fev-actions .fev-btn { width: var(--control-md); padding: 0; }

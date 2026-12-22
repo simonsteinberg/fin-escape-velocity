@@ -1446,3 +1446,75 @@ def test_a_click_on_a_bar_shows_its_year(
         "document.documentElement.scrollWidth - innerWidth"
     )
     assert overflow <= 0
+
+
+#: The four blocks of the outputs with the frame and the panel behind them.
+_OUTPUT_BLOCKS_JS = """() => {
+  const blocks = [...document.querySelectorAll(".fev-output")];
+  const paint = (element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor,
+      border: parseFloat(style.borderTopWidth) && style.borderTopColor };
+  };
+  const box = (element) => {
+    const { top, bottom, left, right } = element.getBoundingClientRect();
+    return { top, bottom, left, right };
+  };
+  return {
+    titles: blocks.map((block) =>
+      block.querySelector("[role=heading]").textContent),
+    behind: paint(document.querySelector(".fev-lab")).background,
+    frame: paint(blocks[0].parentElement).background,
+    input: paint(document.querySelector(".fev-inputs > .q-card")),
+    paints: blocks.map(paint),
+    boxes: blocks.map(box),
+    table: paint(document.querySelector(".fev-output .q-table__container")),
+    tableBox: box(document.querySelector(".fev-output .q-table__container")),
+  };
+}"""
+
+
+@pytest.mark.parametrize("width", [390, 1280, 1920])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.spec("UI-10")
+def test_each_output_block_stands_on_its_own_card(
+    browser: Browser,
+    app_url: str,
+    scheme: Literal["light", "dark"],
+    width: int,
+) -> None:
+    page = _open(browser, app_url, width)
+    page.emulate_media(color_scheme=scheme)
+    page.wait_for_timeout(400)
+    seen = page.evaluate(_OUTPUT_BLOCKS_JS)
+
+    assert seen["titles"] == [
+        "Forecast chart",
+        "Who pays for my living costs?",
+        "Year in detail",
+        "Yearly table",
+    ]
+    # The frame lets the panel show through; the cards do not.
+    assert seen["frame"] == "rgba(0, 0, 0, 0)"
+    for paint in seen["paints"]:
+        assert paint == seen["input"]  # one system with the input cards
+        assert paint["background"] != seen["behind"]
+        assert paint["border"] not in (0, paint["background"], seen["behind"])
+    for above, below in itertools.pairwise(seen["boxes"]):
+        assert below["top"] - above["bottom"] >= 8
+        assert below["left"] == above["left"]
+    # No box in a box: the table has no frame, and stays inside its card.
+    assert seen["table"]["border"] == 0
+    assert seen["tableBox"]["right"] <= seen["boxes"][-1]["right"]
+
+
+@pytest.mark.spec("UI-10")
+def test_the_age_axis_stays_in_view_on_a_laptop(
+    browser: Browser, app_url: str
+) -> None:
+    page = _open(browser, app_url, 1280)
+    chart = page.locator(".fev-chart").first.bounding_box()
+    assert chart
+    assert chart["height"] == 500
+    # Where the chart ended before the outputs had cards.
+    assert chart["y"] + chart["height"] <= 800

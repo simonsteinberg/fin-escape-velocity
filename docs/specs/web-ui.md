@@ -36,6 +36,8 @@ system, with petrol in place of its indigo accent:
   for the living costs, with one year in detail
   ([cashflow.md](cashflow.md#display-in-the-web-app)). A shadow on its left edge marks
   columns hidden under it.
+  The outputs are four cards that look like the input cards: the forecast chart, the
+  chart of the living costs, the year in detail and the yearly table.
   Longer asset rows are split into groups: an Altersvorsorgedepot has the
   sub-headings "State subsidy" and "Payout phase", each with its own help icon,
   smaller than the panel titles and set apart by a hairline. A bAV has the sub-heading
@@ -116,7 +118,11 @@ surface of both schemes (checked in `test_ui_theme.py`). The font stack names
 Figtree first (used only where it is installed), then Roboto, which NiceGUI serves
 locally; the app loads nothing from an external host. The Assets card is painted
 with `--surface-well` and each asset tile with the brighter `--surface-raised`, so
-that the parameters of one asset read as one block.
+that the parameters of one asset read as one block. The lab panel (`--surface-panel`) is
+slightly darker than the cards in both schemes, so the cards of the inputs and of the
+outputs stand out from it by their surface, a thin border and a faint shadow. The Assets
+card is the exception: as a well, it is darker than the panel in light and has the same
+color in dark. The yearly table has no frame of its own inside its card.
 
 The two answers between the summary row and the chart are described in
 [retirement-finder.md](retirement-finder.md#display-in-the-web-app). The sliders and the
@@ -190,6 +196,13 @@ inputs surface as a negative notification and emit no download.
   on `xdg-open` and `wslview` there.
 - **The free port is chosen before the server starts.** Rejected: retrying, because
   uvicorn exits on a port in use.
+- **The outputs are cards on a tinted panel.** The panel is tinted behind both columns,
+  so that the page stays one system. Rejected: only lines between the outputs, because
+  they are hard to tell from the lines of the charts and tables; a tint only behind the
+  outputs, because the two columns would look like two designs; an accent color per
+  block, because colors belong to the series.
+- **The age axis stays in view on laptops.** The rows of a card stand closer together to
+  make up for its padding. Rejected: a lower chart.
 
 ## Requirements
 
@@ -226,3 +239,9 @@ inputs surface as a negative notification and emit no download.
   used only for a couple. The labels of the withdrawal, in the profile and in the answers
   above the chart, say that it is a net amount, in English and German. No label or input is
   cut off at 390px. The estimate of the state pension says that it is gross.
+- **UI-10** In both color schemes, at 390px, 1280px and 1920px, the forecast chart, the
+  chart of the living costs, the year in detail and the yearly table each stand on their
+  own card, with a heading, the surface and border of the input cards and at least 8px
+  between them. The surface and the border differ from the panel behind the cards. The
+  yearly table has no second frame. The forecast chart keeps its height of 500px and ends
+  at most 800px below the top of a window 1280px wide.

@@ -1284,7 +1284,7 @@ class _CashflowPanel:
         self._currency = ""
 
     def build(self) -> None:
-        """Render the widgets, still without content."""
+        """Render the chart and its switch, still without content."""
         _panel_header(self.t("cashflow.title"), self.t("cashflow.help"))
         self.switch = ui.switch(
             self.t("cashflow.todays_money"),
@@ -1301,11 +1301,22 @@ class _CashflowPanel:
             },
             on_point_click=self._choose_bar,
         ).classes("fev-chart w-full h-[360px] shrink-0")
-        self.year = ui.select(
-            {},
-            label=self.t("cashflow.year"),
-            on_change=lambda _: self._show_year(),
-        ).classes("w-full max-w-xs")
+
+    def build_details(self) -> None:
+        """Render the year in detail, still without content."""
+        title = self.t("cashflow.year")
+        _heading(title)
+        # Ties the card to the chart above it; hidden together with it.
+        self.year_note = ui.label(self.t("cashflow.year_note")).classes(
+            "fev-note"
+        )
+        # The heading is the visible label of the select box.
+        self.year = (
+            ui.select({}, on_change=lambda _: self._show_year())
+            .classes("w-full max-w-xs")
+            .props("dense")
+            .props(f'aria-label="{title}"')
+        )
         self.details = ui.element("div").classes("fev-sums")
 
     def set_todays_money(self, todays_money: bool) -> None:
@@ -1332,6 +1343,7 @@ class _CashflowPanel:
         has_costs = _has_living_costs(funding)
         self.chart.set_visibility(has_costs)
         self.empty_note.set_visibility(not has_costs)
+        self.year_note.set_visibility(has_costs)
         if has_costs:
             self.chart.options.clear()
             self.chart.options.update(
@@ -1420,7 +1432,7 @@ class _CashflowPanel:
         """Show each one-time payment of the chosen year, if there is one."""
         if not payments:
             return
-        with ui.element("div").classes("fev-cashflow-payments mt-4"):
+        with ui.element("div").classes("fev-cashflow-payments"):
             _heading(self.t("cashflow.one_time"), level=3)
             ui.label(self.t("cashflow.one_time_note")).classes("fev-note")
             for payment in payments:
@@ -2912,7 +2924,7 @@ class _WealthPage:
                         self._build_retirement_answers()
                         # Tight margins keep the age axis in view on laptops.
                         ui.label(self.t("disclaimer.notice")).classes(
-                            "text-xs fev-muted -my-2"
+                            "text-xs fev-muted -mt-2 -mb-1"
                         )
                         # shrink-0 keeps the chart at its fixed height: the
                         # ECharts canvas is absolutely positioned, so as a flex
@@ -2928,6 +2940,8 @@ class _WealthPage:
                             self.t, self.todays_money, self._save_todays_money
                         )
                         self.cashflow_panel.build()
+                    with ui.element("section").classes("fev-output"):
+                        self.cashflow_panel.build_details()
                     with ui.element("section").classes(
                         "fev-output fev-section"
                     ) as table_section:

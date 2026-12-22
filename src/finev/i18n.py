@@ -333,6 +333,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "has to be paid."
         ),
         "cashflow.year": "Year in detail",
+        "cashflow.year_note": (
+            "Click a bar in the chart above or choose a year."
+        ),
         "cashflow.age": "Age {age}",
         "cashflow.age_month": "Age {age} ({months} month)",
         "cashflow.age_months": "Age {age} ({months} months)",
@@ -892,6 +895,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "ist nichts zu zahlen."
         ),
         "cashflow.year": "Jahr im Detail",
+        "cashflow.year_note": (
+            "Klicke oben auf einen Balken oder wähle ein Jahr."
+        ),
         "cashflow.age": "Alter {age}",
         "cashflow.age_month": "Alter {age} ({months} Monat)",
         "cashflow.age_months": "Alter {age} ({months} Monate)",

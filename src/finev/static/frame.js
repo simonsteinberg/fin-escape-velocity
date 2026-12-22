@@ -210,7 +210,7 @@
         itemStyle: {
           ...one.itemStyle,
           color: token(one.colorToken),
-          borderColor: token("--surface-panel"),
+          borderColor: token("--surface-raised"),
         },
         ...(one.type === "line" && {
           lineStyle: { ...one.lineStyle, color: token(one.colorToken) },
