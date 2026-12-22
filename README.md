@@ -44,14 +44,20 @@ saving into an ETF:
 - Monthly withdrawal after retirement: 3000 EUR
 
 ETF withdrawals apply taxes at 26.25% on 70% of the gains portion. The
-console output includes yearly taxes and net cashflow.
+console output includes yearly taxes, social insurance and net cashflow.
+
+You enter no tax rates. The app calculates the income tax and the health and care insurance
+of every year from your pensions, payouts and jobs, for a single person or a couple. The
+monthly withdrawal is what you have left after them. The law of 2026 is used, and its limits
+rise with inflation. The rules and what they leave out are in
+[docs/specs/income-tax.md](docs/specs/income-tax.md).
 
 In the app you can also add a state-subsidised pension depot
 (Altersvorsorgedepot, from 2027). The rules and their sources are in
 [docs/sources/altersvorsorgedepot.md](docs/sources/altersvorsorgedepot.md).
 
 You can also add part-time income with a start age, an end age and a monthly
-amount after taxes. It rises with inflation and covers living costs first.
+amount before taxes. It rises with inflation and covers living costs first.
 
 Each numerical input (except the current age and the end age) has a slider next
 to it that picks a scenario value, such as a gain of 9% instead of 6% or a

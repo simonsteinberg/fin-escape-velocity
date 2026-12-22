@@ -11,12 +11,22 @@ left. Check it against `forecast_wealth` before you change it.
 
 1. `_receive_inheritance`: tax an inheritance due this month. Before retirement its net
    proceeds are credited here; in retirement step 2 uses them.
-2. `_apply_contributions` and `_apply_pre_retirement_income` (pensions and part-time
-   income) *(before retirement)*; `_settle_depot_year` and `_apply_depot_payout` for an
-   Altersvorsorgedepot and `_apply_bav_payout` (both phases), whose net payouts
-   `_credit_payout` invests *(before retirement)*; `_apply_withdrawal` *(in retirement)*,
-   which uses all income of the month first and credits the surplus
-   ([withdrawals.md](specs/withdrawals.md#surplus-income)). An Altersvorsorgedepot
+2. The income of the month:
+   - `_apply_contributions` *(before retirement)* and `_settle_depot_year`.
+   - `_plan_tax_year` *(first month and every birthday)*: fix all income of the coming year
+     of age and what is withheld from it in each month. It can look ahead because pensions,
+     jobs and payouts start only on a birthday, and nothing else changes the balance of a
+     bAV or a depot during its payout. It runs after the contributions, which still count
+     for a payout.
+   - `_apply_bav_payout` and `_apply_depot_payout` take the gross payouts out of their
+     balances.
+   - `_apply_income` books the tax and the contributions of the month (`_apply_charges`),
+     pays the need (net withdrawal, tax and insurance) from all gross income first, then
+     from the assets, and credits the surplus
+     ([withdrawals.md](specs/withdrawals.md#surplus-income)). Before retirement the
+     withdrawal is zero.
+
+   An Altersvorsorgedepot
    contribution after retirement and its year settlement run after step 5 instead
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
 3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash,
@@ -36,7 +46,7 @@ left. Check it against `forecast_wealth` before you change it.
 
 - `_available_balance` is how much of an asset a draw may take. It is the one place that
   protects a Notgroschen. Every list of source assets for `_sell_assets` is built with it.
-- `_draw_from_assets` raises money for `_apply_withdrawal` and `_apply_investments`:
+- `_draw_from_assets` raises money for `_apply_income` and `_apply_investments`:
   gross-up, proportional allocation, tax, then borrow the
   shortfall. A purchase therefore costs exactly what a withdrawal of the same size
   costs. Do not write a second path for this.
@@ -49,8 +59,11 @@ left. Check it against `forecast_wealth` before you change it.
   and invests the rest. It returns what it could not place, so that the caller reports
   it as uninvested instead of losing it.
 - `altersvorsorge.plan_instalment` is the monthly payout plan that an
-  Altersvorsorgedepot and a bAV share. `_bav_payout_tax` is the only place that taxes a
-  bAV payout.
+  Altersvorsorgedepot and a bAV share.
+- `tax_year.year_charges` is the only place that turns income into tax and contributions.
+  Payout and pension steps move gross amounts. It is a pure, cached function, because the
+  retirement search asks for the same years again and again. A new kind of income needs a
+  field in `tax_year.MonthIncome`.
 - Every step books what it moves into `state.flows` (`cashflow.MonthFlows`). A new step
   or a new kind of payment needs its booking there, or the check of
   [cashflow.md](specs/cashflow.md#rules) fails. Book the amount where the money moves
@@ -61,7 +74,9 @@ left. Check it against `forecast_wealth` before you change it.
 `forecast_wealth()` returns the wealth frame. `explain_forecast()` returns the same
 frame plus the monthly cashflows, both from one simulation. The retirement search and
 `forecast_wealth()` run without the records (`records_flows=False`), which keeps them
-almost as fast as before (5 to 8% slower, about 20 ms per search).
+almost as fast as before (5 to 8% slower, about 20 ms per search). The tax of every year
+makes a search about 1.7 to 2 times as slow (default example: 0.43 instead of 0.26
+seconds), which is why `year_charges` remembers its results.
 
 ## Extension rules
 
