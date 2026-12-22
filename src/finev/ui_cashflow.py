@@ -376,8 +376,8 @@ def breakdown_extras(
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        The rate of the income tax and what became of the surplus income;
-        only what occurs.
+        The rate of the income tax, what became of the surplus income, and
+        the tax on the interest of Cash; only what occurs.
     """
     if age not in funding.index:
         return []
@@ -388,6 +388,7 @@ def breakdown_extras(
                 "surplus_invested",
                 "surplus_repaid",
                 "uninvested_income",
+                "interest_tax",
             ]
         ]
     )

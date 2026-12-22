@@ -87,7 +87,7 @@ persisted cache, so it can be re-activated to compare scenarios.
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
 | `net_cashflow` | Money that comes in from outside less money spent, before the taxes and contributions of the next two columns: contributions, gross pensions and part-time income, and an inheritance after its tax, less the withdrawal, purchases and surplus income that no asset can receive. Payouts of a bAV or an Altersvorsorgedepot only move the user's own money, so they are not in it. |
-| `taxes` | All taxes of that month: income tax with its surcharge ([income-tax.md](income-tax.md#use-in-the-forecast)), tax on ETF sales and inheritance tax. |
+| `taxes` | All taxes of that month: income tax with its surcharge ([income-tax.md](income-tax.md#use-in-the-forecast)), tax on ETF sales and on Cash interest ([etf-and-tax.md](etf-and-tax.md#rules)), and inheritance tax. |
 | `social_insurance` | Contributions to health and care insurance, and for a job to pension and unemployment insurance. Only present if there are any. |
 | `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). Only present while such a depot is active, so other scenarios keep their columns. |
 | `uninvested_income` | Surplus income of the month that no ETF or regular Cash asset could receive ([withdrawals.md](withdrawals.md#surplus-income)). Only present if there is any. |

@@ -77,8 +77,9 @@ been tried and works. The entered withdrawal has no influence.
 - **Assumption.** The bisection assumes that, without refills, spending more never
   leaves more money later. This could fail in theory when the assets run empty in between,
   because later income is then spread differently across them. The contributions of a voluntary
-  member do not change this: they follow the gains of the year before, and spending one euro
-  more moves less than one euro of them. If it did, a higher amount
+  member do not change this: they follow the gains and the interest of the year before, and
+  spending one euro more moves less than one euro of them. The tax on interest does not
+  either, because it is always less than the interest itself. If the assumption failed, a higher amount
   might exist, but the shown amount itself still works. No such plan is known.
 
 ### Scenario

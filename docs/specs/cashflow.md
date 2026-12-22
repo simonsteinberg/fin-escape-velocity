@@ -44,7 +44,9 @@ this order:
   either, only in the yearly check.
 - Next to the sources stands the surplus income
   ([withdrawals.md](withdrawals.md#surplus-income)): invested, used to repay debt, or
-  not invested.
+  not invested. The **tax on the interest of Cash** stands there, too. It is withheld from the
+  interest ([etf-and-tax.md](etf-and-tax.md#interest-on-cash)), so nobody has to pay it and it
+  is not in the need.
 
 Example: a withdrawal of 2,000 EUR, insurance of 300 EUR and a tax of 200 EUR on the ETF sale
 need 2,500 EUR. The ETF gives 2,480 EUR and Cash 20 EUR.
@@ -100,6 +102,7 @@ total at the end = total before the first month
   - income tax on one-time payouts
   - health, care and social insurance
   - tax on ETF sales
+  - tax on Cash interest
   - surplus income that no asset can receive
   - purchases
   - loan interest
@@ -109,6 +112,7 @@ total at the end = total before the first month
 
 - The total is the one of the forecast, so debt and loans are subtracted
   ([forecast.md](forecast.md#outputs)).
+- **Growth** is the one before tax, so it contains the full interest of Cash.
 - **Income** comes from outside: pensions, part-time income and inheritance, before income
   tax. An inheritance counts after its own tax, which never reaches the assets. That tax is
   in the `taxes` column of the forecast.
@@ -150,8 +154,8 @@ yearly table.
   in this order, in one column of at most 560 px, so that the yearly check is last:
   - the monthly average: withdrawal, plus income tax, insurance and the tax on the ETF sale,
     equals the need. Minus each gross income, it equals what comes from the assets, split
-    into ETF, Cash and borrowed. Below it stand the tax rate of the year and the surplus
-    income. It says whether it uses today's money.
+    into ETF, Cash and borrowed. Below it stand the tax rate of the year, the surplus
+    income and the tax on the interest of Cash. It says whether it uses today's money.
   - each one-time payment of the year under the name of its asset, with only the rows that
     occur. A note says that these are full amounts in the money of that year. For a payout it
     also says what the tax is, if there is any, and that contributions follow for ten years where they apply.
@@ -180,6 +184,9 @@ yearly table.
   like the rest. Trade-off: the need then depends on how it is paid, so a year paid from
   Cash needs less than one paid from the ETF. Rejected: showing the ETF part after its tax
   and the tax next to it, because "needed in total" then leaves out money that is needed.
+- **The tax on interest is not a part of the need.** It never leaves the account as a payment.
+  Rejected: adding it to the need like the tax on the ETF sale, because the need would then
+  contain money that nobody withdraws, and Cash would seem to pay for living costs.
 - **Two lines in the chart.** Rejected: tax and insurance as parts of the bars, because the
   bars show where the money comes from and not where it goes.
 - **The check stays in the money of its year.** The start and the end of a year have
@@ -240,6 +247,9 @@ yearly table.
 - **FLOW-13** At every window width the calculations of the chosen year stand below each
   other in one column of at most 560 px: the monthly one, the one-time payments and last
   the yearly check.
+- **FLOW-14** The tax on the interest of Cash has its own component in the yearly check and
+  its own row next to the monthly calculation of the year, if it occurs. It is not in the need,
+  and the growth stays the one before tax.
 
 ## Out of scope
 

@@ -49,6 +49,7 @@ EXTRAS = (
     "surplus_repaid",
     "surplus_invested",
     "uninvested_income",
+    "interest_tax",
 )
 
 
@@ -200,7 +201,7 @@ def test_the_tooltip_names_short_years_and_escapes_the_currency() -> None:
     assert json.dumps('E"</script>') in tooltip[":formatter"]
 
 
-@pytest.mark.spec("FLOW-07")
+@pytest.mark.spec("FLOW-07", "FLOW-14")
 def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     funding = _funding(
         {
@@ -216,6 +217,7 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
             "sale_tax": 200.0,
             "surplus_invested": 0.0,
             "surplus_repaid": 12.0,
+            "interest_tax": 7.6,
         }
     )
     assert breakdown_rows(funding, 67, "EUR", EN) == [
@@ -234,6 +236,7 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     assert breakdown_extras(funding, 67, "EUR", EN) == [
         SumRow("Income tax in % of the gross income", "12.5%"),
         SumRow("Surplus income, used to repay debt", "12 EUR"),
+        SumRow("Tax on Cash interest, withheld from the interest", "8 EUR"),
     ]
     assert breakdown_rows(funding, 60, "EUR", EN) == []
     assert breakdown_extras(funding, 60, "EUR", EN) == []

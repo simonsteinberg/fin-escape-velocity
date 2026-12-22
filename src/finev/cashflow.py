@@ -96,7 +96,8 @@ class MonthFlows:
         one_time_uninvested: What no asset could receive of them.
         contributions: Paid in from outside before retirement.
         depot_subsidy: State support of an Altersvorsorgedepot.
-        growth: Gains and losses of all balances.
+        growth: Gains and losses of all balances, before tax.
+        interest_tax: Tax on the interest of Cash, withheld from it.
         purchases: Prices of the planned purchases, paid or financed.
         tax_on_inheritance: Tax that is withheld from an inheritance before
             it arrives.
@@ -129,6 +130,7 @@ class MonthFlows:
     contributions: float = 0.0
     depot_subsidy: float = 0.0
     growth: float = 0.0
+    interest_tax: float = 0.0
     purchases: float = 0.0
     tax_on_inheritance: float = 0.0
     loan_interest: float = 0.0
@@ -164,6 +166,7 @@ RECONCILIATION_SIGNS = {
     "one_time_tax": -1,
     "social_insurance": -1,
     "taxes_on_sales": -1,
+    "interest_tax": -1,
     UNINVESTED_INCOME_COLUMN: -1,
     "purchases": -1,
     "loan_interest": -1,
@@ -185,9 +188,9 @@ def yearly_funding(
         One row per ``age_years`` with a month in retirement: the monthly
         averages of the parts of the need (:data:`NEEDS`), the ``need``, the
         sources, ``gross_income``, ``surplus_repaid``, ``surplus_invested``
-        and ``uninvested_income``, the ``tax_rate`` of the year (income tax
-        by gross income, zero without income) and the number of ``months``
-        behind them. One-time payments are not in it,
+        and ``uninvested_income``, the ``interest_tax``, the ``tax_rate`` of
+        the year (income tax by gross income, zero without income) and the
+        number of ``months`` behind them. One-time payments are not in it,
         except for the part that pays for the need.
     """
     columns = [
@@ -197,6 +200,7 @@ def yearly_funding(
         "surplus_repaid",
         "surplus_invested",
         UNINVESTED_INCOME_COLUMN,
+        "interest_tax",
     ]
     regular = cashflow.assign(
         **{
@@ -244,7 +248,8 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         taxes_on_sales=cashflow["taxes"]
         - cashflow["income_tax"]
         - cashflow["one_time_tax"]
-        - cashflow["tax_on_inheritance"],
+        - cashflow["tax_on_inheritance"]
+        - cashflow["interest_tax"],
     )
     used = cashflow[
         [

@@ -1367,7 +1367,7 @@ def test_living_costs_chart_keeps_the_colors_of_its_sources(
 
     # Another set of sources replaces the chart options; the colors stay.
     withdrawal = page.get_by_label("Monthly withdrawal (net)", exact=True)
-    withdrawal.fill("600")
+    withdrawal.fill("500")
     withdrawal.press("Enter")
     page.wait_for_timeout(500)
     fewer = check(dark=False)
