@@ -85,6 +85,29 @@ def test_rounding_keeps_the_sum() -> None:
             assert abs(shown[key] - value) < 1 + 1e-9
 
 
+@pytest.mark.spec("FLOW-09")
+def test_float_noise_does_not_break_the_shown_sum() -> None:
+    yearly = _yearly_check(
+        opening=356_676.5, closing=359_916.4999999, contributions=3_240.0
+    )
+    for name in RECONCILIATION_SIGNS:
+        if name != "contributions":
+            yearly[name] = 0.0
+    view = reconciliation_view(yearly, 70, 11, "EUR", EN)
+    assert view.ok
+    opening, change, closing = (_number(row.amount) for row in view.rows)
+    assert opening + change == closing
+
+
+@pytest.mark.spec("FLOW-09")
+def test_lost_income_fails_the_check() -> None:
+    # The two errors must not cancel out.
+    yearly = _yearly_check(difference=-250.0, lost_income=250.5)
+    view = reconciliation_view(yearly, 70, 11, "EUR", EN)
+    assert not view.ok
+    assert "250.50 EUR" in view.check
+
+
 @pytest.mark.spec("FLOW-04")
 def test_chart_has_a_bar_part_per_source_that_occurs() -> None:
     options = funding_chart_options(
@@ -209,6 +232,7 @@ def _yearly_check(**overrides: float) -> pd.DataFrame:
         "living_costs": -12_000.0,
         "closing": 93_000.7,
         "difference": 0.0,
+        "lost_income": 0.0,
         "months": 12,
     }
     return pd.DataFrame([row | overrides], index=[70])

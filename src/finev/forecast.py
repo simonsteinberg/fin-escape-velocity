@@ -1135,6 +1135,7 @@ def _receive_inheritance(
         state.taxes += inh_tax
         state.flows.tax_on_income += inh_tax
         net_proceeds += gross_amount - inh_tax
+    state.flows.income_received += net_proceeds
     return net_proceeds
 
 
@@ -1250,6 +1251,7 @@ def _apply_pre_retirement_income(
     )
     if net_income <= 0:
         return
+    state.flows.income_received += net_income
     target = params.pension_target_index
     if target is None:
         _credit_income(params, state, net_income)
@@ -1561,6 +1563,9 @@ def _apply_withdrawal(
         config=params.config,
     )
     part_time_income = _part_time_income_for_month(params, age_months)
+    state.flows.income_received += (
+        state_pension + vbl_pension + part_time_income
+    )
 
     income = (
         state_pension
@@ -1984,6 +1989,7 @@ def _apply_bav_income(
                 state.taxes += tax
                 state.flows.tax_on_income += tax
                 net_income += monthly_gain - tax
+                state.flows.income_received += monthly_gain - tax
             frozen_indices.add(index)
     return net_income, frozen_indices
 

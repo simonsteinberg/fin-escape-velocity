@@ -65,8 +65,8 @@ never lost silently:
    **pop-up warning** that asks the user to create an ETF or Cash asset.
 
 The warning appears when the problem starts, not again on every recalculation while it
-lasts. It names the age from which the income is missing. It looks at the entered values,
-not at the scenario.
+lasts. Loading the page or switching the language starts over. It names the age from
+which the income is missing. It looks at the entered values, not at the scenario.
 
 Before retirement there is no withdrawal target, so all income is surplus. Pensions and
 part-time income then go to a single asset ([contributions.md](contributions.md#rules)).

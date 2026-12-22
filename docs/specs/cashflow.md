@@ -77,6 +77,11 @@ total at the end = total before the first month
   components leave open, so it is a real check. It passes when the difference is below
   one cent, or below a billionth of the largest amount of that year, which is the
   rounding error of the calculation.
+- **Lost income** would never reach the total, so the difference alone cannot show it.
+  The engine therefore books all net income where it is earned. The check also fails if
+  that is not the same as the income spent on living costs, credited and reported as
+  uninvested. The page shows the larger of the two errors. A depot payout comes out of
+  the total, so the difference covers it.
 
 ### Display in the web app
 
@@ -145,10 +150,11 @@ yearly table.
   from the target over each income to the need from the assets and its parts, and names
   the tax on the sale and the surplus income. The shown numbers add up exactly.
 - **FLOW-08** In every month the booked components explain the whole change of the total.
-  No component is calculated from that change.
+  No component is calculated from that change. All net income is spent on living costs,
+  credited or reported as uninvested.
 - **FLOW-09** For the chosen year the page shows the components from the opening to the
   closing total and the difference, and says whether the check passed. An unexplained
-  difference is shown as a failed check.
+  difference or lost income is shown as a failed check.
 - **FLOW-10** The colors of the chart are the tokens of the active color scheme, also
   after a change of the scheme.
 

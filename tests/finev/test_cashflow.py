@@ -291,6 +291,8 @@ def _assert_explained(result: ExplainedForecast) -> None:
     scale = max(result.wealth["total"].abs().max(), 1.0)
     difference = monthly_reconciliation(cashflow)["difference"]
     assert difference.abs().max() < 1e-10 * scale
+    lost_income = monthly_reconciliation(cashflow)["lost_income"]
+    assert lost_income.abs().max() < 1e-10 * scale
     retired = cashflow[cashflow["retired"]]
     paid = retired[list(SOURCES)].sum(axis="columns")
     assert paid.tolist() == pytest.approx(retired["target"].tolist())
@@ -353,6 +355,83 @@ def test_money_that_no_step_books_is_found(
     assert monthly["difference"].tolist() == pytest.approx([expected] * 180)
     yearly = yearly_reconciliation(result.cashflow)
     assert yearly.loc[61, "difference"] == pytest.approx(12 * expected)
+
+
+@pytest.mark.spec("FLOW-08")
+def test_income_that_never_arrives_is_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The payout of a bAV was once taxed and then lost."""
+    pay_out = engine._apply_bav_income
+
+    def losing(*args: Any) -> tuple[float, set[int]]:
+        return 0.0, pay_out(*args)[1]
+
+    monkeypatch.setattr(engine, "_apply_bav_income", losing)
+    result = explain_forecast(
+        _profile(current_age_years=67, retirement_age=67, end_age=69),
+        [_cash(200_000), _bav(100_000, BAVStrategy.INCOME, 67)],
+        _plan(1_000),
+    )
+    monthly = monthly_reconciliation(result.cashflow)
+    tax = get_config().capital_gains_tax_rate
+    taxed = result.cashflow["tax_on_income"].iloc[1:]
+    assert (taxed > 0).all()
+    # The total cannot show it, because the money never reached it.
+    assert monthly["difference"].abs().max() < 1e-6
+    assert monthly["lost_income"].tolist() == pytest.approx(
+        (taxed * (1 - tax) / tax).tolist()
+    )
+    yearly = yearly_reconciliation(result.cashflow)
+    assert yearly.loc[68, "lost_income"] == pytest.approx(
+        monthly.loc[monthly["age_years"] == 68, "lost_income"].sum()
+    )
+
+
+@pytest.mark.spec("FLOW-08")
+def test_surplus_that_is_dropped_is_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        engine, "_credit_income", lambda params, state, amount: None
+    )
+    result = explain_forecast(
+        _profile(retirement_age=65),
+        [_cash(1_000), _estate(50_000, 61)],
+        _plan(0),
+    )
+    monthly = monthly_reconciliation(result.cashflow)
+    assert monthly["lost_income"].sum() > 30_000
+
+
+@pytest.mark.spec("WDR-06")
+def test_income_is_used_in_its_order() -> None:
+    """The target of 1,000 EUR needs only part of the second income."""
+    result = explain_forecast(
+        _profile(current_age_years=67, retirement_age=67),
+        [
+            _cash(0),
+            _asset(
+                AssetType.PART_TIME_INCOME,
+                job_monthly_income=500,
+                job_start_age=67,
+                job_end_age=70,
+            ),
+        ],
+        WithdrawalPlan(
+            monthly_withdrawal=1_000,
+            state_pension=StatePension(
+                current_monthly_amount=1_000,
+                start_age=67,
+                tax_rate=0.2,
+                adjustment_rate=0.0,
+            ),
+        ),
+    )
+    month = result.cashflow.loc[1]
+    assert month["state_pension"] == pytest.approx(800)
+    assert month["part_time_income"] == pytest.approx(200)
+    assert month["surplus_invested"] == pytest.approx(300)
 
 
 def _add(state: Any, amount: float) -> None:

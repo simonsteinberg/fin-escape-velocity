@@ -179,6 +179,21 @@ def test_yearly_cashflow_and_taxes_are_sums_up_to_the_row() -> None:
     assert month[:4] == ["15", "62", "0", "-19900"]
 
 
+@pytest.mark.spec("FCST-08")
+def test_yearly_taxes_include_the_months_between_the_birthdays() -> None:
+    df = pd.DataFrame(
+        {
+            "month_index": range(25),
+            "age_years": [60 + month // 12 for month in range(25)],
+            "age_months": [month % 12 for month in range(25)],
+            "net_cashflow": 0.0,
+            "taxes": [0.0] + [10.0] * 11 + [1.0] + [20.0] * 11 + [2.0],
+            "total": 0.0,
+        }
+    )
+    assert yearly_display_frame(df)["taxes"].tolist() == [0, 111, 222]
+
+
 @pytest.mark.parametrize(
     ("language", "labels"),
     [

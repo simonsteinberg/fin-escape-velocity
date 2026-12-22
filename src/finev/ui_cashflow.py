@@ -85,7 +85,12 @@ class Reconciliation:
 
 def _round(value: float) -> int:
     """Round half up, so that equal fractions always round the same way."""
-    return math.floor(value + 0.5)
+    return math.floor(_without_noise(value) + 0.5)
+
+
+def _without_noise(value: float) -> float:
+    """Drop float noise, which could push a value below a rounding limit."""
+    return round(value, 6)
 
 
 def round_to_sum(values: Mapping[str, float], total: int) -> dict[str, int]:
@@ -103,6 +108,7 @@ def round_to_sum(values: Mapping[str, float], total: int) -> dict[str, int]:
     Returns:
         The whole numbers by key. A value of zero stays zero.
     """
+    values = {key: _without_noise(value) for key, value in values.items()}
     rounded = {key: math.floor(value) for key, value in values.items()}
     missing = total - sum(rounded.values())
     by_fraction = sorted(
@@ -374,7 +380,11 @@ def reconciliation_view(
     """
     year = _year(yearly, age)
     opening, closing = float(year["opening"]), float(year["closing"])
-    difference = float(year["difference"])
+    # Lost income never reaches the total, so it is checked on its own. The
+    # larger error is shown, because a sum could hide two that cancel out.
+    difference = max(
+        float(year["difference"]), float(year["lost_income"]), key=abs
+    )
     components = _without_dust(year[list(RECONCILIATION_SIGNS)])
     largest = max(
         abs(opening), abs(closing), *(abs(v) for v in components.values())

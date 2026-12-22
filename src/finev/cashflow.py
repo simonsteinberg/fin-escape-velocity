@@ -38,6 +38,8 @@ class MonthFlows:
         sale_tax: Tax on the ETF sale for the living costs.
         surplus_repaid: Surplus income that repaid debt.
         surplus_invested: Surplus income that was invested.
+        income_received: All net income of the month except a depot payout,
+            booked where it is earned, before anything is done with it.
         contributions: Paid in from outside before retirement.
         income_added: Income from outside the portfolio that was invested or
             repaid debt.
@@ -66,6 +68,7 @@ class MonthFlows:
     sale_tax: float = 0.0
     surplus_repaid: float = 0.0
     surplus_invested: float = 0.0
+    income_received: float = 0.0
     contributions: float = 0.0
     income_added: float = 0.0
     depot_subsidy: float = 0.0
@@ -151,13 +154,20 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
     Returns:
         One row per month after the first: ``age_years``, ``opening`` and
         ``closing`` total, the components of :data:`RECONCILIATION_SIGNS`
-        with their sign, and the ``difference`` that they leave unexplained.
+        with their sign, the ``difference`` that they leave unexplained, and
+        the ``lost_income``: received, but neither spent on living costs nor
+        credited nor reported as uninvested. Such income never reaches the
+        total, so ``difference`` cannot show it.
     """
     living_costs = cashflow[list(ASSET_SOURCES)].sum(axis="columns")
     amounts = cashflow.assign(
         living_costs=living_costs,
         taxes_on_assets=cashflow["taxes"] - cashflow["tax_on_income"],
     )
+    # A depot payout comes out of the total, so ``difference`` covers it.
+    spent_income = cashflow[
+        [source for source in INCOME_SOURCES if source != "depot_payout"]
+    ].sum(axis="columns")
     signs = pd.Series(RECONCILIATION_SIGNS)
     components = amounts[list(signs.index)] * signs
     opening = cashflow["total"].shift()
@@ -167,6 +177,10 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         opening=opening,
         closing=closing,
         difference=closing - opening - components.sum(axis="columns"),
+        lost_income=cashflow["income_received"]
+        - spent_income
+        - cashflow["income_added"]
+        - cashflow[UNINVESTED_INCOME_COLUMN],
     ).iloc[1:]
 
 
@@ -190,5 +204,6 @@ def yearly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         opening=opening,
         closing=closing,
         difference=closing - opening - yearly.sum(axis="columns"),
+        lost_income=years["lost_income"].sum(),
         months=years.size(),
     )
