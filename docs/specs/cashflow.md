@@ -134,8 +134,24 @@ yearly table.
   payments, repaid debt, refills and depot contributions are not in it.
 - **FLOW-03** A year is N years 0 months to N years 11 months. Its amounts are the
   averages over its existing months in retirement.
+- **FLOW-04** The chart has one stacked bar per year in retirement, only the sources that
+  occur, borrowed money in the warning color, and the target as a line. Each bar reaches
+  the line.
+- **FLOW-05** A switch shows the chart and the calculation of the year in today's money.
+  It is saved and restored, and older saved states load.
+- **FLOW-06** Without a withdrawal target or a month in retirement, a short text replaces
+  the chart.
+- **FLOW-07** A click on a bar or the select box chooses a year. Its calculation goes
+  from the target over each income to the need from the assets and its parts, and names
+  the tax on the sale and the surplus income. The shown numbers add up exactly.
 - **FLOW-08** In every month the booked components explain the whole change of the total.
   No component is calculated from that change.
+- **FLOW-09** For the chosen year the page shows the components from the opening to the
+  closing total and the difference, and says whether the check passed. An unexplained
+  difference is shown as a failed check.
+- **FLOW-10** The colors of the chart are the tokens of the active color scheme, also
+  after a change of the scheme.
+
 ## Out of scope
 
 Shares of single assets of the same type, and where the money for purchases comes from.

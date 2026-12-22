@@ -174,13 +174,60 @@
     };
   };
 
+  // Tooltip of the living-costs chart: only the sources that pay in that
+  // year, from the top of the bar down, below the target. Built from text
+  // nodes, because the currency is typed in by the user.
+  window.fevSourceTooltip = (titles, currency) => (params) => {
+    const node = (className, text = "") => {
+      const element = document.createElement("div");
+      element.className = className;
+      element.textContent = text;
+      return element;
+    };
+    const tip = node("fev-tip");
+    tip.append(node("fev-heading", titles[params[0].dataIndex]));
+    for (const entry of [...params].reverse()) {
+      if (entry.value == null) continue;
+      const row = node("fev-tip-row");
+      const mark = node("fev-tip-mark");
+      mark.style.background = entry.color;
+      const amount = `${entry.value.toLocaleString("en-US")} ${currency}`;
+      row.append(mark, node("", entry.seriesName), node("", amount));
+      tip.append(row);
+    }
+    return tip;
+  };
+
+  // A series with a "colorToken" always has the color of that token, whatever
+  // other series there are (see funding_chart_options in ui_cashflow.py).
+  const withTokenColors = (option) => {
+    if (!option.series?.some((series) => series.colorToken)) return option;
+    const style = getComputedStyle(body());
+    const token = (name) => style.getPropertyValue(name).trim();
+    const series = option.series.map((one) => one.colorToken
+      ? {
+        ...one,
+        itemStyle: {
+          ...one.itemStyle,
+          color: token(one.colorToken),
+          borderColor: token("--surface-panel"),
+        },
+        ...(one.type === "line" && {
+          lineStyle: { ...one.lineStyle, color: token(one.colorToken) },
+        }),
+      }
+      : one);
+    return { ...option, series };
+  };
+
   // NiceGUI replaces the whole option when the number of series changes and
   // merges it by position otherwise. Replace it for any other change of the
   // series, too, and keep the series hidden that the user hid.
   const keepHiddenSeries = (chart) => {
     const shape = (series) => series.map((s) => `${s.type} ${s.name}`).join();
     const setOption = chart.setOption.bind(chart);
-    chart.setOption = (option, settings) => {
+    chart.setOption = (plain, settings) => {
+      const option = withTokenColors(plain);
       const old = chart.getOption();
       if (!option.series || shape(option.series) === shape(old.series)) {
         return setOption(option, settings);
@@ -190,21 +237,26 @@
       return setOption({ ...option, legend }, { notMerge: true });
     };
   };
-  const themeChart = () => {
-    const element = document.querySelector(".fev-chart");
-    const chart = element && getElement(element)?.chart;
+  const themeChart = (element) => {
+    const chart = getElement(element)?.chart;
     if (!chart) return false;
     if (!Object.hasOwn(chart, "setOption")) keepHiddenSeries(chart);
     // setTheme() shows every series again; keep the ones the user hid.
     const selected = chart.getOption().legend[0].selected;
     chart.setTheme(chartTheme());
-    chart.setOption({ legend: { selected } });
+    const { series } = chart.getOption();
+    const hasTokens = series?.some((one) => one.colorToken);
+    chart.setOption({ legend: { selected }, ...(hasTokens && { series }) });
     return true;
+  };
+  const themeCharts = () => {
+    const charts = [...document.querySelectorAll(".fev-chart")];
+    return charts.length > 0 && charts.map(themeChart).every(Boolean);
   };
 
   document.addEventListener("DOMContentLoaded", () => {
     const whenMounted = () => {
-      if (themeChart()) mark(links()[0]);
+      if (themeCharts()) mark(links()[0]);
       else requestAnimationFrame(whenMounted);
     };
     whenMounted();
@@ -212,7 +264,7 @@
     let dark = null;
     new MutationObserver(() => {
       const now = body().classList.contains("body--dark");
-      if (now !== dark) themeChart();
+      if (now !== dark) themeCharts();
       dark = now;
     }).observe(body(), { attributeFilter: ["class"] });
   });

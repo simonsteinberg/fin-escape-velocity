@@ -276,6 +276,78 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.total": "Total at age {age}: {amount}",
         "forecast.total_scenario": " (scenario: {scenario})",
         "chart.scenario": "{value} (scenario: {scenario})",
+        # Who pays for the living costs, and the check of one year
+        "cashflow.title": "Who pays for my living costs?",
+        "cashflow.help": (
+            "One bar per year of age in retirement, as a monthly average "
+            "after tax. The line is your monthly withdrawal with inflation. "
+            "Income is used first: state pension, VBLklassik, bAV income, "
+            "part-time income, inheritance and Altersvorsorgedepot. Your "
+            "assets pay the rest, and what they cannot pay is borrowed. The "
+            "tax on an ETF sale is already taken off. Income that is not "
+            "needed is not in the bars: it repays debt or is invested. The "
+            "chart uses your entered values, not the scenario. Click a bar or "
+            "choose a year to see its numbers."
+        ),
+        "cashflow.todays_money": "In today's money",
+        "cashflow.no_retirement": (
+            "Nothing to show: the plan has no month in retirement."
+        ),
+        "cashflow.no_target": (
+            "Nothing to show: the monthly withdrawal is 0."
+        ),
+        "cashflow.year": "Year in detail",
+        "cashflow.age": "Age {age}",
+        "cashflow.age_month": "Age {age} ({months} month)",
+        "cashflow.age_months": "Age {age} ({months} months)",
+        "cashflow.target": "Monthly withdrawal",
+        "cashflow.state_pension": "State pension",
+        "cashflow.vbl_pension": "VBLklassik",
+        "cashflow.bav_income": "bAV income",
+        "cashflow.part_time_income": "Part-time income",
+        "cashflow.inheritance": "Inheritance",
+        "cashflow.depot_payout": "Altersvorsorgedepot",
+        "cashflow.from_etf": "ETF",
+        "cashflow.from_cash": "Cash",
+        "cashflow.from_bav": "bAV capital",
+        "cashflow.borrowed": "Borrowed",
+        "cashflow.need": "Needed from assets",
+        "cashflow.breakdown": "Living costs per month",
+        "cashflow.breakdown_nominal": (
+            "Monthly average after tax, in the money of that year."
+        ),
+        "cashflow.breakdown_real": (
+            "Monthly average after tax, in today's money."
+        ),
+        "cashflow.not_retired": "No withdrawal before retirement.",
+        "cashflow.extras": "In the same months",
+        "cashflow.sale_tax": "Tax on the ETF sale, paid on top",
+        "cashflow.surplus_invested": "Surplus income, invested",
+        "cashflow.surplus_repaid": "Surplus income, used to repay debt",
+        "cashflow.uninvested_income": "Surplus income, not invested",
+        "cashflow.reconciliation": "Change of the total in this year",
+        "cashflow.reconciliation_note": (
+            "Whole year, always in the money of that year."
+        ),
+        "cashflow.opening": "Total at {years} years, {months} months",
+        "cashflow.closing": "Total at {years} years, {months} months",
+        "cashflow.change_contributions": "Contributions",
+        "cashflow.change_income_added": "Income invested or repaying debt",
+        "cashflow.change_depot_subsidy": "State subsidy",
+        "cashflow.change_growth": "Growth",
+        "cashflow.change_living_costs": "Living costs from assets or borrowed",
+        "cashflow.change_depot_payout": (
+            "Living costs from the Altersvorsorgedepot"
+        ),
+        "cashflow.change_purchases": "Purchases (full price)",
+        "cashflow.change_taxes_on_assets": "Taxes on sales and payouts",
+        "cashflow.change_loan_interest": "Loan interest",
+        "cashflow.change_debt_interest": "Debt interest",
+        "cashflow.change_debt_written_off": "Debt written off (insolvency)",
+        "cashflow.check_ok": "Check passed. Difference: {difference}",
+        "cashflow.check_failed": (
+            "Check failed. Unexplained difference: {difference}"
+        ),
         # Retirement age and withdrawal above the chart
         "retire.title": "When can I retire?",
         "retire.age": "Earliest retirement age",
@@ -345,6 +417,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "notify.autosave_off": (
             "Autosave is off on this page, so your file is not changed. "
             "Solve the problem and reload the page."
+        ),
+        "notify.uninvested_income": (
+            "From age {age}, you have more income than you need, and there is "
+            "no asset to receive it, so it is missing in the forecast. Please "
+            "create an ETF or Cash asset. A Notgroschen does not count."
         ),
         "notify.values_too_large": (
             "The forecast cannot be calculated: an age, amount or rate is "
@@ -662,6 +739,92 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.total": "Gesamt mit {age}: {amount}",
         "forecast.total_scenario": " (Szenario: {scenario})",
         "chart.scenario": "{value} (Szenario: {scenario})",
+        # Wer den Lebensunterhalt bezahlt, und die Probe eines Jahres
+        "cashflow.title": "Wer bezahlt meinen Lebensunterhalt?",
+        "cashflow.help": (
+            "Ein Balken je Lebensjahr in der Rente, als Monatsdurchschnitt "
+            "nach Steuern. Die Linie ist deine monatliche Entnahme mit "
+            "Inflation. Zuerst zählen Einkünfte: gesetzliche Rente, "
+            "VBLklassik, bAV-Rente, Teilzeiteinkommen, Erbschaft und "
+            "Altersvorsorgedepot. Den Rest zahlt dein Vermögen, und was es "
+            "nicht zahlen kann, wird geliehen. Die Steuer auf einen "
+            "ETF-Verkauf ist schon abgezogen. Nicht benötigte Einkünfte "
+            "stehen nicht in den Balken: Sie tilgen Schulden oder werden "
+            "angelegt. Das Diagramm nutzt deine eingegebenen Werte, nicht das "
+            "Szenario. Klicke auf einen Balken oder wähle ein Jahr, um seine "
+            "Zahlen zu sehen."
+        ),
+        "cashflow.todays_money": "In heutigem Geld",
+        "cashflow.no_retirement": (
+            "Nichts anzuzeigen: Der Plan hat keinen Monat in der Rente."
+        ),
+        "cashflow.no_target": (
+            "Nichts anzuzeigen: Die monatliche Entnahme ist 0."
+        ),
+        "cashflow.year": "Jahr im Detail",
+        "cashflow.age": "Alter {age}",
+        "cashflow.age_month": "Alter {age} ({months} Monat)",
+        "cashflow.age_months": "Alter {age} ({months} Monate)",
+        "cashflow.target": "Monatliche Entnahme",
+        "cashflow.state_pension": "Gesetzliche Rente",
+        "cashflow.vbl_pension": "VBLklassik",
+        "cashflow.bav_income": "bAV-Rente",
+        "cashflow.part_time_income": "Teilzeiteinkommen",
+        "cashflow.inheritance": "Erbschaft",
+        "cashflow.depot_payout": "Altersvorsorgedepot",
+        "cashflow.from_etf": "ETF",
+        "cashflow.from_cash": "Cash",
+        "cashflow.from_bav": "bAV-Kapital",
+        "cashflow.borrowed": "Geliehen",
+        "cashflow.need": "Bedarf aus dem Vermögen",
+        "cashflow.breakdown": "Lebensunterhalt pro Monat",
+        "cashflow.breakdown_nominal": (
+            "Monatsdurchschnitt nach Steuern, im Geld dieses Jahres."
+        ),
+        "cashflow.breakdown_real": (
+            "Monatsdurchschnitt nach Steuern, in heutigem Geld."
+        ),
+        "cashflow.not_retired": "Keine Entnahme vor der Rente.",
+        "cashflow.extras": "In denselben Monaten",
+        "cashflow.sale_tax": "Steuer auf den ETF-Verkauf, zusätzlich gezahlt",
+        "cashflow.surplus_invested": "Überschüssige Einkünfte, angelegt",
+        "cashflow.surplus_repaid": (
+            "Überschüssige Einkünfte, zur Tilgung von Schulden"
+        ),
+        "cashflow.uninvested_income": (
+            "Überschüssige Einkünfte, nicht angelegt"
+        ),
+        "cashflow.reconciliation": (
+            "Veränderung des Gesamtwerts in diesem Jahr"
+        ),
+        "cashflow.reconciliation_note": (
+            "Ganzes Jahr, immer im Geld dieses Jahres."
+        ),
+        "cashflow.opening": "Gesamt mit {years} Jahren, {months} Monaten",
+        "cashflow.closing": "Gesamt mit {years} Jahren, {months} Monaten",
+        "cashflow.change_contributions": "Einzahlungen",
+        "cashflow.change_income_added": (
+            "Einkünfte, angelegt oder zur Tilgung"
+        ),
+        "cashflow.change_depot_subsidy": "Staatliche Förderung",
+        "cashflow.change_growth": "Wertzuwachs",
+        "cashflow.change_living_costs": (
+            "Lebensunterhalt aus Vermögen oder geliehen"
+        ),
+        "cashflow.change_depot_payout": (
+            "Lebensunterhalt aus dem Altersvorsorgedepot"
+        ),
+        "cashflow.change_purchases": "Anschaffungen (voller Preis)",
+        "cashflow.change_taxes_on_assets": (
+            "Steuern auf Verkäufe und Auszahlungen"
+        ),
+        "cashflow.change_loan_interest": "Kreditzinsen",
+        "cashflow.change_debt_interest": "Schuldzinsen",
+        "cashflow.change_debt_written_off": "Erlassene Schulden (Insolvenz)",
+        "cashflow.check_ok": "Probe stimmt. Differenz: {difference}",
+        "cashflow.check_failed": (
+            "Probe stimmt nicht. Ungeklärte Differenz: {difference}"
+        ),
         # Retirement age and withdrawal above the chart
         "retire.title": "Wann kann ich in Rente gehen?",
         "retire.age": "Frühestes Renteneintrittsalter",
@@ -743,6 +906,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Das automatische Speichern ist auf dieser Seite aus, damit deine "
             "Datei nicht verändert wird. Behebe das Problem und lade die "
             "Seite neu."
+        ),
+        "notify.uninvested_income": (
+            "Ab {age} Jahren hast du mehr Einkünfte, als du brauchst, aber "
+            "keinen Vermögenswert, der sie aufnimmt. Sie fehlen deshalb in "
+            "der Prognose. Bitte lege einen ETF oder Cash an. Ein "
+            "Notgroschen zählt nicht."
         ),
         "notify.values_too_large": (
             "Die Prognose kann nicht berechnet werden: Ein Alter, Betrag oder "

@@ -9,13 +9,20 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from nicegui import background_tasks, ui
+import pandas as pd
+from nicegui import background_tasks, events, ui
 
+from finev.cashflow import (
+    UNINVESTED_INCOME_COLUMN,
+)
+from finev.cashflow import yearly_funding as _yearly_funding
+from finev.cashflow import yearly_reconciliation as _yearly_reconciliation
 from finev.config import get_config
 from finev.forecast import (
     DEPOT_SUBSIDY_COLUMN,
     STATE_PENSION_MAX_START_AGE,
     STATE_PENSION_MIN_START_AGE,
+    explain_forecast,
     forecast_wealth,
 )
 from finev.i18n import (
@@ -55,6 +62,27 @@ from finev.profile_store import (
 )
 from finev.retirement import RetirementAnswers
 from finev.retirement import search_answers as _search_answers
+from finev.ui_cashflow import (
+    SumRow,
+)
+from finev.ui_cashflow import (
+    age_label as _age_label,
+)
+from finev.ui_cashflow import (
+    breakdown_extras as _breakdown_extras,
+)
+from finev.ui_cashflow import (
+    breakdown_rows as _breakdown_rows,
+)
+from finev.ui_cashflow import (
+    funding_chart_options as _funding_chart_options,
+)
+from finev.ui_cashflow import (
+    has_living_costs as _has_living_costs,
+)
+from finev.ui_cashflow import (
+    reconciliation_view as _reconciliation_view,
+)
 from finev.ui_config import (
     ColorScheme,
     UiConfig,
@@ -141,6 +169,9 @@ from finev.ui_state import (
     load_profile_state as _load_profile_state,
 )
 from finev.ui_state import (
+    load_todays_money as _load_todays_money,
+)
+from finev.ui_state import (
     load_withdrawal_state as _load_withdrawal_state,
 )
 from finev.ui_state import (
@@ -223,6 +254,9 @@ _logger = logging.getLogger(__name__)
 #: Pause before the retirement search starts. The browser gets the new chart
 #: first, and several quick edits start only one search.
 _RETIREMENT_SEARCH_DELAY_S = 0.3
+
+#: How long the warning about uninvested income stays, unless it is closed.
+_WARNING_TIMEOUT_MS = 20_000
 
 #: Messages about a moved autosave file that no browser has shown yet. The
 #: request that moves the file can come from a health check or a prefetch.
@@ -1192,6 +1226,177 @@ def _parse_inputs(
     )
 
 
+def _sum_table(rows: list[SumRow]) -> None:
+    """Render the lines of a calculation, amounts right-aligned."""
+    with ui.element("table").classes("fev-sum"), ui.element("tbody"):
+        for row in rows:
+            with ui.element("tr").classes(f"fev-sum-{row.kind}"):
+                for text in (row.label, row.amount):
+                    with ui.element("td"):
+                        ui.label(text)
+
+
+class _CashflowPanel:
+    """Who pays for the living costs: the chart and one year in detail.
+
+    Only shows what :mod:`finev.cashflow` adds up. The panel keeps the
+    monthly cashflow of the last forecast, so the switch and the choice of a
+    year need no new forecast.
+    """
+
+    def __init__(
+        self,
+        translate: Callable[[str], str],
+        todays_money: bool,
+        save: Callable[[], None],
+    ) -> None:
+        """Create the panel without widgets (see :meth:`build`).
+
+        Args:
+            translate: Translator mapping a catalog key to its text.
+            todays_money: Whether to start in today's money.
+            save: Saves the state after the switch was used.
+        """
+        self.t = translate
+        self.todays_money = todays_money
+        self._save = save
+        self._cashflow: pd.DataFrame | None = None
+        self._funding: pd.DataFrame | None = None
+        self._reconciliation: pd.DataFrame | None = None
+        self._currency = ""
+
+    def build(self) -> None:
+        """Render the widgets, still without content."""
+        _panel_header(self.t("cashflow.title"), self.t("cashflow.help"))
+        self.switch = ui.switch(
+            self.t("cashflow.todays_money"),
+            value=self.todays_money,
+            on_change=lambda e: self.set_todays_money(e.value),
+        ).props("dense")
+        self.empty_note = ui.label().classes("text-sm fev-muted")
+        self.chart = ui.echart(
+            {
+                "legend": {},
+                "xAxis": {"type": "category", "data": []},
+                "yAxis": {"type": "value"},
+                "series": [],
+            },
+            on_point_click=self._choose_bar,
+        ).classes("fev-chart w-full h-[360px] shrink-0")
+        self.year = ui.select(
+            {},
+            label=self.t("cashflow.year"),
+            on_change=lambda _: self._show_year(),
+        ).classes("w-full max-w-xs")
+        self.details = ui.element("div").classes("fev-sums")
+
+    def set_todays_money(self, todays_money: bool) -> None:
+        """Switch between today's money and the money of each year."""
+        self.todays_money = todays_money
+        if self._cashflow is not None:
+            self.show(self._cashflow, self._currency)
+        self._save()
+
+    def show(self, cashflow: pd.DataFrame, currency: str) -> None:
+        """Show a new forecast and keep the chosen year if it still exists.
+
+        Args:
+            cashflow: Monthly frame of ``finev.forecast.explain_forecast``.
+            currency: Currency of the amounts.
+        """
+        self._cashflow, self._currency = cashflow, currency
+        self._funding = funding = _yearly_funding(
+            cashflow, todays_money=self.todays_money
+        )
+        self._reconciliation = _yearly_reconciliation(cashflow)
+
+        has_costs = _has_living_costs(funding)
+        self.chart.set_visibility(has_costs)
+        self.empty_note.set_visibility(not has_costs)
+        if has_costs:
+            self.chart.options.clear()
+            self.chart.options.update(
+                _funding_chart_options(funding, currency, self.t)
+            )
+            self.chart.update()
+        else:
+            self.empty_note.text = self.t(
+                "cashflow.no_retirement"
+                if funding.empty
+                else "cashflow.no_target"
+            )
+
+        months = self._reconciliation["months"]
+        years = {
+            int(age): _age_label(int(age), int(count), self.t)
+            for age, count in zip(months.index.tolist(), months, strict=True)
+        }
+        chosen = self.year.value
+        if chosen not in years:
+            chosen = next(iter(funding.index), next(iter(years)))
+        self.year.set_options(years, value=int(chosen))
+        self._show_year()
+
+    def _choose_bar(
+        self, event: events.EChartPointClickEventArguments
+    ) -> None:
+        """Show the year whose bar was clicked."""
+        assert self._funding is not None  # there is a bar to click
+        self.year.value = int(self._funding.index[event.data_index])
+
+    def _show_year(self) -> None:
+        """Show the calculation and the check of the chosen year."""
+        funding, reconciliation = self._funding, self._reconciliation
+        if funding is None or reconciliation is None:
+            return
+        age = self.year.value
+        if age not in reconciliation.index:
+            return
+        last_month = int(self._last_months()[age])
+        check = _reconciliation_view(
+            reconciliation, age, last_month, self._currency, self.t
+        )
+        rows = _breakdown_rows(funding, age, self._currency, self.t)
+        extras = _breakdown_extras(funding, age, self._currency, self.t)
+        self.details.clear()
+        with self.details:
+            with ui.element("div").classes("fev-cashflow-breakdown"):
+                _heading(self.t("cashflow.breakdown"), level=3)
+                if rows:
+                    ui.label(
+                        self.t(
+                            "cashflow.breakdown_real"
+                            if self.todays_money
+                            else "cashflow.breakdown_nominal"
+                        )
+                    ).classes("fev-note")
+                    _sum_table(rows)
+                else:
+                    ui.label(self.t("cashflow.not_retired")).classes(
+                        "text-sm fev-muted"
+                    )
+                if extras:
+                    ui.label(self.t("cashflow.extras")).classes(
+                        "fev-note mt-3"
+                    )
+                    _sum_table(extras)
+            with ui.element("div").classes("fev-cashflow-check"):
+                _heading(self.t("cashflow.reconciliation"), level=3)
+                ui.label(self.t("cashflow.reconciliation_note")).classes(
+                    "fev-note"
+                )
+                _sum_table(check.rows)
+                ui.label(check.check).classes(
+                    "fev-check mt-1 "
+                    + ("fev-check-ok" if check.ok else "fev-check-failed")
+                )
+
+    def _last_months(self) -> pd.Series:
+        """Return the last month of each year of age in the forecast."""
+        assert self._cashflow is not None
+        return self._cashflow.groupby("age_years")["age_months"].last()
+
+
 class _WealthPage:
     """Stateful controller for the wealth forecast page.
 
@@ -1241,6 +1446,7 @@ class _WealthPage:
     color_scheme_button: ui.button
     language_toggle: ui.toggle
     log_scale_toggle: ui.switch
+    cashflow_panel: _CashflowPanel
 
     def __init__(self) -> None:
         self.state_error: str | None = None
@@ -1278,6 +1484,9 @@ class _WealthPage:
             cached_state, self.ui_config.color_scheme
         )
         self.log_scale: bool = _load_log_scale(cached_state)
+        self.todays_money: bool = _load_todays_money(cached_state)
+        #: Whether the last forecast had income without an asset for it.
+        self._had_uninvested_income = False
         self._age_dependent_notes: list[Callable[[], None]] = []
         self._retirement_search: asyncio.Task[None] | None = None
         #: The last answers and the inputs they belong to.
@@ -2112,11 +2321,8 @@ class _WealthPage:
             )
             self.state_pension_achieved_display.update()
 
-            df = forecast_wealth(
-                profile=profile,
-                assets=assets,
-                withdrawal=withdrawal,
-            )
+            explained = explain_forecast(profile, assets, withdrawal)
+            df = explained.wealth
             scenario = _scenario_total(profile, assets, withdrawal)
         except OverflowError:
             ui.notify(self.t("notify.values_too_large"), type="negative")
@@ -2173,7 +2379,39 @@ class _WealthPage:
                     float(scenario.iloc[-1]), profile.currency
                 )
             )
+        self.cashflow_panel.show(explained.cashflow, profile.currency)
+        self._warn_about_uninvested_income(df)
         self._refresh_retirement_answers((profile, assets, withdrawal))
+        self._save_state()
+
+    def _warn_about_uninvested_income(self, df: pd.DataFrame) -> None:
+        """Ask for an ETF or Cash asset when income has nowhere to go.
+
+        Only when the problem starts, not on every forecast while it lasts.
+
+        Args:
+            df: Monthly forecast frame of the entered values.
+        """
+        had_problem = self._had_uninvested_income
+        self._had_uninvested_income = UNINVESTED_INCOME_COLUMN in df
+        if had_problem or not self._had_uninvested_income:
+            return
+        first = df[df[UNINVESTED_INCOME_COLUMN] > 0].iloc[0]
+        ui.notify(
+            self.t("notify.uninvested_income").format(
+                age=int(first["age_years"])
+            ),
+            type="warning",
+            # The default white is hard to read on yellow.
+            textColor="black",
+            multi_line=True,
+            timeout=_WARNING_TIMEOUT_MS,
+            close_button=self.t("about.close"),
+        )
+
+    def _save_todays_money(self) -> None:
+        """Persist the switch of the living-costs chart."""
+        self.todays_money = self.cashflow_panel.todays_money
         self._save_state()
 
     def export_forecast_csv(self) -> None:
@@ -2215,6 +2453,7 @@ class _WealthPage:
             "language": self.language,
             "color_scheme": self.color_scheme.value,
             "log_scale": self.log_scale,
+            "todays_money": self.todays_money,
             "assets": [_normalize_asset_row(row) for row in self.asset_rows],
             "profile": {
                 **self._profile_values(),
@@ -2591,6 +2830,13 @@ class _WealthPage:
                         ).classes("fev-chart w-full h-[500px] shrink-0")
                     with ui.element("section").classes(
                         "fev-output fev-section"
+                    ) as cashflow_section:
+                        self.cashflow_panel = _CashflowPanel(
+                            self.t, self.todays_money, self._save_todays_money
+                        )
+                        self.cashflow_panel.build()
+                    with ui.element("section").classes(
+                        "fev-output fev-section"
                     ) as table_section:
                         _heading(self.t("forecast.table"))
                         self.table = (
@@ -2607,6 +2853,7 @@ class _WealthPage:
                 (self.t("pension.section"), "account_balance", pension_card),
                 (self.t("assets.section"), "savings", assets_card),
                 (self.t("forecast.chart"), "show_chart", chart_section),
+                (self.t("cashflow.title"), "payments", cashflow_section),
                 (self.t("forecast.table"), "table_rows", table_section),
             ],
         )

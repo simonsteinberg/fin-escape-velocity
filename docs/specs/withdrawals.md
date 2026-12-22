@@ -111,3 +111,6 @@ both, the warning appears and the wealth does not change.
 - **WDR-07** Surplus income without an active ETF or regular Cash asset does not stop the
   forecast. It is reported in `uninvested_income` and raises neither the total nor
   `net_cashflow`. The column is absent if there is no such income.
+- **WDR-08** The web app then shows a pop-up warning, in English or German, that asks for
+  an ETF or Cash asset. It appears once when the problem starts, and again only after the
+  problem was solved and came back.

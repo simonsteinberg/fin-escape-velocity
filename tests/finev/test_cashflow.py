@@ -532,7 +532,7 @@ def test_years_before_retirement_have_no_living_costs() -> None:
     )
 
 
-@pytest.mark.spec("FLOW-08")
+@pytest.mark.spec("FLOW-08", "FLOW-09")
 def test_a_year_adds_up_by_hand() -> None:
     """Age 61: contributions, a car and a financed kitchen."""
     result = explain_forecast(

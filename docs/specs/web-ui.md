@@ -22,7 +22,7 @@ system, with petrol in place of its indigo accent:
   secondary buttons. Below 560px the labeled actions show only their icon (with
   an `aria-label`), so the bar stays on one row.
 - **Section rail** (220px, left): one link each for Profile, State pension,
-  Assets, the forecast chart and the yearly table. A link scrolls its section
+  Assets, the forecast chart, the chart of the living costs and the yearly table. A link scrolls its section
   into view inside that section's own scroll frame and is marked with
   `aria-current`; scrolling a frame updates the mark. The link also moves keyboard
   focus to its section, so Tab continues there. Below 1360px the rail is a drawer
@@ -32,7 +32,9 @@ system, with petrol in place of its indigo accent:
   add/reset control and per-row editors) on the left, 460px wide, and the
   outputs on the right: the summary label with a **log-scale toggle**, the
   ECharts line chart and the yearly table, whose last column (the total) stays
-  in view while the others scroll sideways. A shadow on its left edge marks
+  in view while the others scroll sideways. Between the two stands the chart of who pays
+  for the living costs, with one year in detail
+  ([cashflow.md](cashflow.md#display-in-the-web-app)). A shadow on its left edge marks
   columns hidden under it.
   Longer asset rows are split into groups: an Altersvorsorgedepot has the
   sub-headings "State subsidy" and "Payout phase", each with its own help icon,
@@ -124,7 +126,9 @@ builds an ECharts theme from the active tokens in the browser and applies it wit
 options, survives the option updates of a forecast run. Series hidden through the
 legend stay hidden across a scheme change. Series take the eight
 `--series-*` colors in column order; from the ninth on the colors repeat with a
-dashed line (`ui_view.chart_series`). The same script drives the section rail.
+dashed line (`ui_view.chart_series`). In the chart of the living costs a color belongs to
+its source: the series names a token (`colorToken`), and the script puts in its color.
+The same script drives the section rail.
 
 Each input panel (Profile, State pension, Assets) carries a single **`?` help
 icon** in its header instead of a tooltip per field. Resting on the icon reveals

@@ -35,6 +35,7 @@
   --petrol-700: #0f766e;
   --petrol-800: #00635c;
   --red-300: #ea9891;
+  --red-400: #ff6b61;
   --red-700: #b32e2f;
 
   /* Roboto ships with NiceGUI, so label widths are the same on every
@@ -87,6 +88,8 @@ body {
   --series-6: #68b062;
   --series-7: #008779;
   --series-8: #e8918a;
+  /* Borrowed money: a warning, stronger than every series color. */
+  --borrowed: var(--red-700);
   --shadow-edge: rgba(18, 18, 20, 0.18);
   --shadow-resting: 0 1px 2px rgba(18, 18, 20, 0.06);
   --shadow-float: 0 1px 2px rgba(18, 18, 20, 0.06),
@@ -121,6 +124,7 @@ body {
   --series-6: #418f3c;
   --series-7: #00b5b2;
   --series-8: #c4726f;
+  --borrowed: var(--red-400);
   --shadow-edge: rgba(0, 0, 0, 0.5);
   --shadow-resting: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.4),
@@ -344,6 +348,34 @@ body {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
+/* "Who pays for my living costs?": two calculations side by side, or
+ * stacked when narrow. */
+.fev-sums {
+  display: grid; align-items: start; gap: var(--space-4) var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.fev-sum { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fev-sum td { padding: 3px 0; vertical-align: baseline; }
+.fev-sum td:last-child {
+  padding-left: var(--space-3); text-align: right; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fev-sum .fev-sum-total td {
+  border-top: 1px solid var(--border-strong); color: var(--ink);
+  font-weight: var(--weight-bold);
+}
+.fev-sum .fev-sum-part td:first-child { padding-left: var(--space-4); }
+.fev-check { font-size: 14px; font-weight: var(--weight-bold); }
+.fev-check-ok { color: var(--brand); }
+.fev-check-failed { color: var(--danger); }
+/* Tooltip of the living-costs chart, built in frame.js. */
+.fev-tip { font-size: 13px; line-height: 20px; }
+.fev-tip-row { display: flex; align-items: center; gap: var(--space-2); }
+.fev-tip-row > :last-child {
+  margin-left: auto; padding-left: var(--space-3);
+  font-weight: var(--weight-bold); font-variant-numeric: tabular-nums;
+}
+.fev-tip-mark { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .fev-note {
   min-height: 16px; font-size: 12px; line-height: 16px;
   color: var(--ink-muted);

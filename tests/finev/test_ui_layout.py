@@ -62,7 +62,7 @@ def test_rail_links_every_section_in_page_order(
     links = [element for element in elements if element.tag == "a"]
     sections = _with_class(elements, "fev-section")
 
-    assert len(sections) == 5
+    assert len(sections) == 6
     assert [link.props["href"] for link in links] == [
         f"#{section.html_id}" for section in sections
     ]
