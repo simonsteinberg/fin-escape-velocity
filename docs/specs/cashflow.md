@@ -138,7 +138,7 @@ total at the end = total before the first month
 ### Display in the web app
 
 The section "Who pays for my living costs?" stands between the forecast chart and the
-yearly table.
+yearly table. It has two cards: the chart, and below it the year in detail.
 
 - **Chart:** one stacked bar per year of age in retirement with a series for each source
   that occurs, the need as a line on top, and the net withdrawal as a dashed second
@@ -148,7 +148,9 @@ yearly table.
 - **In today's money:** a switch, off by default, for the chart and the calculation of
   the year. It is saved like the log-scale switch (`todays_money`); a state saved before
   it existed loads with the switch off.
-- **Year in detail:** a click on a bar or the select box chooses any year of the
+- **Year in detail:** a card of its own right below the chart. A note says that a click on
+  a bar chooses the year; it is hidden when there is no chart. A hairline sets the
+  calculations apart. A click on a bar or the select box chooses any year of the
   forecast, at first the first year in retirement. The choice stays when an input
   changes, as long as the year exists. The page shows these calculations below each other
   in this order, in one column of at most 560 px, so that the yearly check is last:
@@ -187,6 +189,9 @@ yearly table.
 - **The tax on interest is not a part of the need.** It never leaves the account as a payment.
   Rejected: adding it to the need like the tax on the ETF sale, because the need would then
   contain money that nobody withdraws, and Cash would seem to pay for living costs.
+- **The year in detail has its own card.** The note under its title keeps the relation to
+  the chart. Rejected: a darker area or only a line inside the card of the chart, because
+  the long tables then still read as part of the chart.
 - **Two lines in the chart.** Rejected: tax and insurance as parts of the bars, because the
   bars show where the money comes from and not where it goes.
 - **The check stays in the money of its year.** The start and the end of a year have
