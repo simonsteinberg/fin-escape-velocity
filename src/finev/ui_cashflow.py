@@ -321,9 +321,9 @@ def breakdown_rows(
 
     Returns:
         The net withdrawal, the income tax, the insurance and the tax on the
-        ETF sale add up to the need. Less each gross income, it equals what the assets pay, which is
-        split into its parts. The shown numbers add up exactly. Without a
-        retirement month in that year the list is empty.
+        ETF sale add up to the need. Less each gross income, it equals what
+        the assets pay, which is split into its parts. The shown numbers add
+        up exactly. Without a retirement month in that year the list is empty.
     """
     if age not in funding.index:
         return []
