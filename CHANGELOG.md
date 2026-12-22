@@ -10,6 +10,8 @@ version is retired.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
 ### Added
 
 - The year in detail shows each one-time payment of the year (inheritance, bAV paid out at once, one-time payment of an Altersvorsorgedepot) with its amount before tax, its tax, the amount after tax and what it is used for: debt, ETF, Cash, living costs or not invested. `explain_forecast` returns these payments as a frame, too.
@@ -491,7 +493,8 @@ version is retired.
   inheritance (Erbschaftsteuer), and German-specific taxation (Abgeltungssteuer
   and Soli).
 
-[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/simonsteinberg/fin-escape-velocity/compare/v0.9.0...v0.10.0
