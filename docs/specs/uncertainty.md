@@ -16,7 +16,7 @@ means that the scenario uses the entered value.
 | State pension | Pension earned so far, annual income, salary increase, start age, pension adjustment |
 | ETF, Cash, bAV, Altersvorsorgedepot | Current value, annual gain, monthly contribution, contribution adaption |
 | ETF, Cash, bAV | Unrealized gains |
-| Cash (Notgroschen) | Inflation adaption of the buffer |
+| Cash (Notgroschen) | Buffer amount, inflation adaption of the buffer |
 | bAV | bAV retirement age, share transferred to ETFs |
 | Altersvorsorgedepot | Children, Kindergeld end age, marginal tax rate, payout start and end age, one-time payment share, payout and one-time payment tax rates |
 | Inheritance | Gross amount, age at receipt |
@@ -63,7 +63,7 @@ Every position of a slider is a valid input, given the scenario values of the ot
 | Number of children | Whole numbers from 0 to entered + 3 |
 | Percentage | Entered ± 5 points in steps of 0.1, within the limits of the input (for example no negative debt interest, a depot tax rate of at most 99%) |
 | Share | The whole allowed range: ETF share 0 to 100% in steps of 5, one-time payment 0 to the legal maximum (`config.json`) in steps of 1 |
-| Amount | 0 to 2 × entered. The step is entered / 20, rounded to 1, 2 or 5 × 10ⁿ, counted from the entered value. Capped at legal maxima (depot contribution), unrealized gains stay at or below the current value, and an investment payment stays above the first month's interest |
+| Amount | 0 to 2 × entered. The step is entered / 20, rounded to 1, 2 or 5 × 10ⁿ, counted from the entered value. Capped at legal maxima (depot contribution), unrealized gains stay at or below the current value, an investment payment stays above the first month's interest, and a buffer amount stays above 0, which would mean no amount |
 
 - The entered value is always a position. An empty input with a default (annual gain, tax
   rates) uses the default. An empty input without one (Kindergeld end age) has a disabled

@@ -28,7 +28,8 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    remaining need by is credited to the other assets.
 3. Determine **withdrawable** assets: ETF and Cash always; bAV only once its bAV
    retirement age is reached. (State and VBLklassik pensions and part-time income are
-   not withdrawable balances; a Cash asset marked as a Notgroschen is excluded entirely,
+   not withdrawable balances; a Cash asset marked as a Notgroschen is excluded, or
+   counts only above its buffer amount,
    [notgroschen.md](notgroschen.md#rules), and so is an Altersvorsorgedepot,
    [altersvorsorgedepot.md](altersvorsorgedepot.md#rules).)
 4. **Gross up** the net target to cover ETF capital-gains tax on the taxable gains

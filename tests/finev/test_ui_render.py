@@ -313,6 +313,8 @@ def test_notgroschen_reveals_its_options_one_step_at_a_time() -> None:
         notgroschen_keep_inflation=True,
     )
 
+    assert "Buffer amount" not in plain
+    assert "Buffer amount" in buffer_
     # The adaption choice appears only once the row is a buffer, and the rate
     # only once that adaption is actually kept.
     assert "Keep inflation adaption in retirement" not in plain

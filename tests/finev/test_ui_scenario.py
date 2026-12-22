@@ -52,6 +52,7 @@ _ROWS = {
         unrealized_gains=100.0,
         monthly_contribution=50.0,
         notgroschen=True,
+        notgroschen_target=4_000.0,
         notgroschen_keep_inflation=True,
     ),
     "spare cash": _row(
@@ -274,3 +275,12 @@ def test_values_are_formatted_with_their_unit(
     field: str, value: float, text: str
 ) -> None:
     assert format_value(field, value, "EUR") == text
+
+
+def test_the_buffer_amount_slider_stops_above_zero() -> None:
+    """0 would mean no amount, which protects the whole account."""
+    values = _ROWS["cash"]
+    positions = slider_range("notgroschen_target", values, {}).positions
+
+    assert positions[0] > 0
+    assert 4_000.0 in positions

@@ -184,15 +184,36 @@ def _next_failing_age(
     return None
 
 
-def _works_with(case: ForecastInputs, steps: int) -> _Search[bool]:
+def _works_with(
+    case: ForecastInputs, steps: int, *, top_ups: bool = True
+) -> _Search[bool]:
     """Check one withdrawal, given in steps, at the entered age."""
     profile, assets, withdrawal = case
     works = not borrows_for_living_costs(
         profile,
         assets,
         replace(withdrawal, monthly_withdrawal=float(steps * WITHDRAWAL_STEP)),
+        top_up_notgroschen=top_ups,
     )
     yield
+    return works
+
+
+def _bisect_withdrawal(case: ForecastInputs, *, top_ups: bool) -> _Search[int]:
+    """Return a withdrawal, in steps, that works while one step more fails."""
+    limit = WITHDRAWAL_LIMIT // WITHDRAWAL_STEP
+    # Zero always works: without living costs nothing is borrowed for them.
+    works, fails = 0, 1
+    while fails <= limit and (
+        yield from _works_with(case, fails, top_ups=top_ups)
+    ):
+        works, fails = fails, min(fails * 2, limit + 1)
+    while fails - works > 1:
+        middle = (works + fails) // 2
+        if (yield from _works_with(case, middle, top_ups=top_ups)):
+            works = middle
+        else:
+            fails = middle
     return works
 
 
@@ -200,30 +221,22 @@ def _highest_withdrawal(case: ForecastInputs) -> _Search[int]:
     """Return the highest withdrawal that works.
 
     A higher withdrawal can work where a lower one fails: it leaves too little
-    for a top-up of a Notgroschen, which is then skipped. A plain bisection
-    could therefore stop too low.
+    for a top-up or refill of a Notgroschen, which is then skipped. A plain
+    bisection could therefore stop too low.
 
     Without the top-ups there is more money for living costs, so that plan
     can pay at least as much. Its highest withdrawal is found by bisection.
     From there, the search tries every step of the real plan downwards.
+
+    A refill up to a buffer amount can be the exception. If the buffer earns
+    more than the ETFs, its growth above the amount pays for living costs, and
+    the real plan can afford more. So with an amount, the real plan is
+    bisected too, and the search starts from the higher result.
     """
-    profile, assets, withdrawal = case
-    without_top_ups = (
-        profile,
-        [replace(asset, notgroschen_keep_inflation=False) for asset in assets],
-        withdrawal,
-    )
-    limit = WITHDRAWAL_LIMIT // WITHDRAWAL_STEP
-    # Zero always works: without living costs nothing is borrowed for them.
-    works, fails = 0, 1
-    while fails <= limit and (yield from _works_with(without_top_ups, fails)):
-        works, fails = fails, min(fails * 2, limit + 1)
-    while fails - works > 1:
-        middle = (works + fails) // 2
-        if (yield from _works_with(without_top_ups, middle)):
-            works = middle
-        else:
-            fails = middle
+    works = yield from _bisect_withdrawal(case, top_ups=False)
+    if any(a.notgroschen and a.notgroschen_target > 0 for a in case[1]):
+        with_refills = yield from _bisect_withdrawal(case, top_ups=True)
+        works = max(works, with_refills)
     while works > 0 and not (yield from _works_with(case, works)):
         works -= 1
     return works * WITHDRAWAL_STEP

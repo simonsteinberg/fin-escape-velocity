@@ -154,6 +154,7 @@ def new_asset_row() -> dict[str, Any]:
         "notgroschen": False,
         "notgroschen_keep_inflation": False,
         "notgroschen_inflation_rate_pct": DEFAULT_NOTGROSCHEN_INFLATION_PCT,
+        "notgroschen_target": 0.0,
         "bav_strategy": BAVStrategy.TRANSFER.value,
         "bav_retirement_age": 67,
         "bav_transfer_etf_ratio_pct": 50.0,
@@ -579,6 +580,14 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
             ),
             0.0,
         )
+    notgroschen_target_raw = row.get("notgroschen_target")
+    if notgroschen_target_raw in (None, ""):
+        notgroschen_target = 0.0
+    else:
+        notgroschen_target = max(
+            coerce_float(notgroschen_target_raw, "assets.notgroschen_target"),
+            0.0,
+        )
     # active flag: accept booleans, numbers, or common strings
     active_raw = row.get("active")
     if isinstance(active_raw, bool):
@@ -716,6 +725,7 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "notgroschen": notgroschen,
         "notgroschen_keep_inflation": notgroschen_keep_inflation,
         "notgroschen_inflation_rate_pct": notgroschen_inflation_rate_pct,
+        "notgroschen_target": notgroschen_target,
         "bav_strategy": bav_strategy,
         "bav_retirement_age": bav_retirement_age,
         "bav_transfer_etf_ratio_pct": bav_transfer_etf_ratio_pct,
@@ -1095,6 +1105,9 @@ def _asset_from_values(row: dict[str, Any]) -> Asset:
             if is_cash
             else 0.0
         ),
+        notgroschen_target=(
+            float(row.get("notgroschen_target") or 0) if is_cash else 0.0
+        ),
         bav_strategy=bav_strategy,
         bav_retirement_age=bav_retirement_age,
         bav_transfer_etf_ratio=bav_transfer_etf_ratio,
@@ -1139,6 +1152,8 @@ def apply_type_change_defaults(
             row["notgroschen_inflation_rate_pct"] = (
                 DEFAULT_NOTGROSCHEN_INFLATION_PCT
             )
+        if row.get("notgroschen_target") in (None, ""):
+            row["notgroschen_target"] = 0.0
         if row.get("bav_strategy") in (None, ""):
             row["bav_strategy"] = BAVStrategy.TRANSFER.value
         if row.get("bav_retirement_age") in (None, ""):
@@ -1212,7 +1227,7 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         return max(int(value or 0), 0)
     if field in ("notgroschen", "notgroschen_keep_inflation"):
         return bool(value)
-    if field == "notgroschen_inflation_rate_pct":
+    if field in ("notgroschen_inflation_rate_pct", "notgroschen_target"):
         return max(float(value or 0), 0.0)
     if field == "monthly_contribution_growth_pct":
         return max(float(value or 0), MIN_ANNUAL_RATE_PCT)

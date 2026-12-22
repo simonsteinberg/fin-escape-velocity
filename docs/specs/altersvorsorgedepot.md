@@ -68,7 +68,8 @@ marginal tax rate is entered, so the refund is not counted.
 **Contributions after an early retirement** (`avd_contribute_after_retirement`,
 off by default). With the switch on, contributions continue from retirement until
 the payout start. There is no salary left, so each one is taken from the active
-ETF and regular Cash assets by balance weight, never from a bAV or a Notgroschen.
+ETF and regular Cash assets by balance weight, never from a bAV or a Notgroschen
+(except what it holds above its [buffer amount](notgroschen.md#buffer-amount)).
 The sale goes through the same function as a withdrawal (`_sell_assets`), so it
 costs capital-gains tax on top of the contribution. Without a retirement before
 the payout start the switch changes nothing, and the row says so.
@@ -78,7 +79,7 @@ The order within such a month is:
 1. inheritance proceeds,
 2. living costs (the withdrawal need),
 3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
-4. the Notgroschen top-up,
+4. the Notgroschen top-up or refill,
 5. purchases and loan payments,
 6. the depot contribution,
 7. the year settlement, if a contribution year ends,
@@ -179,7 +180,8 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   before the payout start, every result equals the one without the feature. Saved rows
   without the field, or with an invalid value, load as off.
 - **AVD-08** Switched on, contributions end at the payout start; each raises the depot
-  by exactly the net sale proceeds, leaves bAV and Notgroschen untouched, is reduced to
+  by exactly the net sale proceeds, leaves bAV and Notgroschen (up to its buffer
+  amount, if it has one) untouched, is reduced to
   what ETF and Cash cover, and is skipped while there is debt. A contribution year that
   spans the retirement gets one full settlement.
 - **AVD-09** The net one-time payment is in the ETF assets in the first payout month and

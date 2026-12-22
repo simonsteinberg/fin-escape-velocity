@@ -23,7 +23,8 @@ withdrawal of that month (`forecast.borrows_for_living_costs`).
   ([investments.md](investments.md#rules)) can cause debt and a negative total while the
   pensions still pay the living costs. It counts from the moment it leaves too little for
   them, because the money was spent or repays the debt.
-- **Protected money is not available:** a Notgroschen, and a bAV or an
+- **Protected money is not available:** a Notgroschen (up to its buffer amount,
+  if it has one), and a bAV or an
   Altersvorsorgedepot outside its payout, as in every withdrawal
   ([withdrawals.md](withdrawals.md#rules)).
 - **Rounding.** Less than one cent over the whole plan does not count.
@@ -59,10 +60,16 @@ been tried and works. The entered withdrawal has no influence.
 - **No upper limit.** The search stops at 1,000,000,000 (`WITHDRAWAL_LIMIT`), and the page
   says "or more".
 - **A higher amount can work where a lower one fails**, because it leaves too little
-  for a top-up of a Notgroschen, which is then skipped. The search first finds the highest amount for the same plan
-  without top-ups by bisection. That plan always has at least as much money for living
+  for a top-up or refill of a Notgroschen, which is then skipped. The
+  search first finds the highest amount for the same plan without top-ups and refills by
+  bisection. Except in the next case, that plan always has at least as much money for living
   costs, so no higher amount can work. From there, every step of the real plan is tried
   downwards.
+- **A refill can also raise the answer.** If a Notgroschen with a buffer amount earns more
+  than the ETFs, its growth above the amount pays for living costs. The plan without
+  refills is then no upper bound. So with a buffer amount the real plan is bisected too,
+  and the downward search starts from the higher of the two results. In theory a still
+  higher amount might exist, but the shown amount itself works.
 - **Assumption.** The bisection assumes that, without top-ups, spending more never
   leaves more money later. This could fail in theory when the assets run empty in between,
   because later income is then spread differently across them. If it did, a higher amount

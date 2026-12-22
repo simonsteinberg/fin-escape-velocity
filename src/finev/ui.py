@@ -1112,6 +1112,13 @@ def _render_balance_fields(inputs: _RowInputs, asset_type: AssetType) -> None:
             ),
         )
         if row.get("notgroschen", False):
+            with _params():
+                number(
+                    "notgroschen_target",
+                    t("asset.notgroschen_target"),
+                    min=0,
+                    step=1000,
+                )
             ui.checkbox(
                 t("asset.notgroschen_keep_inflation"),
                 value=bool(row.get("notgroschen_keep_inflation", False)),
