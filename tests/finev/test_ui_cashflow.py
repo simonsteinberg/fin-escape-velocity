@@ -572,6 +572,7 @@ def test_page_starts_with_the_first_year_in_retirement(built: _Page) -> None:
             "66",
         ]
         assert panel.chart.visible and not panel.empty_note.visible
+        assert panel.year_note.visible
         assert panel.year.value == 62
         assert panel.year.options[66] == "Age 66 (1 month)"
         texts = _details(page)
@@ -640,6 +641,7 @@ def test_page_shows_a_text_instead_of_an_empty_chart(built: _Page) -> None:
         panel = page.cashflow_panel
         assert not panel.chart.visible
         assert panel.empty_note.visible
+        assert not panel.year_note.visible  # no bar to click
         assert panel.empty_note.text.startswith(
             "Nothing to show: the monthly withdrawal is 0"
         )
@@ -648,6 +650,7 @@ def test_page_shows_a_text_instead_of_an_empty_chart(built: _Page) -> None:
         page.withdrawal_input.value = 500
         page.run_forecast()
         assert panel.chart.visible and not panel.empty_note.visible
+        assert panel.year_note.visible
 
     built.save(withdrawal={"monthly_withdrawal": 0.0})
     built.run(no_target)

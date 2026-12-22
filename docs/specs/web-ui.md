@@ -120,8 +120,9 @@ locally; the app loads nothing from an external host. The Assets card is painted
 with `--surface-well` and each asset tile with the brighter `--surface-raised`, so
 that the parameters of one asset read as one block. The lab panel (`--surface-panel`) is
 slightly darker than the cards in both schemes, so the cards of the inputs and of the
-outputs stand out from it by their surface, a thin border and a faint shadow. The yearly
-table has no frame of its own inside its card.
+outputs stand out from it by their surface, a thin border and a faint shadow. The Assets
+card is the exception: as a well, it is darker than the panel in light and has the same
+color in dark. The yearly table has no frame of its own inside its card.
 
 The two answers between the summary row and the chart are described in
 [retirement-finder.md](retirement-finder.md#display-in-the-web-app). The sliders and the
