@@ -1,7 +1,8 @@
 """Tests for the payout of a bAV.
 
 Every expected value is worked out from the entered figures, not with engine
-code. The tax rates are 16% for a monthly payout and 30% for all at once.
+code. Most tests run without tax and insurance (``no_charges``), which have
+tests of their own in ``test_forecast_taxes.py``.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from finev.config import get_config
 from finev.forecast import (
     borrows_for_living_costs,
     explain_forecast,
@@ -27,6 +27,8 @@ from finev.models import (
     UserProfile,
     WithdrawalPlan,
 )
+
+pytestmark = pytest.mark.usefixtures("no_charges")
 
 UNINVESTED = "uninvested_income"
 MONTHLY = BAVStrategy.MONTHLY
@@ -68,31 +70,22 @@ def _month(df: pd.DataFrame, years: int, months: int = 0) -> pd.Series:
     return rows.iloc[0]
 
 
-@pytest.mark.spec("BAV-07")
-def test_the_configured_rates() -> None:
-    rates = get_config().bav
-    assert rates.auszahlung_steuersatz == 0.16
-    assert rates.einmalzahlung_steuersatz == 0.30
-
-
-@pytest.mark.spec("BAV-05", "BAV-07", "BAV-04")
+@pytest.mark.spec("BAV-05", "BAV-04")
 def test_monthly_payout_without_growth() -> None:
-    # 216 months lie between 67 and 85: 216,000 / 216 = 1,000 gross and
-    # 840 net. The living costs of 500 leave 340 for the ETF.
+    # 216 months lie between 67 and 85: 216,000 / 216 = 1,000.
+    # The living costs of 500 leave 500 for the ETF.
     df = forecast_wealth(_profile(), [_bav(216_000), _etf()], _plan(500))
 
     assert df["bAV"].iloc[:4].tolist() == pytest.approx(
         [216_000, 215_000, 214_000, 213_000]
     )
-    assert df["taxes"].iloc[1:217].tolist() == pytest.approx([160] * 216)
     assert df["net_cashflow"].iloc[1:].tolist() == pytest.approx(
         [-500] * (len(df) - 1)
     )
-    assert df["ETF"].iloc[216] == pytest.approx(216 * 340)
+    assert df["ETF"].iloc[216] == pytest.approx(216 * 500)
     assert _month(df, 84, 11)["bAV"] == 0
     assert _month(df, 84, 10)["bAV"] == pytest.approx(1_000)
-    assert _month(df, 85)["taxes"] == 0
-    assert _month(df, 85)["ETF"] == pytest.approx(216 * 340 - 500)
+    assert _month(df, 85)["ETF"] == pytest.approx(216 * 500 - 500)
 
 
 @pytest.mark.parametrize("rate", [0.05, 0.0, -0.05])
@@ -115,31 +108,29 @@ def test_monthly_payout_is_reviewed_and_ends_at_zero(
         paid = balance if month == months - 1 else min(fixed, balance)
         payouts.append(paid)
         balance = (balance - paid) * growth
-    gross = df["taxes"].iloc[1 : months + 1] / 0.16
+    gross = df["ETF"].diff().iloc[1 : months + 1]
     assert gross.tolist() == pytest.approx(payouts)
     assert (df["bAV"].iloc[months:] == 0).all()
     assert (df["bAV"] >= 0).all()
 
 
-@pytest.mark.spec("BAV-06", "BAV-07", "BAV-04")
+@pytest.mark.spec("BAV-06", "BAV-04")
 def test_everything_at_once_in_retirement() -> None:
-    # 100,000 less 30% are 70,000. The month needs 2,000, the ETF gets 68,000.
+    # Of 100,000 the month needs 2,000, and the ETF gets 98,000.
     df = forecast_wealth(
         _profile(), [_bav(100_000, LUMP_SUM), _etf(10_000)], _plan(2_000)
     )
 
     row = df.loc[1]
     assert row["bAV"] == 0
-    assert row["taxes"] == pytest.approx(30_000)
-    assert row["ETF"] == pytest.approx(78_000)
+    assert row["ETF"] == pytest.approx(108_000)
     assert row["net_cashflow"] == pytest.approx(-2_000)
     assert (df["bAV"].iloc[1:] == 0).all()
-    assert df.loc[2, "taxes"] == 0
 
 
 @pytest.mark.spec("BAV-06", "BAV-08")
 def test_everything_at_once_before_retirement() -> None:
-    # The user works until 70. At 67 the ETFs get the 70,000 by weight.
+    # The user works until 70. At 67 the ETFs get the 100,000 by weight.
     assets = [
         _bav(100_000, LUMP_SUM),
         _etf(30_000),
@@ -150,17 +141,16 @@ def test_everything_at_once_before_retirement() -> None:
 
     row = df.loc[1]
     assert row[["bAV", "ETF", "Second", "Cash"]].tolist() == pytest.approx(
-        [0, 82_500, 27_500, 5_000]
+        [0, 105_000, 35_000, 5_000]
     )
-    assert row["taxes"] == pytest.approx(30_000)
     # It only moves inside the wealth, like a depot payout.
     assert row["net_cashflow"] == pytest.approx(0)
-    assert row["total"] == pytest.approx(145_000 - 30_000)
+    assert row["total"] == pytest.approx(145_000)
 
 
 @pytest.mark.spec("BAV-08", "BAV-05")
 def test_monthly_payout_before_retirement_repays_debt_first() -> None:
-    # The purchase at 66 is borrowed. The payout of 840 net repays it first.
+    # The purchase at 66 is borrowed. The payout of 1,000 repays it first.
     df = forecast_wealth(
         _profile(current_age_years=65, retirement_age=70),
         [
@@ -175,7 +165,7 @@ def test_monthly_payout_before_retirement_repays_debt_first() -> None:
     )
     first = 13
     assert df["Cash"].iloc[first : first + 3].tolist() == pytest.approx(
-        [0, 680, 1_520]
+        [0, 1_000, 2_000]
     )
     assert df["total"].iloc[first - 1] == pytest.approx(215_000)
     assert (df["net_cashflow"].iloc[first:] == 0).all()
@@ -194,8 +184,7 @@ def test_contributions_end_at_the_payout_or_at_retirement(
         _profile(**start, retirement_age=70), [bav, _etf()]
     )
     assert _month(working, 66, 11)["bAV"] == pytest.approx(1_000 + 8_300)
-    rate = 0.16 if option == MONTHLY else 0.30
-    assert working["taxes"].sum() == pytest.approx(9_300 * rate)
+    assert working["ETF"].iloc[-1] == pytest.approx(9_300)
     assert _month(working, 67)["net_cashflow"] == 0
     # Retires at 62: 23 payments, then the balance waits for the payout.
     retired = forecast_wealth(
@@ -246,10 +235,7 @@ def test_nothing_else_draws_from_a_bav(option: BAVStrategy) -> None:
     assert (held - df["total"]).loc[36] == pytest.approx(40_000)
     # During the payout the balance falls by the payout alone.
     paid = -df["bAV"].diff().loc[37:]
-    rate = 0.16 if option == MONTHLY else 0.30
     assert paid.sum() == pytest.approx(200_000)
-    tax = (df["taxes"].loc[37:]).sum()
-    assert tax == pytest.approx(200_000 * rate, abs=1_000)
 
 
 @pytest.mark.spec("BAV-03", "RET-01")
@@ -274,7 +260,7 @@ def test_the_payout_is_used_after_the_pension_and_before_the_job() -> None:
             _etf(),
             _asset(
                 AssetType.PART_TIME_INCOME,
-                job_monthly_income=700,
+                job_gross_monthly_income=700,
                 job_start_age=67,
                 job_end_age=70,
             ),
@@ -284,21 +270,20 @@ def test_the_payout_is_used_after_the_pension_and_before_the_job() -> None:
             state_pension=StatePension(
                 current_monthly_amount=500,
                 start_age=67,
-                tax_rate=0.0,
                 adjustment_rate=0.0,
             ),
         ),
     )
     flows = result.cashflow.loc[1]
     assert flows["state_pension"] == pytest.approx(500)
-    assert flows["bav_payout"] == pytest.approx(840)
-    assert flows["part_time_income"] == pytest.approx(160)
-    assert flows["surplus_invested"] == pytest.approx(540)
-    # Only the job brings money from outside; the payout leaves the wealth.
-    assert flows["income_added"] == pytest.approx(540)
+    assert flows["bav_payout"] == pytest.approx(1_000)
+    assert flows["part_time_income"] == pytest.approx(0)
+    assert flows["surplus_invested"] == pytest.approx(700)
+    # Pension and job come from outside; the payout only moves money.
+    assert flows["income_received"] == pytest.approx(1_200)
     row = result.wealth.loc[1]
-    assert row["net_cashflow"] == pytest.approx(540 - 840)
-    assert row["total"] == pytest.approx(216_000 - 1_000 + 540)
+    assert row["net_cashflow"] == pytest.approx(1_200 - 1_500)
+    assert row["total"] == pytest.approx(216_000 - 300)
 
 
 @pytest.mark.parametrize("retirement_age", [67, 70])
@@ -306,7 +291,7 @@ def test_the_payout_is_used_after_the_pension_and_before_the_job() -> None:
 def test_a_payout_without_a_target_is_reported_and_leaves_the_wealth(
     retirement_age: int,
 ) -> None:
-    # Net 70,000. In retirement 500 of it pay for the living costs.
+    # In retirement 500 of the 100,000 pay for the living costs.
     result = explain_forecast(
         _profile(retirement_age=retirement_age),
         [_bav(100_000, LUMP_SUM)],
@@ -314,22 +299,20 @@ def test_a_payout_without_a_target_is_reported_and_leaves_the_wealth(
     )
     used = 500 if retirement_age == 67 else 0
     row, flows = result.wealth.loc[1], result.cashflow.loc[1]
-    assert row[UNINVESTED] == pytest.approx(70_000 - used)
-    assert flows["uninvested_payout"] == pytest.approx(70_000 - used)
+    assert row[UNINVESTED] == pytest.approx(100_000 - used)
     assert flows["bav_payout"] == pytest.approx(used)
     assert row["total"] == pytest.approx(0)
     # The user receives all of it, spent or not.
-    assert row["net_cashflow"] == pytest.approx(-70_000)
+    assert row["net_cashflow"] == pytest.approx(-100_000)
 
 
 @pytest.mark.spec("BAV-04", "WDR-07")
 def test_other_income_repays_debt_before_a_payout_does() -> None:
     # Debt 300 from a purchase in month 12. Then 200 of pension surplus and
-    # 840 of payout arrive: 740 have no asset, all of it payout.
+    # 1,000 of payout arrive: the debt is gone, so nothing has an asset.
     pension = StatePension(
         current_monthly_amount=200,
         start_age=67,
-        tax_rate=0.0,
         adjustment_rate=0.0,
     )
     result = explain_forecast(
@@ -343,10 +326,11 @@ def test_other_income_repays_debt_before_a_payout_does() -> None:
         WithdrawalPlan(state_pension=pension),
     )
     flows = result.cashflow
-    assert flows.loc[2, "income_added"] == pytest.approx(200)
-    assert flows.loc[3, "income_added"] == pytest.approx(100)
-    assert flows.loc[13, UNINVESTED] == pytest.approx(1_040)
-    assert flows.loc[13, "uninvested_payout"] == pytest.approx(840)
+    assert flows.loc[2, "surplus_repaid"] == pytest.approx(200)
+    assert flows.loc[3, "surplus_repaid"] == pytest.approx(100)
+    assert flows.loc[13, UNINVESTED] == pytest.approx(1_200)
+    # The pension never reached the wealth, the payout leaves it.
+    assert result.wealth.loc[13, "net_cashflow"] == pytest.approx(-1_000)
 
 
 @pytest.mark.spec("BAV-09")
@@ -354,7 +338,9 @@ def test_a_running_monthly_payout_goes_on_with_the_remaining_months() -> None:
     # At 75 years 0 months, 119 payouts are left until 85.
     profile = _profile(current_age_years=75, current_age_months=0)
     df = forecast_wealth(profile, [_bav(119_000), _etf()])
-    assert df["taxes"].iloc[1:121].tolist() == pytest.approx([160] * 119 + [0])
+    assert df["ETF"].iloc[1:121].tolist() == pytest.approx(
+        [1_000 * month for month in range(1, 120)] + [119_000]
+    )
     assert df["bAV"].iloc[118] == pytest.approx(1_000)
     assert df["bAV"].iloc[119] == 0
 
@@ -376,8 +362,7 @@ def test_no_balance_stays_locked_after_its_payout_age(
     df = forecast_wealth(
         _profile(current_age_years=age), [_bav(10_000, option), _etf()]
     )
-    assert df.loc[1, "taxes"] == pytest.approx(3_000)
-    assert df.loc[1, "ETF"] == pytest.approx(7_000)
+    assert df.loc[1, "ETF"] == pytest.approx(10_000)
     assert (df["bAV"].iloc[1:] == 0).all()
 
 
@@ -385,7 +370,7 @@ def test_no_balance_stays_locked_after_its_payout_age(
 def test_the_last_month_before_the_end_age_is_still_a_monthly_payout() -> None:
     profile = _profile(current_age_years=84, current_age_months=10)
     df = forecast_wealth(profile, [_bav(10_000), _etf()])
-    assert df["taxes"].iloc[1:3].tolist() == pytest.approx([1_600, 0])
+    assert df["ETF"].iloc[:3].tolist() == pytest.approx([0, 10_000, 10_000])
 
 
 @pytest.mark.spec("BAV-05", "BAV-06")
@@ -400,21 +385,19 @@ def test_several_bavs_pay_out_on_their_own() -> None:
         _etf(),
     ]
     df = forecast_wealth(_profile(), assets)
-    assert df.loc[1, "ETF"] == pytest.approx(840 + 35_000)
-    assert df.loc[12, "ETF"] == pytest.approx(12 * 840 + 35_000)
-    assert df.loc[13, "ETF"] == pytest.approx(13 * 840 + 35_000 + 1_680)
+    assert df.loc[1, "ETF"] == pytest.approx(1_000 + 50_000)
+    assert df.loc[12, "ETF"] == pytest.approx(12 * 1_000 + 50_000)
+    assert df.loc[13, "ETF"] == pytest.approx(13 * 1_000 + 50_000 + 2_000)
     # Between two reviews each contract keeps its own instalment.
-    assert df.loc[20, "ETF"] == pytest.approx(20 * 840 + 35_000 + 8 * 1_680)
+    assert df.loc[20, "ETF"] == pytest.approx(20 * 1_000 + 50_000 + 8 * 2_000)
     assert df.loc[37, "C"] == 0
     assert (df["Off"] == 0).all()
-    assert df["ETF"].iloc[-1] == pytest.approx(
-        0.84 * (216_000 + 48_000) + 35_000
-    )
+    assert df["ETF"].iloc[-1] == pytest.approx(216_000 + 48_000 + 50_000)
 
 
 @pytest.mark.spec("BAV-05")
 def test_the_plan_is_that_of_a_depot() -> None:
-    """Same start, end, growth and tax rate give the same months."""
+    """Same start, end and growth give the same months."""
     ages = {"annual_gain_rate": 0.04, "name": "Plan"}
     depot = _asset(
         AssetType.ALTERSVORSORGEDEPOT,

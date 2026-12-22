@@ -213,7 +213,7 @@ def test_rail_scrolls_its_own_frame_and_marks_the_section(
 
     # Reading on with the wheel hands the marking back to the position.
     page.locator(".fev-inputs").hover()
-    page.mouse.wheel(0, 380)
+    page.mouse.wheel(0, 500)
     page.wait_for_timeout(500)
     assert active.inner_text().endswith("State pension")
 
@@ -312,7 +312,9 @@ def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
 def test_sliders_fit_on_a_phone(
     browser: Browser, app_url: str, tmp_path: Path, language: str
 ) -> None:
-    (tmp_path / "state.json").write_text(json.dumps({"language": language}))
+    # The slider of the partner's income is there only for a couple.
+    state = {"language": language, "profile": {"filing_status": "married"}}
+    (tmp_path / "state.json").write_text(json.dumps(state))
     t = make_translator(language)
     page = _open(browser, app_url, width=390)
 
@@ -901,8 +903,8 @@ def test_delete_click_right_after_a_value_edit_is_not_lost(
 @pytest.mark.parametrize(
     ("language", "type_label", "income_label"),
     [
-        ("en", "Part-time income", "Monthly income after taxes"),
-        ("de", "Teilzeiteinkommen", "Monatseinkommen nach Steuern"),
+        ("en", "Part-time income", "Monthly gross income"),
+        ("de", "Teilzeiteinkommen", "Monatseinkommen brutto"),
     ],
 )
 @pytest.mark.parametrize("width", [1600, 390])
@@ -932,7 +934,7 @@ def test_part_time_income_updates_the_chart_and_survives_a_reload(
     row.get_by_role("combobox").click()
     page.get_by_role("option", name=type_label, exact=True).click()
     income = row.get_by_label(income_label, exact=True)
-    expect(income).to_have_value("0")
+    expect(income).to_have_value("0.00")
     before = page.evaluate(total_at_end)
 
     income.fill("1200")
@@ -947,7 +949,7 @@ def test_part_time_income_updates_the_chart_and_survives_a_reload(
     page.locator(".fev-rail a[aria-current]").wait_for(state="attached")
 
     assert income_label not in cut
-    expect(income).to_have_value("1200")
+    expect(income).to_have_value("1200.00")
     expect(row.get_by_role("combobox")).to_have_value(type_label)
     assert page.evaluate(total_at_end) == after
 
@@ -1176,7 +1178,8 @@ def test_each_slider_shares_a_row_with_its_input(
 ) -> None:
     page = _open(browser, app_url, width=width)
     rows = page.evaluate("""() => [...document.querySelectorAll(
-        ".fev-params > .fev-scenario")].map((cell) => {
+        ".fev-params > .fev-scenario")].filter((cell) => cell.offsetParent)
+        .map((cell) => {
           const input = cell.previousElementSibling.getBoundingClientRect();
           const box = cell.getBoundingClientRect();
           return [box.left >= input.right, box.top >= input.bottom - 1];
@@ -1186,7 +1189,8 @@ def test_each_slider_shares_a_row_with_its_input(
     assert rows == [[beside, under]] * len(rows)
     # A select, checkbox or note spans both columns.
     assert page.evaluate("""() => [...document.querySelectorAll(
-        ".fev-param-wide")].every((cell) => {
+        ".fev-param-wide")].filter((cell) => cell.offsetParent)
+        .every((cell) => {
           const grid = cell.parentElement.getBoundingClientRect();
           return cell.getBoundingClientRect().width >= grid.width - 1;
         })""")
@@ -1286,9 +1290,13 @@ def test_buttons_in_the_inputs_keep_the_scroll_position(
     )
     # Picking a type from the menu is what used to set up the jump.
     page.get_by_role("button", name="Add asset").click()
+    expect(page.locator(".fev-asset")).to_have_count(5)
     page.locator(".fev-asset").last.get_by_label("Type").click()
     page.get_by_role("option", name="Part-time income").click()
-    expect(page.locator(".fev-asset")).to_have_count(5)
+    # The rows are built again for the new type.
+    expect(
+        page.get_by_label("Monthly gross income", exact=True)
+    ).to_have_count(1)
     target = page.get_by_role("button", name=button).nth(index)
     target.scroll_into_view_if_needed()
     page.wait_for_timeout(300)
@@ -1349,14 +1357,15 @@ def test_living_costs_chart_keeps_the_colors_of_its_sources(
         "State pension",
         "Cash",
         "Borrowed",
-        "Monthly withdrawal",
+        "Net withdrawal",
+        "Needed in total",
     ]
     page.emulate_media(color_scheme="light")
     light = check(dark=False)
     assert light["actual"] != dark["actual"]
 
     # Another set of sources replaces the chart options; the colors stay.
-    withdrawal = page.get_by_label("Monthly withdrawal", exact=True)
+    withdrawal = page.get_by_label("Monthly withdrawal (net)", exact=True)
     withdrawal.fill("600")
     withdrawal.press("Enter")
     page.wait_for_timeout(500)
@@ -1397,28 +1406,3 @@ def test_a_click_on_a_bar_shows_its_year(
         "document.documentElement.scrollWidth - innerWidth"
     )
     assert overflow <= 0
-
-
-@pytest.mark.spec("FLOW-06")
-def test_a_hidden_chart_appears_when_there_is_something_to_show(
-    browser: Browser, app_url: str, tmp_path: Path
-) -> None:
-    page = _open_state(
-        browser,
-        app_url,
-        tmp_path / "state.json",
-        _COSTS_STATE | {"withdrawal": {"monthly_withdrawal": 0.0}},
-    )
-    chart = page.locator(".fev-chart").nth(1)
-    expect(page.get_by_text("the monthly withdrawal is 0.")).to_be_visible()
-    expect(chart).to_be_hidden()
-
-    withdrawal = page.get_by_label("Monthly withdrawal", exact=True)
-    withdrawal.fill("600")
-    withdrawal.press("Enter")
-    expect(chart).to_be_visible()
-    page.wait_for_timeout(500)
-    size = chart.locator("canvas").bounding_box()
-    assert size is not None and size["width"] > 300 and size["height"] > 300
-    colors = page.evaluate(_SOURCE_COLORS_JS)
-    assert colors["actual"] == colors["expected"]

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import date
 
 import pandas as pd
 
+from finev.cashflow import SOCIAL_INSURANCE_COLUMN
 from finev.forecast import DEPOT_SUBSIDY_COLUMN, forecast_wealth
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
@@ -15,6 +17,9 @@ from finev.models import (
     UserProfile,
     WithdrawalPlan,
 )
+
+#: Columns that a forecast has only when their amounts occur.
+_OPTIONAL_COLUMNS = (SOCIAL_INSURANCE_COLUMN, DEPOT_SUBSIDY_COLUMN)
 
 
 def build_default_profile() -> UserProfile:
@@ -30,6 +35,7 @@ def build_default_profile() -> UserProfile:
         end_age=100,
         currency="EUR",
         average_inflation_rate=0.02,
+        start_year=date.today().year,
     )
 
 
@@ -119,8 +125,9 @@ def summarize_yearly(df: pd.DataFrame, asset_names: list[str]) -> pd.DataFrame:
         "net_cashflow": "sum",
         "taxes": "sum",
     }
-    if DEPOT_SUBSIDY_COLUMN in df:
-        aggregation[DEPOT_SUBSIDY_COLUMN] = "sum"
+    for column in _OPTIONAL_COLUMNS:
+        if column in df:
+            aggregation[column] = "sum"
     for name in asset_names:
         aggregation[name] = "last"
 
@@ -141,9 +148,8 @@ def print_yearly_summary(
         currency: Currency string to display.
     """
     asset_names = balance_asset_names(assets)
-    summary_columns = ["total", "taxes", "net_cashflow"]
-    if DEPOT_SUBSIDY_COLUMN in df:
-        summary_columns.append(DEPOT_SUBSIDY_COLUMN)
+    optional = [column for column in _OPTIONAL_COLUMNS if column in df]
+    summary_columns = ["total", "taxes", "net_cashflow", *optional]
     columns = ["Age", *asset_names, *summary_columns]
     widths = {"Age": 6}
     for name in [*asset_names, *summary_columns]:
@@ -161,8 +167,8 @@ def print_yearly_summary(
         values.append(f"{row['total']:,.0f} {currency}")
         values.append(f"{row['taxes']:,.0f} {currency}")
         values.append(f"{row['net_cashflow']:+,.0f} {currency}")
-        if DEPOT_SUBSIDY_COLUMN in df:
-            values.append(f"{row[DEPOT_SUBSIDY_COLUMN]:,.0f} {currency}")
+        for column in optional:
+            values.append(f"{row[column]:,.0f} {currency}")
         line_parts = [f"{values[0]:>{widths['Age']}}"]
         for name, value in zip(
             [*asset_names, *summary_columns],

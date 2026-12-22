@@ -8,9 +8,16 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from finev.forecast import forecast_wealth
+from finev.forecast import first_year_tax_saving, forecast_wealth
 from finev.i18n import TRANSLATIONS, make_translator
-from finev.models import Asset, AssetType, BAVStrategy, UserProfile
+from finev.models import (
+    Asset,
+    AssetType,
+    BAVStrategy,
+    StatePension,
+    UserProfile,
+    WithdrawalPlan,
+)
 from finev.retirement import (
     WITHDRAWAL_LIMIT,
     EarliestAge,
@@ -22,7 +29,6 @@ from finev.ui_view import (
     add_scenario_band,
     asset_value_columns,
     bav_payout_note,
-    bav_text_values,
     chart_series,
     depot_contribution_hint,
     depot_subsidy_note,
@@ -119,7 +125,6 @@ def test_yearly_subsidy_does_not_depend_on_the_start_month(
                 asset_type=AssetType.ALTERSVORSORGEDEPOT,
                 current_value=0,
                 monthly_contribution=150,
-                avd_marginal_tax_rate=0.4431,
             ),
             Asset(name="Cash", asset_type=AssetType.CASH, current_value=0),
         ],
@@ -128,7 +133,7 @@ def test_yearly_subsidy_does_not_depend_on_the_start_month(
     yearly = yearly_display_frame(df).set_index("age_years")
 
     assert yearly.loc[42:66, "depot_subsidy"].tolist() == pytest.approx(
-        [540 + 496.854] * 25
+        [540] * 25
     )
     assert set(yearly.loc[42:66, "net_cashflow"]) == {12 * 150.0}
 
@@ -328,7 +333,12 @@ def test_depot_payout_help_explains_a_skipped_one_time_payment(
     assert expected in make_translator(language)("asset.avd_payout_help")
 
 
-def _note(age: int = 40, retirement_age: int = 67, **fields: Any) -> str:
+def _note(
+    age: int = 40,
+    retirement_age: int = 67,
+    rate: float = 0.0,
+    **fields: Any,
+) -> str:
     depot = Asset(
         **(
             {
@@ -341,7 +351,11 @@ def _note(age: int = 40, retirement_age: int = 67, **fields: Any) -> str:
         )
     )
     return depot_subsidy_note(
-        depot, age * 12, retirement_age * 12, make_translator("en")
+        depot,
+        age * 12,
+        retirement_age * 12,
+        lambda deduction: rate * deduction,
+        make_translator("en"),
     )
 
 
@@ -372,9 +386,11 @@ def test_depot_note_names_a_missing_or_reached_child_benefit_age() -> None:
     assert "Kindergeld" not in _note(avd_child_benefit_end_age=40)
 
 
-def test_depot_note_tells_an_uncounted_refund_from_none() -> None:
-    assert "tax refund not counted" in _note()
-    assert "0 EUR tax refund to you" in _note(avd_marginal_tax_rate=0.1)
+def test_depot_note_shows_a_refund_only_if_there_is_one() -> None:
+    assert "no tax refund" in _note()
+    # 10% of 2,340 EUR is less than the allowance of 540 EUR.
+    assert "no tax refund" in _note(rate=0.1)
+    assert "about 443 EUR tax refund to you" in _note(rate=0.42)
 
 
 @pytest.mark.parametrize(
@@ -423,11 +439,11 @@ def test_depot_note_without_any_contribution_month() -> None:
 @pytest.mark.parametrize("age", [23, 40, 52, 66])
 @pytest.mark.parametrize("end_age", [None, 50, 55])
 @pytest.mark.parametrize(
-    ("monthly", "growth", "rate"),
-    [(150, 0.0, 0.42), (10, -0.01, 0.0), (570, 0.05, 0.3)],
+    ("monthly", "growth", "salary"),
+    [(150, 0.0, 95_000), (10, -0.01, 0), (570, 0.05, 40_000)],
 )
 def test_depot_note_agrees_with_the_forecast(
-    age: int, end_age: int | None, monthly: float, growth: float, rate: float
+    age: int, end_age: int | None, monthly: float, growth: float, salary: float
 ) -> None:
     depot = Asset(
         name="AVD",
@@ -438,7 +454,6 @@ def test_depot_note_agrees_with_the_forecast(
         monthly_contribution_growth_rate=growth,
         avd_children=2,
         avd_child_benefit_end_age=end_age,
-        avd_marginal_tax_rate=rate,
     )
     cash = Asset(
         name="Cash",
@@ -446,11 +461,20 @@ def test_depot_note_agrees_with_the_forecast(
         current_value=0,
         annual_gain_rate=0,
     )
-    df = forecast_wealth(
-        UserProfile(current_age_years=age, retirement_age=67, end_age=90),
-        [depot, cash],
+    profile = UserProfile(
+        current_age_years=age,
+        retirement_age=67,
+        end_age=90,
+        average_inflation_rate=0.0,
     )
-    note = depot_subsidy_note(depot, age * 12, 67 * 12, make_translator("en"))
+    pension = StatePension(0, annual_income=salary)
+    df = forecast_wealth(
+        profile, [depot, cash], WithdrawalPlan(state_pension=pension)
+    )
+    saving = first_year_tax_saving(profile, pension)
+    note = depot_subsidy_note(
+        depot, age * 12, 67 * 12, saving, make_translator("en")
+    )
     cash_after_year = df["Cash"].iloc[12]
 
     if age == 66:
@@ -461,8 +485,23 @@ def test_depot_note_agrees_with_the_forecast(
     allowance = df["AVD"].iloc[12] - paid
     assert f"First year: {paid:,.0f} EUR paid in" in note
     assert f"{allowance:,.0f} EUR allowance" in note
-    if rate:
+    if salary > 90_000:
+        assert cash_after_year > 200
+    if round(cash_after_year):
         assert f"{cash_after_year:,.0f} EUR tax refund" in note
+
+
+@pytest.mark.parametrize(("months", "refund"), [(10, True), (11, False)])
+def test_depot_note_promises_no_refund_if_the_first_payment_is_in_retirement(
+    months: int, refund: bool
+) -> None:
+    profile = UserProfile(
+        current_age_years=61, current_age_months=months, retirement_age=62
+    )
+    saving = first_year_tax_saving(
+        profile, StatePension(0, annual_income=60_000)
+    )
+    assert (saving(2_340) > 540) is refund
 
 
 def test_chart_series_dashes_lines_once_the_palette_repeats() -> None:
@@ -699,15 +738,12 @@ def test_a_note_explains_a_bav_payout_that_is_already_due(
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
-@pytest.mark.spec("BAV-07", "BAV-11")
-def test_the_bav_help_names_the_configured_rates(language: str) -> None:
+@pytest.mark.spec("BAV-11")
+def test_the_bav_help_explains_tax_and_insurance(language: str) -> None:
     text = make_translator(language)("asset.bav_payout_help")
-    text = text.format(**bav_text_values())
-    assert "16" in text
-    assert "30" in text
     assert "{" not in text
     for topic in {
-        "en": ("planning assumptions", "taxed income", "care insurance"),
-        "de": ("Planungsannahmen", "versteuertem", "Pflegeversicherung"),
+        "en": ("taxed as income", "1/120", "taxed income"),
+        "de": ("als Einkommen versteuert", "1/120", "versteuertem"),
     }[language]:
         assert topic in " ".join(text.split())

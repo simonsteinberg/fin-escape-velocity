@@ -18,6 +18,7 @@ import pandas as pd
 from finev.cashflow import (
     ASSET_SOURCES,
     INCOME_SOURCES,
+    NEEDS,
     RECONCILIATION_SIGNS,
     SOURCES,
 )
@@ -133,9 +134,9 @@ def _without_dust(values: pd.Series) -> dict[str, float]:
 
 
 def _shown_sources(year: pd.Series) -> tuple[int, dict[str, int]]:
-    """Return the target and its sources in whole units that add up."""
-    target = _round(float(year["target"]))
-    return target, round_to_sum(_without_dust(year[list(SOURCES)]), target)
+    """Return the need and its sources in whole units that add up."""
+    need = _round(float(year["need"]))
+    return need, round_to_sum(_without_dust(year[list(SOURCES)]), need)
 
 
 def has_living_costs(funding: pd.DataFrame) -> bool:
@@ -145,9 +146,10 @@ def has_living_costs(funding: pd.DataFrame) -> bool:
         funding: Yearly frame of :func:`finev.cashflow.yearly_funding`.
 
     Returns:
-        Whether a retirement month has a withdrawal target.
+        Whether a retirement month needs money, for the withdrawal or for
+        the charges on its income.
     """
-    return bool((funding["target"] >= SMALLEST_AMOUNT).any())
+    return bool((funding["need"] >= SMALLEST_AMOUNT).any())
 
 
 def age_label(age: int, months: int, translate: Translate) -> str:
@@ -173,7 +175,8 @@ def funding_chart_options(
 
     Returns:
         The ECharts options: one stacked bar per year with a series for each
-        source that occurs, and the target as a line.
+        source that occurs, the need as a line and the net withdrawal as a
+        second one.
     """
     ages = [int(age) for age in funding.index]
     shown = [_shown_sources(year) for _, year in funding.iterrows()]
@@ -213,18 +216,31 @@ def funding_chart_options(
         }
         for source in occurring
     ]
-    line = {
-        "name": translate("cashflow.target"),
-        "type": "line",
-        "data": [target for target, _ in shown],
-        "colorToken": "--ink",
-        # One year is a point, not a line.
-        "showSymbol": len(shown) == 1,
-        "symbol": "circle",
-        "symbolSize": 8,
-        "lineStyle": {"width": 2},
-        "z": 3,
-    }
+
+    def line(key: str, data: list[int], token: str, style: str) -> Any:
+        return {
+            "name": translate(f"cashflow.{key}"),
+            "type": "line",
+            "data": data,
+            "colorToken": token,
+            # One year is a point, not a line.
+            "showSymbol": len(shown) == 1,
+            "symbol": "circle",
+            "symbolSize": 8,
+            "lineStyle": {"width": 2, "type": style},
+            "z": 3,
+        }
+
+    # The tooltip lists the series from last to first.
+    lines = [
+        line(
+            "target",
+            [_round(value) for value in funding["target"].tolist()],
+            "--ink-muted",
+            "dashed",
+        ),
+        line("total_need", [need for need, _ in shown], "--ink", "solid"),
+    ]
     return {
         "tooltip": {
             "trigger": "axis",
@@ -238,8 +254,11 @@ def funding_chart_options(
             "top": 0,
             "type": "scroll",
             "itemWidth": 14,
-            # The line first, so that it is never on a later page.
-            "data": [line["name"], *(bar["name"] for bar in bars)],
+            # The lines first, so that they are never on a later page.
+            "data": [
+                *(one["name"] for one in reversed(lines)),
+                *(bar["name"] for bar in bars),
+            ],
         },
         "grid": {
             "top": 40,
@@ -250,7 +269,7 @@ def funding_chart_options(
         },
         "xAxis": {"type": "category", "data": [str(age) for age in ages]},
         "yAxis": {"type": "value"},
-        "series": [*bars, line],
+        "series": [*bars, *lines],
     }
 
 
@@ -283,27 +302,35 @@ def breakdown_rows(
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        The target, less each income, equals the need from the assets, which
-        is split into its parts. The shown numbers add up exactly. Without a
+        The net withdrawal, the income tax and the insurance add up to the
+        need. Less each gross income, it equals what the assets pay, which is
+        split into its parts. The shown numbers add up exactly. Without a
         retirement month in that year the list is empty.
     """
     if age not in funding.index:
         return []
     year = _year(funding, age)
-    target, sources = _shown_sources(year)
+    need, sources = _shown_sources(year)
+    needs = round_to_sum(_without_dust(year[list(NEEDS)]), need)
 
     def t(key: str) -> str:
         return translate(f"cashflow.{key}")
 
     return [
-        SumRow(t("target"), format_currency(target, currency)),
+        SumRow(t("target"), format_currency(needs["target"], currency)),
+        *(
+            SumRow(t(charge), _signed_amount(needs[charge], currency))
+            for charge in NEEDS[1:]
+            if needs[charge]
+        ),
+        SumRow(t("total_need"), format_currency(need, currency), "total"),
         *(
             SumRow(t(source), _signed_amount(-sources[source], currency))
             for source in INCOME_SOURCES
             if sources[source]
         ),
         SumRow(
-            t("need"),
+            t("from_assets"),
             format_currency(
                 sum(sources[source] for source in ASSET_SOURCES), currency
             ),
@@ -331,13 +358,14 @@ def breakdown_extras(
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
-        The tax on the sale for the living costs, and what became of the
-        surplus income; only amounts that occur.
+        The rate of the income tax, the tax on the sale for the need, and
+        what became of the surplus income; only what occurs.
     """
     if age not in funding.index:
         return []
+    year = _year(funding, age)
     amounts = _without_dust(
-        _year(funding, age)[
+        year[
             [
                 "sale_tax",
                 "surplus_invested",
@@ -346,7 +374,7 @@ def breakdown_extras(
             ]
         ]
     )
-    return [
+    rows = [
         SumRow(
             translate(f"cashflow.{name}"),
             format_currency(_round(amount), currency),
@@ -354,6 +382,10 @@ def breakdown_extras(
         for name, amount in amounts.items()
         if amount
     ]
+    if year["gross_income"] >= SMALLEST_AMOUNT:
+        rate = f"{year['tax_rate']:.1%}"
+        rows.insert(0, SumRow(translate("cashflow.tax_rate"), rate))
+    return rows
 
 
 def reconciliation_view(

@@ -17,6 +17,7 @@ from nicegui import Client, ui
 from finev import ui as page_module
 from finev.cashflow import (
     INCOME_SOURCES,
+    NEEDS,
     RECONCILIATION_SIGNS,
     SOURCES,
     yearly_funding,
@@ -41,6 +42,7 @@ from finev.ui_view import theme_css
 
 EN = make_translator("en")
 
+CHARGES = NEEDS[1:]
 EXTRAS = (
     "sale_tax",
     "surplus_repaid",
@@ -50,14 +52,21 @@ EXTRAS = (
 
 
 def _funding(*years: dict[str, float], first: int = 67) -> pd.DataFrame:
-    """Return a yearly funding frame; the target is the sum of the sources."""
-    rows = [
-        dict.fromkeys((*SOURCES, *EXTRAS), 0.0)
-        | {"target": sum(year.get(source, 0.0) for source in SOURCES)}
-        | {"months": 12}
-        | year
-        for year in years
-    ]
+    """Return a yearly funding frame.
+
+    The need is the sum of the sources, and what a year does not name as a
+    charge is the net withdrawal.
+    """
+    rows = []
+    for year in years:
+        need = sum(year.get(source, 0.0) for source in SOURCES)
+        charges = sum(year.get(name, 0.0) for name in CHARGES)
+        rows.append(
+            dict.fromkeys((*SOURCES, *CHARGES, *EXTRAS), 0.0)
+            | {"need": need, "target": need - charges, "months": 12}
+            | {"gross_income": 0.0, "tax_rate": 0.0}
+            | year
+        )
     return pd.DataFrame(rows, index=range(first, first + len(rows)))
 
 
@@ -113,12 +122,18 @@ def test_chart_has_a_bar_part_per_source_that_occurs() -> None:
     options = funding_chart_options(
         _funding(
             {"part_time_income": 600.4, "from_etf": 1_399.6},
-            {"state_pension": 900.0, "from_etf": 700.0, "borrowed": 500.0},
+            {
+                "state_pension": 900.0,
+                "from_etf": 700.0,
+                "borrowed": 500.0,
+                "income_tax": 60.0,
+                "social_insurance": 40.0,
+            },
         ),
         "EUR",
         EN,
     )
-    *bars, line = options["series"]
+    *bars, withdrawal, line = options["series"]
 
     assert options["xAxis"]["data"] == ["67", "68"]
     assert [(bar["name"], bar["data"]) for bar in bars] == [
@@ -131,6 +146,10 @@ def test_chart_has_a_bar_part_per_source_that_occurs() -> None:
         ("bar", "sources")
     }
     assert (line["type"], line["data"]) == ("line", [2_000, 2_100])
+    assert line["name"] == "Needed in total"
+    assert (withdrawal["type"], withdrawal["data"]) == ("line", [2_000, 2_000])
+    assert withdrawal["name"] == "Net withdrawal"
+    assert withdrawal["lineStyle"]["type"] == "dashed"
 
 
 @pytest.mark.spec("FLOW-04")
@@ -139,7 +158,8 @@ def test_bars_reach_the_line_in_whole_units() -> None:
     years = [
         {source: rng.uniform(0, 900) for source in SOURCES} for _ in range(40)
     ]
-    *bars, line = funding_chart_options(_funding(*years), "EUR", EN)["series"]
+    options = funding_chart_options(_funding(*years), "EUR", EN)
+    *bars, _, line = options["series"]
     heights = [
         sum(bar["data"][year] or 0 for bar in bars)
         for year in range(len(years))
@@ -162,7 +182,8 @@ def test_every_source_has_its_color_in_both_schemes() -> None:
         "bAV payout": "--series-1",
         "Cash": "--series-6",
         "Borrowed": "--borrowed",
-        "Monthly withdrawal": "--ink",
+        "Net withdrawal": "--ink-muted",
+        "Needed in total": "--ink",
     }
     # Borrowed money is also marked without color.
     striped = [one["name"] for one in series if "decal" in str(one)]
@@ -186,21 +207,29 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
             "from_etf": 900.0,
             "from_cash": 300.0,
             "borrowed": 100.0,
+            "income_tax": 150.0,
+            "social_insurance": 250.0,
+            "gross_income": 1_200.0,
+            "tax_rate": 0.125,
             "sale_tax": 41.7,
             "surplus_invested": 0.0,
             "surplus_repaid": 12.0,
         }
     )
     assert breakdown_rows(funding, 67, "EUR", EN) == [
-        SumRow("Monthly withdrawal", "2,500 EUR"),
+        SumRow("Net withdrawal", "2,100 EUR"),
+        SumRow("Income tax", "+150 EUR"),
+        SumRow("Health, care and social insurance", "+250 EUR"),
+        SumRow("Needed in total", "2,500 EUR", "total"),
         SumRow("State pension", "-1,000 EUR"),
         SumRow("bAV payout", "-200 EUR"),
-        SumRow("Needed from assets", "1,300 EUR", "total"),
+        SumRow("From your assets", "1,300 EUR", "total"),
         SumRow("ETF", "900 EUR", "part"),
         SumRow("Cash", "300 EUR", "part"),
         SumRow("Borrowed", "100 EUR", "part"),
     ]
     assert breakdown_extras(funding, 67, "EUR", EN) == [
+        SumRow("Income tax in % of the gross income", "12.5%"),
         SumRow("Tax on the ETF sale, paid on top", "42 EUR"),
         SumRow("Surplus income, used to repay debt", "12 EUR"),
     ]
@@ -216,20 +245,28 @@ def test_shown_breakdown_adds_up() -> None:
             source: rng.choice([0.0, rng.uniform(1, 900)])
             for source in SOURCES
         }
+        # A deductible contribution can make the additional tax negative.
+        year |= {
+            "income_tax": rng.uniform(-50, 300),
+            "social_insurance": rng.uniform(1, 300),
+        }
         rows = breakdown_rows(_funding(year), 67, "EUR", EN)
-        split = [row.kind for row in rows].index("total")
+        need, assets = [
+            at for at, row in enumerate(rows) if row.kind == "total"
+        ]
         numbers = [_number(row.amount) for row in rows]
-        assert sum(numbers[:split]) == numbers[split]
-        assert sum(numbers[split + 1 :]) == numbers[split]
+        assert sum(numbers[:need]) == numbers[need]
+        assert sum(numbers[need:assets]) == numbers[assets]
+        assert sum(numbers[assets + 1 :]) == numbers[assets]
         incomes = sum(1 for source in INCOME_SOURCES if year[source])
-        assert split == 1 + incomes
+        assert assets == need + 1 + incomes
 
 
 def _yearly_check(**overrides: float) -> pd.DataFrame:
     row = dict.fromkeys(RECONCILIATION_SIGNS, 0.0) | {
         "opening": 100_000.4,
         "growth": 5_000.3,
-        "living_costs": -12_000.0,
+        "target": -12_000.0,
         "closing": 93_000.7,
         "difference": 0.0,
         "lost_income": 0.0,
@@ -247,7 +284,7 @@ def test_check_lists_the_components_and_passes() -> None:
     assert view.rows == [
         SumRow("Total at 69 years, 11 months", "100,000 EUR", "total"),
         SumRow("Growth", "+5,001 EUR"),
-        SumRow("Living costs from assets or borrowed", "-12,000 EUR"),
+        SumRow("Net withdrawal", "-12,000 EUR"),
         SumRow("Total at 70 years, 11 months", "93,001 EUR", "total"),
     ]
 
@@ -296,6 +333,7 @@ def test_shown_check_adds_up_for_a_real_forecast() -> None:
         assert opening + sum(changes) == closing
 
 
+@pytest.mark.usefixtures("no_charges")
 @pytest.mark.spec("FLOW-06")
 def test_nothing_to_show_without_a_target_or_retirement() -> None:
     def funding(retirement_age: int, monthly: float) -> pd.DataFrame:
@@ -320,7 +358,8 @@ def test_the_switch_loads_from_new_and_old_states() -> None:
 
 def test_every_name_is_translated() -> None:
     keys = [
-        *(f"cashflow.{name}" for name in (*SOURCES, *EXTRAS)),
+        *(f"cashflow.{name}" for name in (*SOURCES, *NEEDS, *EXTRAS)),
+        *("cashflow.total_need", "cashflow.from_assets", "cashflow.tax_rate"),
         *(f"cashflow.change_{name}" for name in RECONCILIATION_SIGNS),
     ]
     for language in ("en", "de"):
@@ -377,8 +416,10 @@ class _Page:
 
 
 @pytest.fixture
-def built(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Page:
-    """Return the headless page with recorded pop-ups."""
+def built(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_charges: None
+) -> _Page:
+    """Return the headless page, without charges, with recorded pop-ups."""
     page = _Page(tmp_path / "state.json")
     page.save()
     monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(page.path))
@@ -422,8 +463,8 @@ def test_page_starts_with_the_first_year_in_retirement(built: _Page) -> None:
         # 1,000 EUR after 24 to 35 months at 10% a year.
         average = sum(1_000 * 1.1 ** (m / 12) for m in range(24, 36)) / 12
         shown = f"{average:,.0f} EUR"
-        assert _amount_after(texts, "Monthly withdrawal") == shown
-        assert _amount_after(texts, "Needed from assets") == shown
+        assert _amount_after(texts, "Net withdrawal") == shown
+        assert _amount_after(texts, "From your assets") == shown
         assert "Total at 61 years, 11 months" in texts
         assert "Check passed. Difference: 0 EUR" in texts
 
@@ -464,7 +505,7 @@ def test_todays_money_changes_chart_and_year_and_is_saved(
         panel.switch.value = True
         assert panel.chart.options["series"][-1]["data"] == [1_000] * 5
         texts = _details(page)
-        assert _amount_after(texts, "Needed from assets") == "1,000 EUR"
+        assert _amount_after(texts, "From your assets") == "1,000 EUR"
         assert any("in today's money" in text for text in texts)
         assert any("in the money of that year" in text for text in texts)
 
@@ -484,7 +525,9 @@ def test_page_shows_a_text_instead_of_an_empty_chart(built: _Page) -> None:
         panel = page.cashflow_panel
         assert not panel.chart.visible
         assert panel.empty_note.visible
-        assert panel.empty_note.text.endswith("the monthly withdrawal is 0.")
+        assert panel.empty_note.text.startswith(
+            "Nothing to show: the monthly withdrawal is 0"
+        )
         assert "Check passed. Difference: 0 EUR" in _details(page)
 
         page.withdrawal_input.value = 500

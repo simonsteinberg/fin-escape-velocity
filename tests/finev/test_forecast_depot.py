@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
 import pandas as pd
 import pytest
 
-from finev.config import get_config
 from finev.forecast import forecast_wealth
 from finev.models import (
     Asset,
@@ -20,6 +20,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 NAME = "AVD"
 
 
@@ -29,8 +31,6 @@ def _depot(**overrides: Any) -> Asset:
         "asset_type": AssetType.ALTERSVORSORGEDEPOT,
         "current_value": 0.0,
         "annual_gain_rate": 0.0,
-        "avd_payout_tax_rate": 0.0,
-        "avd_lump_sum_tax_rate": 0.0,
     }
     return Asset(**(fields | overrides))
 
@@ -164,16 +164,19 @@ def test_growing_contribution_is_capped_at_the_contract_maximum() -> None:
 
 
 @pytest.mark.spec("AVD-01", "AVD-03")
-def test_tax_refund_goes_to_the_person_not_the_depot() -> None:
+def test_tax_refund_goes_to_the_person_not_the_depot(
+    flat_tax: Callable[[float], None],
+) -> None:
+    flat_tax(0.42 * 1.055)
     df = forecast_wealth(
         _profile(40),
         [
             _depot(
                 monthly_contribution=150,
-                avd_marginal_tax_rate=0.42 * 1.055,
             ),
             _cash(),
         ],
+        WithdrawalPlan(state_pension=StatePension(0, annual_income=50_000)),
     )
 
     assert df[NAME].iloc[12] == pytest.approx(2_340)
@@ -206,7 +209,10 @@ def test_monthly_option_pays_equal_instalments_and_ends_at_zero() -> None:
 
 
 @pytest.mark.spec("AVD-01")
-def test_lump_sum_option_pays_once_and_then_less_per_month() -> None:
+def test_lump_sum_option_pays_once_and_then_less_per_month(
+    flat_tax: Callable[[float], None],
+) -> None:
+    flat_tax(0.2)
     df = forecast_wealth(
         _profile(60),
         [
@@ -214,8 +220,6 @@ def test_lump_sum_option_pays_once_and_then_less_per_month() -> None:
                 current_value=21_600,
                 avd_payout_option=DepotPayoutOption.LUMP_SUM,
                 avd_lump_sum_ratio=0.3,
-                avd_lump_sum_tax_rate=0.25,
-                avd_payout_tax_rate=0.1,
             ),
             _cash(),
         ],
@@ -225,10 +229,10 @@ def test_lump_sum_option_pays_once_and_then_less_per_month() -> None:
     instalment = 0.7 * 100
     row = _at(df, 67)
     assert row[NAME] == pytest.approx(21_600 - lump - instalment)
-    assert row["Cash"] == pytest.approx(0.75 * lump + 0.9 * instalment)
-    assert row["taxes"] == pytest.approx(0.25 * lump + 0.1 * instalment)
+    assert row["Cash"] == pytest.approx(0.8 * (lump + instalment))
+    assert row["taxes"] == pytest.approx(0.2 * (lump + instalment))
     assert _at(df, 67, 1)["Cash"] == pytest.approx(
-        row["Cash"] + 0.9 * instalment
+        row["Cash"] + 0.8 * instalment
     )
     assert _at(df, 84, 11)[NAME] == 0.0
 
@@ -317,7 +321,6 @@ def test_payout_offsets_the_need_and_surplus_is_credited() -> None:
         state_pension=StatePension(
             current_monthly_amount=100,
             start_age=67,
-            tax_rate=0.0,
             adjustment_rate=0.0,
         ),
     )
@@ -382,10 +385,7 @@ def test_money_is_conserved(
                 monthly_contribution_growth_rate=0.03,
                 avd_children=2,
                 avd_child_benefit_end_age=50,
-                avd_marginal_tax_rate=0.4,
                 avd_payout_option=option,
-                avd_payout_tax_rate=0.2,
-                avd_lump_sum_tax_rate=0.35,
             ),
             _cash(50_000, monthly_contribution=100),
         ],
@@ -404,14 +404,17 @@ def test_money_is_conserved(
     )
 
 
-def test_unsubsidised_contributions_are_taxed_lower() -> None:
+def test_unsubsidised_contributions_are_taxed_lower(
+    flat_tax: Callable[[float], None],
+) -> None:
+    flat_tax(0.2)
+
     def total_tax(contribution: float, years: int) -> float:
         df = forecast_wealth(
             _profile(67 - years),
             [
                 _depot(
                     monthly_contribution=contribution,
-                    avd_payout_tax_rate=0.2,
                 ),
                 _cash(),
             ],
@@ -457,27 +460,6 @@ def test_payout_due_at_the_forecast_start_includes_the_lump_sum() -> None:
     assert df["Cash"].iloc[1] == pytest.approx(3_000 + 7_000 / 215)
 
 
-def test_default_tax_rates_come_from_the_config() -> None:
-    rules = get_config().avd
-    df = forecast_wealth(
-        _profile(60),
-        [
-            _depot(
-                current_value=21_600,
-                avd_payout_option=DepotPayoutOption.LUMP_SUM,
-                avd_payout_tax_rate=None,
-                avd_lump_sum_tax_rate=None,
-            ),
-            _cash(),
-        ],
-    )
-
-    assert _at(df, 67)["taxes"] == pytest.approx(
-        6_480 * rules.teilkapitalauszahlung_steuersatz
-        + 70 * rules.auszahlung_steuersatz
-    )
-
-
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
@@ -494,8 +476,6 @@ def test_default_tax_rates_come_from_the_config() -> None:
             "30%",
         ),
         ({"avd_payout_option": "weekly"}, "payout option"),
-        ({"avd_marginal_tax_rate": 1.0}, "marginal tax rate"),
-        ({"avd_payout_tax_rate": -0.1}, "payout tax rate"),
     ],
 )
 @pytest.mark.spec("AVD-01", "FCST-04")

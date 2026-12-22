@@ -13,6 +13,7 @@ from test_uncertainty import _random_case
 
 from finev import forecast as engine
 from finev.cashflow import (
+    NEEDS,
     RECONCILIATION_SIGNS,
     SOURCES,
     monthly_reconciliation,
@@ -30,12 +31,16 @@ from finev.models import (
     AssetType,
     BAVStrategy,
     DepotPayoutOption,
+    FilingStatus,
     InvestmentKind,
     StatePension,
     UserProfile,
     WithdrawalPlan,
 )
 from finev.uncertainty import without_scenario
+
+#: For the months that are worked out by hand, without tax and insurance.
+_no_charges = pytest.mark.usefixtures("no_charges")
 
 
 def _profile(**overrides: Any) -> UserProfile:
@@ -119,7 +124,6 @@ def _depot(value: float, **fields: Any) -> Asset:
             {
                 "annual_gain_rate": 0.05,
                 "monthly_contribution": 150.0,
-                "avd_marginal_tax_rate": 0.4,
                 "avd_contribute_after_retirement": True,
                 "avd_payout_option": DepotPayoutOption.LUMP_SUM,
             }
@@ -174,7 +178,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
                 ),
                 _asset(
                     AssetType.PART_TIME_INCOME,
-                    job_monthly_income=500,
+                    job_gross_monthly_income=500,
                     job_start_age=60,
                     job_end_age=64,
                 ),
@@ -195,8 +199,9 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             "growth",
             "purchases",
             "loan_interest",
-            "income_added",
-            "tax_on_income",
+            "income_received",
+            "income_tax",
+            "social_insurance",
         ),
     ),
     "debt up to the insolvency cap and out of it": (
@@ -265,7 +270,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
     ),
     "surplus invested": (
         (_profile(**_LIVELY), [_ETF], _plan(500, pension=1_500)),
-        ("surplus_invested", "income_added"),
+        ("surplus_invested", "income_received"),
     ),
     "surplus without a target": (
         (
@@ -273,7 +278,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_bav(50_000, BAVStrategy.MONTHLY, 60)],
             _plan(500, pension=1_500),
         ),
-        ("uninvested_income", "uninvested_payout"),
+        ("uninvested_income", "social_insurance"),
     ),
     "bAV all at once without a target": (
         (
@@ -281,7 +286,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_bav(90_000, BAVStrategy.LUMP_SUM, 63)],
             _plan(500),
         ),
-        ("bav_payout", "borrowed", "surplus_repaid", "uninvested_payout"),
+        ("bav_payout", "borrowed", "surplus_repaid", "uninvested_income"),
     ),
     "bAV payouts before retirement without a target": (
         (
@@ -293,11 +298,11 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             ],
             _plan(0, pension=500),
         ),
-        ("uninvested_income", "uninvested_payout", "debt_interest"),
+        ("uninvested_income", "income_tax", "debt_interest"),
     ),
     "taxed inheritance before retirement": (
         (_profile(**_WORKER), [_CASH, _estate(700_000, 59)], _plan(1_000)),
-        ("tax_on_income", "income_added"),
+        ("tax_on_inheritance", "income_received"),
     ),
 }
 
@@ -310,10 +315,12 @@ def _assert_explained(result: ExplainedForecast) -> None:
     assert difference.abs().max() < 1e-10 * scale
     lost_income = monthly_reconciliation(cashflow)["lost_income"]
     assert lost_income.abs().max() < 1e-10 * scale
-    retired = cashflow[cashflow["retired"]]
-    paid = retired[list(SOURCES)].sum(axis="columns")
-    assert paid.tolist() == pytest.approx(retired["target"].tolist())
-    assert (retired[list(SOURCES)] >= -1e-6).all(axis=None)
+    paid = cashflow[list(SOURCES)].sum(axis="columns")
+    need = cashflow[list(NEEDS)].sum(axis="columns")
+    assert paid.tolist() == pytest.approx(need.tolist(), abs=1e-6)
+    assert (cashflow[list(SOURCES)] >= -1e-6).all(axis=None)
+    # Before retirement nothing is withdrawn.
+    assert (cashflow["target"][~cashflow["retired"]] == 0).all()
 
 
 @pytest.mark.parametrize("name", _CASES)
@@ -369,6 +376,12 @@ def test_random_plans_are_explained() -> None:
                     AssetType.PART_TIME_INCOME,
                 )
             ]
+        profile = replace(
+            profile,
+            filing_status=rng.choice(list(FilingStatus)),
+            partner_income=rng.choice([0, rng.uniform(0, 120_000)]),
+            childless=rng.random() < 0.5,
+        )
         _assert_explained(explain_forecast(profile, assets, withdrawal))
 
 
@@ -380,6 +393,7 @@ def test_random_plans_are_explained() -> None:
         ("_repay_debt", lambda state: _add(state, -5.0)),
     ],
 )
+@_no_charges
 @pytest.mark.spec("FLOW-08")
 def test_money_that_no_step_books_is_found(
     monkeypatch: pytest.MonkeyPatch,
@@ -419,12 +433,12 @@ def _not_taken_out(
 
 
 def _tax_not_booked(
-    pay_out: _PayOut, params: Any, state: Any, age: int
+    apply_charges: Callable[[Any, int], float], state: Any, age: int
 ) -> float:
     before = state.taxes
-    net = pay_out(params, state, age)
+    charges = apply_charges(state, age)
     state.taxes = before
-    return net
+    return charges
 
 
 @pytest.mark.parametrize("option", list(BAVStrategy))
@@ -432,7 +446,7 @@ def _tax_not_booked(
 @pytest.mark.parametrize("saved", [0, 200_000])
 @pytest.mark.parametrize(
     ("bug", "error"),
-    [(_lost, "net"), (_not_taken_out, "gross"), (_tax_not_booked, "tax")],
+    [(_lost, -1.0), (_not_taken_out, 1.0), (_tax_not_booked, -0.2)],
 )
 @pytest.mark.spec("FLOW-08")
 def test_a_wrong_bav_payout_is_found(
@@ -441,13 +455,14 @@ def test_a_wrong_bav_payout_is_found(
     target: float,
     saved: float,
     bug: Callable[..., float],
-    error: str,
+    error: float,
+    flat_tax: Callable[[float], None],
 ) -> None:
     """Every such bug fails the check, in the month of the payout."""
-    pay_out = engine._apply_bav_payout
-    monkeypatch.setattr(
-        engine, "_apply_bav_payout", lambda *args: bug(pay_out, *args)
-    )
+    flat_tax(0.2)
+    name = "_apply_charges" if bug is _tax_not_booked else "_apply_bav_payout"
+    step = getattr(engine, name)
+    monkeypatch.setattr(engine, name, lambda *args: bug(step, *args))
     bav = replace(_bav(10_800, option, 67), annual_gain_rate=0.0)
     assets = [bav, _cash(saved)] if saved else [bav]
     result = explain_forecast(
@@ -456,22 +471,17 @@ def test_a_wrong_bav_payout_is_found(
         _plan(target),
     )
     monthly = monthly_reconciliation(result.cashflow)
-    monthly_payout = option == BAVStrategy.MONTHLY
-    gross, rate = (50, 0.16) if monthly_payout else (10_800, 0.30)
-    amounts = {
-        "net": -gross * (1 - rate),
-        "gross": gross,
-        "tax": -gross * rate,
-    }
+    gross = 50 if option == BAVStrategy.MONTHLY else 10_800
     assert monthly.loc[:11, "difference"].abs().max() < 1e-6
-    assert monthly.loc[12, "difference"] == pytest.approx(amounts[error])
+    assert monthly.loc[12, "difference"] == pytest.approx(error * gross)
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-08")
 def test_income_that_never_arrives_is_found(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The total cannot show it, because the money never reaches it."""
+    """Both checks show it: the total and the use of the income."""
     receive = engine._receive_inheritance
 
     def losing(*args: Any) -> float:
@@ -483,7 +493,7 @@ def test_income_that_never_arrives_is_found(
         _profile(), [_cash(200_000), _estate(50_000, 62)], _plan(1_000)
     )
     monthly = monthly_reconciliation(result.cashflow)
-    assert monthly["difference"].abs().max() < 1e-6
+    assert monthly.loc[24, "difference"] == pytest.approx(-50_000)
     assert monthly.loc[24, "lost_income"] == pytest.approx(50_000)
     yearly = yearly_reconciliation(result.cashflow)
     assert yearly.loc[62, "lost_income"] == pytest.approx(50_000)
@@ -505,6 +515,7 @@ def test_surplus_that_is_dropped_is_found(
     assert monthly["lost_income"].sum() > 30_000
 
 
+@_no_charges
 @pytest.mark.spec("WDR-06")
 def test_income_is_used_in_its_order() -> None:
     """The target of 1,000 EUR needs only part of the second income."""
@@ -514,7 +525,7 @@ def test_income_is_used_in_its_order() -> None:
             _cash(0),
             _asset(
                 AssetType.PART_TIME_INCOME,
-                job_monthly_income=500,
+                job_gross_monthly_income=500,
                 job_start_age=67,
                 job_end_age=70,
             ),
@@ -522,9 +533,8 @@ def test_income_is_used_in_its_order() -> None:
         WithdrawalPlan(
             monthly_withdrawal=1_000,
             state_pension=StatePension(
-                current_monthly_amount=1_000,
+                current_monthly_amount=800,
                 start_age=67,
-                tax_rate=0.2,
                 adjustment_rate=0.0,
             ),
         ),
@@ -552,6 +562,7 @@ def test_the_explained_forecast_is_the_forecast(name: str) -> None:
     )
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-02")
 def test_sources_are_used_in_order_and_after_tax() -> None:
     """A month worked out by hand.
@@ -572,11 +583,10 @@ def test_sources_are_used_in_order_and_after_tax() -> None:
                 avd_payout_option=DepotPayoutOption.MONTHLY,
                 avd_payout_start_age=67,
                 avd_payout_end_age=85,
-                avd_payout_tax_rate=0.0,
             ),
             _asset(
                 AssetType.PART_TIME_INCOME,
-                job_monthly_income=700,
+                job_gross_monthly_income=700,
                 job_start_age=67,
                 job_end_age=70,
             ),
@@ -584,9 +594,8 @@ def test_sources_are_used_in_order_and_after_tax() -> None:
         WithdrawalPlan(
             monthly_withdrawal=3_000,
             state_pension=StatePension(
-                current_monthly_amount=1_000,
+                current_monthly_amount=800,
                 start_age=67,
-                tax_rate=0.2,
                 adjustment_rate=0.0,
             ),
         ),
@@ -605,6 +614,7 @@ def test_sources_are_used_in_order_and_after_tax() -> None:
     assert month["sale_tax"] == 0
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-02")
 def test_the_etf_pays_its_own_tax() -> None:
     # A single ETF that is all gains, with a target far above the allowance.
@@ -622,6 +632,7 @@ def test_the_etf_pays_its_own_tax() -> None:
     assert month["from_etf"] == pytest.approx(10_000)
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-02")
 def test_other_payments_are_not_living_costs() -> None:
     # The car and the depot contributions are paid from the same account.
@@ -630,7 +641,7 @@ def test_other_payments_are_not_living_costs() -> None:
         [
             _cash(100_000),
             _purchase(20_000, 61),
-            _depot(0, annual_gain_rate=0.0, avd_marginal_tax_rate=0.0),
+            _depot(0, annual_gain_rate=0.0),
         ],
         _plan(1_000),
     )
@@ -641,6 +652,7 @@ def test_other_payments_are_not_living_costs() -> None:
     assert result.wealth.loc[12, "Cash"] == pytest.approx(66_200)
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-02")
 def test_a_buffer_above_its_amount_counts_as_cash() -> None:
     result = explain_forecast(
@@ -651,6 +663,7 @@ def test_a_buffer_above_its_amount_counts_as_cash() -> None:
     assert flows["borrowed"].tolist() == pytest.approx([0, 0, 500, 1_000])
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-08")
 def test_a_refill_costs_only_its_tax() -> None:
     result = explain_forecast(
@@ -665,13 +678,14 @@ def test_a_refill_costs_only_its_tax() -> None:
     monthly = monthly_reconciliation(result.cashflow)
     taxes = result.wealth["taxes"].sum()
     assert taxes > 100
-    assert monthly["taxes_on_assets"].sum() == pytest.approx(-taxes)
+    assert monthly["taxes_on_sales"].sum() == pytest.approx(-taxes)
     others = [
-        name for name in RECONCILIATION_SIGNS if name != "taxes_on_assets"
+        name for name in RECONCILIATION_SIGNS if name != "taxes_on_sales"
     ]
     assert (monthly[others] == 0).all(axis=None)
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-03")
 def test_a_year_averages_its_months_in_retirement() -> None:
     # Start at 60 years 9 months. The prices rise by 12% a year.
@@ -712,6 +726,7 @@ def test_years_before_retirement_have_no_living_costs() -> None:
     )
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-08", "FLOW-09")
 def test_a_year_adds_up_by_hand() -> None:
     """Age 61: contributions, a car and a financed kitchen."""
@@ -740,11 +755,12 @@ def test_a_year_adds_up_by_hand() -> None:
     assert working["closing"] == pytest.approx(20_300)
     # Paying the loan off changes no wealth.
     retired = yearly.loc[62]
-    assert retired["living_costs"] == pytest.approx(-6_000)
+    assert retired["target"] == pytest.approx(-6_000)
     assert retired["closing"] == pytest.approx(14_300)
     assert yearly["difference"].abs().max() < 1e-8
 
 
+@_no_charges
 @pytest.mark.spec("FLOW-08")
 def test_written_off_debt_is_a_component() -> None:
     result = explain_forecast(

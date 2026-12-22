@@ -224,6 +224,7 @@ def deductible_contributions(
     config: FinevConfig,
     *,
     sick_pay: bool,
+    others: Contributions | None = None,
     index: float = 1.0,
 ) -> float:
     """Return which part of the contributions lowers the taxable income.
@@ -233,6 +234,8 @@ def deductible_contributions(
         config: Loaded configuration.
         sick_pay: Whether the health contribution gives a claim to sick pay,
             as for employees. Pensioners have none.
+        others: Further contributions of the same person without a claim to
+            sick pay, such as those on a pension next to a job.
         index: Factor on all euro limits.
 
     Returns:
@@ -242,6 +245,9 @@ def deductible_contributions(
     health = contributions.health
     if sick_pay:
         health *= 1 - config.est.krankengeld_kuerzung
+    if others is not None:
+        health += others.health
+        contributions += others
     basic = health + contributions.care
     cap = config.est.sonstige_vorsorge_hoechstbetrag_euro * index
     # The 4 percent cut from health insurance also falls under the cap.

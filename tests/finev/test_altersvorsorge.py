@@ -10,6 +10,7 @@ import pytest
 
 from finev.altersvorsorge import (
     DepotLedger,
+    TaxSaving,
     contribution_stop,
     first_capped_year,
     first_year_support,
@@ -23,6 +24,11 @@ from finev.config import CONFIG_PATH, get_config, load_config
 from finev.models import Asset, AssetType
 
 RULES = get_config().avd
+
+
+def _flat(rate: float) -> TaxSaving:
+    """Return the tax saving at one marginal rate."""
+    return lambda deduction: rate * deduction
 
 
 @pytest.mark.parametrize(
@@ -69,7 +75,7 @@ def test_kinderzulage(
 def test_tax_refund_matches_the_published_broker_example() -> None:
     # Scalable Capital: 1,800 EUR paid, 540 EUR allowance, 42% plus 5.5% Soli
     # gives "up to 497 EUR" back.
-    refund = tax_refund(1_800, 540, 0.42 * 1.055, RULES)
+    refund = tax_refund(1_800, 540, _flat(0.42 * 1.055), RULES)
 
     assert refund == pytest.approx(496.854)
     assert round(refund) == 497
@@ -77,10 +83,10 @@ def test_tax_refund_matches_the_published_broker_example() -> None:
 
 @pytest.mark.spec("AVD-01")
 def test_tax_refund_is_never_negative_and_ignores_the_excess() -> None:
-    assert tax_refund(1_800, 540, 0.0, RULES) == 0
-    assert tax_refund(1_800, 540, 0.2, RULES) == 0
-    assert tax_refund(6_840, 540, 0.42, RULES) == pytest.approx(
-        tax_refund(1_800, 540, 0.42, RULES)
+    assert tax_refund(1_800, 540, _flat(0.0), RULES) == 0
+    assert tax_refund(1_800, 540, _flat(0.2), RULES) == 0
+    assert tax_refund(6_840, 540, _flat(0.42), RULES) == pytest.approx(
+        tax_refund(1_800, 540, _flat(0.42), RULES)
     )
 
 
@@ -90,7 +96,7 @@ def test_bonus_needs_the_minimum_and_stays_out_of_the_refund() -> None:
             paid,
             children=0,
             bonus_due=bonus,
-            marginal_tax_rate=0.42,
+            tax_saving=_flat(0.42),
             rules=RULES,
         )
 
@@ -122,7 +128,7 @@ def test_ledger_grants_the_bonus_once() -> None:
     for _ in range(2):
         ledger.accept(1_800, 0, RULES)
         bonuses.append(
-            ledger.settle_year(_depot(), 1_800, 24 * 12, RULES).bonus
+            ledger.settle_year(_depot(), 1_800, 24 * 12, _flat(0), RULES).bonus
         )
     assert bonuses == [200, 0]
 
@@ -141,7 +147,7 @@ def test_ledger_separates_unsubsidised_capital() -> None:
     ledger.accept(3_000, 0, RULES)
     assert ledger.unsubsidised_share == pytest.approx(1_200 / 3_000)
 
-    ledger.settle_year(_depot(), 3_000, 40 * 12, RULES)
+    ledger.settle_year(_depot(), 3_000, 40 * 12, _flat(0), RULES)
     assert ledger.unsubsidised_share == pytest.approx(1_200 / 3_540)
 
     # The balance doubles to 7,080: 2,400 unsubsidised with 1,200 paid in.
@@ -164,7 +170,9 @@ def test_gain_on_unsubsidised_capital_is_fully_taxed_before_12_years() -> None:
 def test_year_without_any_support_counts_as_unsubsidised() -> None:
     ledger = DepotLedger(bonus_open=False)
     ledger.accept(100, 0, RULES)
-    subsidy = ledger.settle_year(_depot(avd_children=1), 100, 40 * 12, RULES)
+    subsidy = ledger.settle_year(
+        _depot(avd_children=1), 100, 40 * 12, _flat(0), RULES
+    )
 
     assert subsidy.paid_into_depot == 0
     assert ledger.unsubsidised_share == pytest.approx(1)
@@ -218,7 +226,7 @@ def test_contribution_stop_follows_the_switch(
     assert contribution_stop(depot, retirement * 12) == stop * 12
     # The first-year figures on the asset row use the same stop.
     paid, _ = first_year_support(
-        depot, retirement * 12 - 4, retirement * 12, RULES
+        depot, retirement * 12 - 4, retirement * 12, _flat(0), RULES
     )
     assert paid == 150 * payments
 

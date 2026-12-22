@@ -23,6 +23,8 @@ from finev.models import (
 )
 from finev.uncertainty import scenario_inputs, scenario_total
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 PROFILE = UserProfile(current_age_years=60, retirement_age=65, end_age=80)
 PLAN = WithdrawalPlan(
     monthly_withdrawal=1500.0,
@@ -266,7 +268,6 @@ def _random_case(
             active=rng.random() < 0.7,
             monthly_contribution=rng.uniform(0, 570),
             monthly_contribution_growth_rate=0.05,
-            avd_marginal_tax_rate=0.42,
             avd_contribute_after_retirement=rng.random() < 0.5,
             avd_payout_option=rng.choice(list(DepotPayoutOption)),
             avd_payout_end_age=101,
@@ -293,10 +294,10 @@ def _random_case(
             AssetType.PART_TIME_INCOME,
             0.0,
             active=rng.random() < 0.7,
-            job_monthly_income=rng.uniform(0, 3_000),
+            job_gross_monthly_income=rng.uniform(0, 3_000),
             job_start_age=age + rng.randint(-2, 10),
             job_end_age=age + rng.randint(11, 25),
-            scenario={"job_monthly_income": rng.uniform(0, 3_000)},
+            scenario={"job_gross_monthly_income": rng.uniform(0, 3_000)},
         ),
     ]
     plan = WithdrawalPlan(
@@ -305,6 +306,7 @@ def _random_case(
             current_monthly_amount=rng.uniform(0, 1_500),
             start_age=rng.randint(63, 67),
             adjustment_rate=rng.uniform(0.005, 0.03),
+            annual_income=45_000,
             scenario={
                 "adjustment_rate": rng.uniform(0.0, 0.04),
                 "start_age": rng.randint(63, 67),

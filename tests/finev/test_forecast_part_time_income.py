@@ -19,6 +19,8 @@ from finev.models import (
 )
 from finev.uncertainty import scenario_total
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 
 def _profile(**overrides: Any) -> UserProfile:
     """Return a retiree aged 60 without inflation and debt interest."""
@@ -40,7 +42,7 @@ def _asset(kind: AssetType, value: float = 0.0, **fields: Any) -> Asset:
 def _job(monthly: float, start: int, end: int, **fields: Any) -> Asset:
     return _asset(
         AssetType.PART_TIME_INCOME,
-        job_monthly_income=monthly,
+        job_gross_monthly_income=monthly,
         job_start_age=start,
         job_end_age=end,
         **fields,
@@ -152,7 +154,6 @@ def test_income_covers_what_the_pensions_leave_open() -> None:
     pension = StatePension(
         current_monthly_amount=1_200,
         start_age=67,
-        tax_rate=0.0,
         adjustment_rate=0.0,
     )
     profile = _profile(current_age_years=67, retirement_age=67, end_age=70)
@@ -193,7 +194,6 @@ def test_depot_payout_covers_what_the_income_leaves_open(
         name="Depot",
         avd_payout_start_age=67,
         avd_payout_end_age=85,
-        avd_payout_tax_rate=0.0,
     )
     df = forecast_wealth(
         _profile(current_age_years=67, retirement_age=67, end_age=70),
@@ -282,7 +282,7 @@ def test_scenario_income_and_ages_of_a_job() -> None:
     moved = replace(
         plain,
         scenario={
-            "job_monthly_income": 500.0,
+            "job_gross_monthly_income": 500.0,
             "job_start_age": 61,
             "job_end_age": 62,
         },

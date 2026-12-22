@@ -32,6 +32,13 @@ loads with its current balance as the amount
 A bAV row saved with one of the old strategies loads with the matching payout option, in
 the autosaved state and in profiles ([bav.md](bav.md#rules)).
 
+A part-time income saved after taxes loads as a gross income
+([part-time-income.md](part-time-income.md#decisions)). The gross amount is saved under a new
+name, so the conversion happens only once. The tax rates of older rows and their scenario
+values are dropped, because the forecast calculates the tax ([income-tax.md](income-tax.md#use-in-the-forecast)).
+The inputs for the tax that an older state does not have load as single, no income of a
+partner, and "I have children".
+
 A state without any asset is valid: the inputs load and the forecast says that it
 needs at least one asset. Values too large to calculate with give an error
 message.
@@ -67,3 +74,6 @@ backend only needs to implement `list_profiles` / `save_profile` /
   it restores the inputs and re-runs; deleting it removes it. Profile names are
   slugified (rejecting empty names and neutralizing path traversal), and the local
   backend round-trips the stored state.
+- **SAVE-03** States and profiles from before the tax calculation load: removed tax rates and
+  their scenario values are dropped, a net part-time income becomes a gross one exactly once,
+  and the missing inputs get their defaults.

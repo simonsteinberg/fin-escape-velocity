@@ -32,8 +32,9 @@ taking contributions from the ETF and Cash assets after an early retirement
 If the state pension's ([state-pension.md](state-pension.md#rules)) or a VBLklassik
 pension's ([vblklassik.md](vblklassik.md#rules)) start age falls **before** retirement,
 the user is still working yet already drawing that pension. In those gap months the
-combined net pension is **invested** rather than dropped: it is added to both the
-balance and cost basis of a single target asset and recorded as positive net cashflow.
+combined pension, less its additional tax and contributions ([income-tax.md](income-tax.md#use-in-the-forecast)), is
+**invested** rather than dropped: it is added to both the balance and cost basis of a single
+target asset. The gross pension is recorded as positive net cashflow.
 The target is the active ETF with the **highest annual gain rate**, or — when no ETF
 exists — the highest-rate active Cash asset; ties resolve to the lowest index and the
 target is fixed for the whole run. With no ETF or regular Cash asset the pension only
@@ -41,8 +42,8 @@ repays debt. The rest cannot be invested, and the app warns
 ([withdrawals.md](withdrawals.md#surplus-income)). A
 part-time income before retirement goes to the same target, and it is refused without
 one ([part-time-income.md](part-time-income.md#rules)). From retirement onward the
-pensions instead offset the withdrawal target ([withdrawals.md](withdrawals.md#rules)
-step 2), and only what exceeds it is invested, so they are never counted twice.
+pensions instead pay for the withdrawal, the tax and the insurance
+([withdrawals.md](withdrawals.md#rules) step 3), and only what exceeds it is invested, so they are never counted twice.
 
 ## Requirements
 

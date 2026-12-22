@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -225,18 +226,22 @@ def test_validate_assets_rejects_negative_vbl_start_age() -> None:
         _validate_assets([asset])
 
 
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"partner_income": -1.0}, "Partner income"),
+        ({"partner_income": float("nan")}, "Partner income"),
+        ({"filing_status": "divorced"}, "Filing status"),
+        ({"start_year": 0}, "Start year"),
+    ],
+)
 @pytest.mark.spec("FCST-04")
-def test_validate_assets_rejects_invalid_vbl_tax_rate() -> None:
-    asset = _valid_asset(
-        asset_type=AssetType.VBL_KLASSIK,
-        current_value=0.0,
-        vbl_tax_rate=1.5,
-    )
-
-    with pytest.raises(
-        ValueError, match="VBL tax rate must be between 0 and 1"
-    ):
-        _validate_assets([asset])
+def test_validate_profile_rejects_invalid_tax_inputs(
+    changes: dict[str, Any], message: str
+) -> None:
+    profile = UserProfile(current_age_years=40, **changes)
+    with pytest.raises(ValueError, match=message):
+        _validate_profile(profile)
 
 
 def test_validate_assets_accepts_vbl_without_balance() -> None:

@@ -30,9 +30,6 @@ from finev.models import (
 #: Lowest annual rate in percent that a rate input accepts.
 _MIN_RATE_PCT = -99.9
 
-#: Highest tax rate in percent; the engine rejects 100%.
-_MAX_TAX_RATE_PCT = 99.0
-
 #: Whole years an age slider reaches on either side of the entered age.
 _AGE_WINDOW = 10
 
@@ -243,22 +240,9 @@ def _gain_default(values: Values) -> float:
         return 0.0
 
 
-def _payout_tax_default(_values: Values) -> float:
-    return get_config().avd.auszahlung_steuersatz * 100
-
-
-def _lump_tax_default(_values: Values) -> float:
-    return get_config().avd.teilkapitalauszahlung_steuersatz * 100
-
-
-def _vbl_tax_default(_values: Values) -> float:
-    return get_config().vbl.brutto_rente_steuersatz * 100
-
-
 _AGE = SliderKind.AGE
 _AMOUNT = SliderKind.AMOUNT
 _PERCENT = SliderKind.PERCENT
-_TAX = _between(0, _MAX_TAX_RATE_PCT)
 _RATE = _at_least(_MIN_RATE_PCT)
 _NOT_NEGATIVE = _at_least(0)
 
@@ -269,6 +253,7 @@ _FIELDS: dict[str, _Field] = {
     "monthly_withdrawal": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
     "average_inflation_rate_pct": _Field(_PERCENT, _RATE, unit="%"),
     "debt_interest_rate_pct": _Field(_PERCENT, _NOT_NEGATIVE, unit="%"),
+    "partner_income": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
     # State pension
     "state_pension_current_monthly_amount": _Field(
         _AMOUNT, _NOT_NEGATIVE, unit="currency"
@@ -292,16 +277,9 @@ _FIELDS: dict[str, _Field] = {
     # Altersvorsorgedepot
     "avd_children": _Field(SliderKind.COUNT, _NOT_NEGATIVE),
     "avd_child_benefit_end_age": _Field(_AGE, _NOT_NEGATIVE),
-    "avd_marginal_tax_rate_pct": _Field(_PERCENT, _TAX, unit="%"),
     "avd_payout_start_age": _Field(SliderKind.LEGAL_AGE, _depot_start_ok),
     "avd_payout_end_age": _Field(_AGE, _payout_end_ok),
     "avd_lump_sum_ratio_pct": _Field(SliderKind.SHARE, _lump_sum_ok, unit="%"),
-    "avd_payout_tax_rate_pct": _Field(
-        _PERCENT, _TAX, _payout_tax_default, "%"
-    ),
-    "avd_lump_sum_tax_rate_pct": _Field(
-        _PERCENT, _TAX, _lump_tax_default, "%"
-    ),
     # Inheritance and investment
     "inheritance_gross_amount": _Field(
         _AMOUNT, _NOT_NEGATIVE, unit="currency"
@@ -321,9 +299,10 @@ _FIELDS: dict[str, _Field] = {
     "vbl_points": _Field(_AMOUNT, _NOT_NEGATIVE),
     "vbl_monthly_pension": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
     "vbl_start_age": _Field(_AGE, _NOT_NEGATIVE),
-    "vbl_tax_rate_pct": _Field(_PERCENT, _TAX, _vbl_tax_default, "%"),
     # Part-time income
-    "job_monthly_income": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
+    "job_gross_monthly_income": _Field(
+        _AMOUNT, _NOT_NEGATIVE, unit="currency"
+    ),
     "job_start_age": _Field(_AGE, _job_start_ok),
     "job_end_age": _Field(_AGE, _job_end_ok),
 }
@@ -334,6 +313,7 @@ PROFILE_FIELDS = (
     "monthly_withdrawal",
     "average_inflation_rate_pct",
     "debt_interest_rate_pct",
+    "partner_income",
 )
 
 #: Inputs with a slider in the state pension tile.
@@ -388,14 +368,14 @@ def asset_fields(row: Values) -> tuple[str, ...]:
             )
         return ("investment_amount", "investment_age")
     if asset_type == AssetType.PART_TIME_INCOME.value:
-        return ("job_start_age", "job_end_age", "job_monthly_income")
+        return ("job_start_age", "job_end_age", "job_gross_monthly_income")
     if asset_type == AssetType.VBL_KLASSIK.value:
         earned = (
             "vbl_monthly_pension"
             if str(row.get("vbl_input_mode")) == "euro"
             else "vbl_points"
         )
-        return (earned, "vbl_start_age", "vbl_tax_rate_pct")
+        return (earned, "vbl_start_age")
     if asset_type == AssetType.ALTERSVORSORGEDEPOT.value:
         lump_sum = str(row.get("avd_payout_option")) == "lump_sum"
         return (
@@ -405,15 +385,9 @@ def asset_fields(row: Values) -> tuple[str, ...]:
             "monthly_contribution_growth_pct",
             "avd_children",
             "avd_child_benefit_end_age",
-            "avd_marginal_tax_rate_pct",
             "avd_payout_start_age",
             "avd_payout_end_age",
-            *(
-                ("avd_lump_sum_ratio_pct", "avd_lump_sum_tax_rate_pct")
-                if lump_sum
-                else ()
-            ),
-            "avd_payout_tax_rate_pct",
+            *(("avd_lump_sum_ratio_pct",) if lump_sum else ()),
         )
     fields: tuple[str, ...] = _BALANCE_FIELDS
     if asset_type == AssetType.CASH.value and row.get("notgroschen"):

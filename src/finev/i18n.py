@@ -109,19 +109,20 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.bav_retirement_age": "bAV retirement age",
         "asset.bav_payout_end_age": "Payout ends at age",
         "asset.bav_payout_help": (
-            "The payout starts at the bAV retirement age, also if you retire "
-            "later. Monthly: the balance is divided by the months left until "
-            "the end age. This is recalculated every year, the rest keeps "
-            "earning, and nothing is left at the end age. All at once: the "
-            "whole balance is paid out in the first month. The payout covers "
-            "your monthly withdrawal first. The rest repays debt and is then "
-            "invested in your ETF (in Cash if you have no ETF). Nothing else "
-            "can use the bAV: living costs that nothing covers before the "
-            "payout are borrowed. The whole payout is taxed, not only the "
-            "gains: with {payout_tax}% monthly and {lump_tax}% all at once. "
-            "These rates are planning assumptions. The tax is too high if "
-            "you paid in from taxed income. Contributions to health and care "
-            "insurance on the payout are not included."
+            "The payout starts at the bAV retirement age, also if you "
+            "retire later. Monthly: the balance is divided by the months "
+            "left until the end age. This is recalculated every year, the "
+            "rest keeps earning, and nothing is left at the end age. All at "
+            "once: the whole balance is paid out in the first month. The "
+            "payout covers your monthly withdrawal first. The rest repays "
+            "debt and is then invested in your ETF (in Cash if you have no "
+            "ETF). Nothing else can use the bAV: living costs that nothing "
+            "covers before the payout are borrowed. The whole payout is "
+            "taxed as income, not only the gains, with your other income of "
+            "that year. So all at once usually costs more tax. In the "
+            "health and care insurance, a payout at once counts for ten "
+            "years, with 1/120 in each month. The tax is too high if you "
+            "paid in from taxed income."
         ),
         "asset.bav_note_running": (
             "The payout starts in the first month of the forecast, because "
@@ -129,8 +130,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "asset.bav_note_ended": (
             "You have already reached the end age, so the whole balance is "
-            "paid out at once in the first month of the forecast, with the "
-            "tax rate for that."
+            "paid out at once in the first month of the forecast."
         ),
         "asset.vbl_input": "Input",
         "asset.vbl_points_option": "Versorgungspunkte",
@@ -139,7 +139,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.vbl_points_label": "Versorgungspunkte",
         "asset.vbl_still_working": "Still in public service (1 point/year)",
         "asset.vbl_start_age": "Pension start age",
-        "asset.vbl_tax_rate": "Tax rate (%, optional)",
         "asset.investment_kind": "Investment kind",
         "asset.investment_one_time": "One-time purchase",
         "asset.investment_long_term": "Financed purchase (loan)",
@@ -150,10 +149,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.type_part_time_income": "Part-time income",
         "asset.job_start_age": "Start age",
         "asset.job_end_age": "End age",
-        "asset.job_monthly_income": "Monthly income after taxes",
+        "asset.job_gross_monthly_income": "Monthly gross income",
         "asset.avd_children": "Children with Kindergeld",
         "asset.avd_child_benefit_end_age": "Your age when Kindergeld ends",
-        "asset.avd_marginal_tax_rate": "Marginal tax rate today (%)",
         "asset.avd_contribute_after_retirement": (
             "Keep paying in after early retirement"
         ),
@@ -171,11 +169,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "From retirement until the payout starts at {start}, the "
             "contribution comes out of your ETF and Cash. Living costs and "
             "debt go first, and selling ETF shares costs tax. Nothing is "
-            "paid in while you have debt, and less if the money runs short. The "
-            "forecast assumes that the state subsidy continues and that your "
-            "marginal tax rate stays the same. The subsidy generally requires eligibility, for "
-            "example compulsory pension insurance, so the result can be too "
-            "high."
+            "paid in while you have debt, and less if the money runs short. "
+            "The forecast assumes that the state subsidy continues. The "
+            "subsidy generally requires eligibility, for example compulsory "
+            "pension insurance, so the result can be too high."
         ),
         "asset.avd_contribute_note_unused": (
             "No effect with your current ages: this only matters between an "
@@ -194,16 +191,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_lump_sum_ratio": "One-time payment (%, max. {lump_max})",
         "asset.avd_payout_start_age": "Payout start age ({start_min} to {start_max})",
         "asset.avd_payout_end_age": "Payout plan ends at age (min. {end_min})",
-        "asset.avd_payout_tax_rate": "Monthly payout tax (%)",
-        "asset.avd_lump_sum_tax_rate": "One-time payment tax (%)",
         "asset.avd_note": (
             "First year: {paid} EUR paid in, {allowance} EUR allowance into "
             "the depot, {refund}."
         ),
-        "asset.avd_note_refund": "{refund} EUR tax refund to you",
-        "asset.avd_note_refund_not_counted": (
-            "tax refund not counted (no marginal tax rate entered)"
-        ),
+        "asset.avd_note_refund": "about {refund} EUR tax refund to you",
+        "asset.avd_note_no_refund": "no tax refund on top of the allowance",
         "asset.avd_note_no_contributions": (
             "Nothing is paid in, because retirement or the payout start is "
             "already reached."
@@ -227,28 +220,28 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_payout": "Payout phase",
         "asset.avd_subsidy_help": (
             "Available from 2027 if you are eligible, for example as an "
-            "employee in the statutory pension insurance, a civil servant or "
-            "self-employed. From {minimum} EUR a year the state adds "
-            "{rate_1}% on the first {tier_1} EUR and {rate_2}% up to {tier_2} "
-            "EUR, up to {child} EUR per child, and once {bonus} EUR if you "
-            "start before age {bonus_age}. The contract takes at most {cap} "
-            "EUR a year. Marginal tax rate today: enter your rate including "
-            "Soli to count the extra tax refund; 0 leaves it out. The refund "
-            "is paid to you, so it goes to your other assets. The depot is "
-            "locked until the payout starts."
+            "employee in the statutory pension insurance, a civil servant "
+            "or self-employed. From {minimum} EUR a year the state adds "
+            "{rate_1}% on the first {tier_1} EUR and {rate_2}% up to "
+            "{tier_2} EUR, up to {child} EUR per child, and once {bonus} "
+            "EUR if you start before age {bonus_age}. The contract takes at "
+            "most {cap} EUR a year. If the deduction from your taxable "
+            "income saves more tax than the allowance, the forecast adds "
+            "the difference as a tax refund. It is paid to you, so it goes "
+            "to your other assets. The depot is locked until the payout "
+            "starts."
         ),
         "asset.avd_payout_help": (
             "The monthly payout is recalculated every year and uses up the "
-            "depot by the end age. With the second option, up to {lump_max}% "
-            "is paid out at once at the start. If you are already past the "
-            "payout start age, the payout counts as running and the one-time "
-            "payment is skipped; choose a later start age if yours has not "
-            "begun. Payouts are taxed as income. "
-            "The one-time payment has its own tax rate, because that much "
-            "income in a single year usually falls under a higher one. Empty "
-            "tax fields use {payout_tax}% and {lump_tax}%, which are planning "
-            "assumptions. Payouts cover your monthly withdrawal first; the "
-            "rest goes to your other assets. Not included: a lifelong "
+            "depot by the end age. With the second option, up to "
+            "{lump_max}% is paid out at once at the start. If you are "
+            "already past the payout start age, the payout counts as "
+            "running and the one-time payment is skipped; choose a later "
+            "start age if yours has not begun. Payouts are taxed as income, "
+            "with your other income of the year. A one-time payment usually "
+            "costs more tax, because that much income in a single year has "
+            "a higher rate. Payouts cover your monthly withdrawal first; "
+            "the rest goes to your other assets. Not included: a lifelong "
             "annuity, early withdrawal and inheriting the depot."
         ),
         # Inheritance relationship options
@@ -267,7 +260,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "profile.currency": "Currency",
         "profile.inflation": "Average inflation rate (%)",
         "profile.debt_interest": "Debt interest rate (%)",
-        "profile.monthly_withdrawal": "Monthly withdrawal",
+        "profile.monthly_withdrawal": "Monthly withdrawal (net)",
+        "profile.filing_status": "Income tax",
+        "profile.filing_status_single": "Single",
+        "profile.filing_status_married": "Married, taxed jointly",
+        "profile.partner_income": "Partner: taxable income a year",
+        "profile.has_children": "I have children (also grown-up)",
         # State pension card
         "pension.section": "State pension",
         "pension.annual_income": "Annual income",
@@ -304,28 +302,34 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Who pays for the living costs, and the check of one year
         "cashflow.title": "Who pays for my living costs?",
         "cashflow.help": (
-            "One bar per year of age in retirement, as a monthly average "
-            "after tax. The line is your monthly withdrawal with inflation. "
-            "Income is used first: state pension, VBLklassik, bAV payout, "
-            "part-time income, inheritance and Altersvorsorgedepot. Your "
-            "assets pay the rest, and what they cannot pay is borrowed. The "
-            "tax on an ETF sale is already taken off. Income that is not "
-            "needed is not in the bars: it repays debt or is invested. The "
-            "chart uses your entered values, not the scenario. Click a bar or "
-            "choose a year to see its numbers."
+            "One bar per year of age in retirement, as a monthly average. "
+            "The solid line is what you need: your net withdrawal with "
+            "inflation, plus income tax and insurance. The dashed line is "
+            "the net withdrawal alone. Income is used first, before tax: "
+            "state pension, VBLklassik, bAV payout, part-time income, "
+            "inheritance and Altersvorsorgedepot. Your assets pay the rest, "
+            "and what they cannot pay is borrowed. The tax on an ETF sale "
+            "is already taken off. Income that is not needed is not in the "
+            "bars: it repays debt or is invested. The chart uses your "
+            "entered values, not the scenario. Click a bar or choose a year "
+            "to see its numbers."
         ),
         "cashflow.todays_money": "In today's money",
         "cashflow.no_retirement": (
             "Nothing to show: the plan has no month in retirement."
         ),
         "cashflow.no_target": (
-            "Nothing to show: the monthly withdrawal is 0."
+            "Nothing to show: the monthly withdrawal is 0 and nothing else "
+            "has to be paid."
         ),
         "cashflow.year": "Year in detail",
         "cashflow.age": "Age {age}",
         "cashflow.age_month": "Age {age} ({months} month)",
         "cashflow.age_months": "Age {age} ({months} months)",
-        "cashflow.target": "Monthly withdrawal",
+        "cashflow.target": "Net withdrawal",
+        "cashflow.income_tax": "Income tax",
+        "cashflow.social_insurance": "Health, care and social insurance",
+        "cashflow.total_need": "Needed in total",
         "cashflow.state_pension": "State pension",
         "cashflow.vbl_pension": "VBLklassik",
         "cashflow.bav_payout": "bAV payout",
@@ -335,16 +339,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.from_etf": "ETF",
         "cashflow.from_cash": "Cash",
         "cashflow.borrowed": "Borrowed",
-        "cashflow.need": "Needed from assets",
+        "cashflow.from_assets": "From your assets",
         "cashflow.breakdown": "Living costs per month",
         "cashflow.breakdown_nominal": (
-            "Monthly average after tax, in the money of that year."
+            "Monthly average, in the money of that year. Income before tax."
         ),
         "cashflow.breakdown_real": (
-            "Monthly average after tax, in today's money."
+            "Monthly average, in today's money. Income before tax."
         ),
         "cashflow.not_retired": "No withdrawal before retirement.",
         "cashflow.extras": "In the same months",
+        "cashflow.tax_rate": "Income tax in % of the gross income",
         "cashflow.sale_tax": "Tax on the ETF sale, paid on top",
         "cashflow.surplus_invested": "Surplus income, invested",
         "cashflow.surplus_repaid": "Surplus income, used to repay debt",
@@ -356,17 +361,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.opening": "Total at {years} years, {months} months",
         "cashflow.closing": "Total at {years} years, {months} months",
         "cashflow.change_contributions": "Contributions",
-        "cashflow.change_income_added": "Income invested or repaying debt",
+        "cashflow.change_income_received": "Income before tax",
         "cashflow.change_depot_subsidy": "State subsidy",
         "cashflow.change_growth": "Growth",
-        "cashflow.change_living_costs": "Living costs from assets or borrowed",
-        "cashflow.change_bav_payout": "Living costs from the bAV payout",
-        "cashflow.change_depot_payout": (
-            "Living costs from the Altersvorsorgedepot"
+        "cashflow.change_target": "Net withdrawal",
+        "cashflow.change_income_tax": "Income tax",
+        "cashflow.change_social_insurance": (
+            "Health, care and social insurance"
         ),
-        "cashflow.change_uninvested_payout": "bAV payout, not invested",
+        "cashflow.change_uninvested_income": "Surplus income, not invested",
         "cashflow.change_purchases": "Purchases (full price)",
-        "cashflow.change_taxes_on_assets": "Taxes on sales and payouts",
+        "cashflow.change_taxes_on_sales": "Tax on ETF sales",
         "cashflow.change_loan_interest": "Loan interest",
         "cashflow.change_debt_interest": "Debt interest",
         "cashflow.change_debt_written_off": "Debt written off (insolvency)",
@@ -377,9 +382,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Retirement age and withdrawal above the chart
         "retire.title": "When can I retire?",
         "retire.age": "Earliest retirement age",
-        "retire.withdrawal": "Highest monthly withdrawal",
+        "retire.withdrawal": "Highest monthly withdrawal (net)",
         "retire.withdrawal_at": (
-            "Highest monthly withdrawal if you retire at {age}"
+            "Highest monthly withdrawal (net) if you retire at {age}"
         ),
         "retire.pending": "Calculating ...",
         "retire.unavailable": "Not available for these inputs",
@@ -398,24 +403,26 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "retire.help": (
             "One rule for both answers: until the end age, you never borrow "
-            "money for your living costs. Your savings may be used up by "
-            "then. The first answer uses the withdrawal you entered, the "
-            "second the retirement age you entered, in today's money and "
-            "rounded down to the nearest 10. Contributions run until the "
-            "tested age, for a bAV at most until its payout starts. All "
-            "other inputs stay the same, also the start ages "
-            "of pensions. Debt from a purchase counts only if it leaves too "
-            "little to live on. The buffer amount of a "
-            "Notgroschen is never spent. This is no "
-            "promise: real returns vary, and early losses hurt most. When a "
-            "slider changes a rate, each answer also shows the scenario "
-            "after a slash, faded, with the difference to your rates."
+            "money for your living costs, taxes and insurance. The "
+            "withdrawal is what you have left after them. Your savings may "
+            "be used up by then. The first answer uses the withdrawal you "
+            "entered, the second the retirement age you entered, in today's "
+            "money and rounded down to the nearest 10. Contributions run "
+            "until the tested age, for a bAV at most until its payout "
+            "starts. All other inputs stay the same, also the start ages of "
+            "pensions. Debt from a purchase counts only if it leaves too "
+            "little to live on. The buffer amount of a Notgroschen is never "
+            "spent. This is no promise: real returns vary, and early losses "
+            "hurt most. When a slider changes a rate, each answer also "
+            "shows the scenario after a slash, faded, with the difference "
+            "to your rates."
         ),
         # Forecast table columns
         "table.year": "Year",
         "table.age": "Age",
         "table.net_cashflow": "Net Cashflow p.a.",
         "table.taxes": "Taxes p.a.",
+        "table.social_insurance": "Social insurance p.a.",
         "table.depot_subsidy": "State subsidy p.a.",
         # Notifications
         "notify.clear_cache_fail": "Failed to clear cached state: {error}",
@@ -463,12 +470,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         # Panel help (one ? icon per input panel, replacing per-field tooltips)
         "panel.profile.help": (
-            "Your personal and economic assumptions: current age, the age you "
-            "retire and the age the projection ends, the display currency, "
-            "expected average inflation, the interest charged if wealth goes "
-            "negative, and the net monthly amount you plan to withdraw in "
-            "retirement. The slider next to the inflation sets the inflation of "
-            "the scenario in the chart: inflation * (1 + slider)."
+            "Your personal and economic assumptions: current age, the age "
+            "you retire and the age the projection ends, the display "
+            "currency, expected average inflation, the interest charged if "
+            "wealth goes negative, and the monthly amount you want to have "
+            "left in retirement, after income tax, health and care "
+            "insurance. The app calculates these charges from your income "
+            "of each year and adds them. It assumes statutory insurance, "
+            "also before your state pension starts. A married couple is "
+            "taxed jointly: enter the taxable income of your partner in "
+            "today's money. Only the tax that your own income adds is "
+            "counted. The slider next to the inflation sets the inflation "
+            "of the scenario in the chart: inflation * (1 + slider)."
         ),
         "panel.chart.help": (
             "The lines use the rates you entered. Each rate has a slider "
@@ -481,38 +494,40 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "panel.pension.help": (
             "German state pension (DRV) inputs: your current gross annual "
-            "income and the monthly pension you have already earned in today's "
-            "money, plus the age you start drawing it. The average annual "
-            "salary increase makes later working years earn more pension than "
-            "earlier ones. The annual pension "
-            "adjustment grows the pension over time independently of price "
-            "inflation; when it is below your inflation rate, the pension loses "
-            "real value. Its slider sets the adjustment of the "
-            "scenario in the chart. The read-only lines show the projected growth per "
-            "working year, any early-start penalty, and the resulting achieved "
-            "monthly pension."
+            "income and the monthly pension you have already earned in "
+            "today's money, plus the age you start drawing it. The average "
+            "annual salary increase makes later working years earn more "
+            "pension than earlier ones. The annual pension adjustment grows "
+            "the pension over time independently of price inflation; when "
+            "it is below your inflation rate, the pension loses real value. "
+            "Its slider sets the adjustment of the scenario in the chart. "
+            "The read-only lines show the projected growth per working "
+            "year, any early-start penalty, and the resulting achieved "
+            "monthly pension before tax and insurance."
         ),
         "panel.assets.help": (
-            "Your wealth building blocks. Add ETF, bAV (occupational pension), "
-            "Cash, Inheritance, VBLklassik, Investment, "
+            "Your wealth building blocks. Add ETF, bAV (occupational "
+            "pension), Cash, Inheritance, VBLklassik, Investment, "
             "Altersvorsorgedepot or Part-time income entries; each type "
-            "shows only the fields relevant to it. An investment is a planned "
-            "purchase at a given age, paid in one go or financed by a loan you "
-            "repay monthly; it is paid out of your assets, and what you buy is "
-            "not tracked as wealth. A part-time income is entered in today's "
-            "money and rises with inflation. It is paid until the month "
-            "before the end age. In retirement it covers your living costs "
-            "first, and the rest is invested. Use the eye icon to include or "
-            "exclude an asset for what-if scenarios. The annual contribution change "
-            "adapts the monthly contribution once per forecast year (e.g. to "
-            "keep pace with inflation); it may be negative, but a contribution "
-            "never drops below zero. The slider next to the annual gain "
-            "sets the gain of the scenario in the chart. A Cash asset marked as a "
+            "shows only the fields relevant to it. An investment is a "
+            "planned purchase at a given age, paid in one go or financed by "
+            "a loan you repay monthly; it is paid out of your assets, and "
+            "what you buy is not tracked as wealth. A part-time income is "
+            "entered before taxes, in today's money, and rises with "
+            "inflation. It is paid until the month before the end age. In "
+            "retirement it covers your living costs first, and the rest is "
+            "invested. Use the eye icon to include or exclude an asset for "
+            "what-if scenarios. The annual contribution change adapts the "
+            "monthly contribution once per forecast year (e.g. to keep pace "
+            "with inflation); it may be negative, but a contribution never "
+            "drops below zero. The slider next to the annual gain sets the "
+            "gain of the scenario in the chart. A Cash asset marked as a "
             "Notgroschen protects exactly its buffer amount: what the "
             "account holds above it is spent like other Cash, and 0 keeps "
             "nothing. In retirement a shortfall is refilled from your ETFs "
-            "at the last monthly contribution. You choose whether the buffer "
-            "amount stays fixed or grows at a yearly rate from today on."
+            "at the last monthly contribution. You choose whether the "
+            "buffer amount stays fixed or grows at a yearly rate from today "
+            "on."
         ),
     },
     "de": {
@@ -594,19 +609,20 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Die Auszahlung beginnt mit dem bAV-Renteneintrittsalter, auch "
             "wenn du später in Rente gehst. Monatlich: Das Guthaben wird "
             "durch die Monate bis zum Endalter geteilt. Das wird jedes Jahr "
-            "neu berechnet, der Rest erwirtschaftet weiter Rendite, und beim "
-            "Endalter ist nichts mehr übrig. Alles auf einmal: Das ganze "
-            "Guthaben wird im ersten Monat ausgezahlt. Die Auszahlung deckt "
-            "zuerst deine monatliche Entnahme. Der Rest tilgt Schulden und "
-            "wird dann in deinem ETF angelegt (ohne ETF in Cash). Nichts "
-            "anderes kann die bAV nutzen: Lebenshaltungskosten, die vor der "
-            "Auszahlung nichts deckt, werden geliehen. Die ganze Auszahlung "
-            "wird versteuert, nicht nur die Gewinne: mit {payout_tax} % bei "
-            "monatlicher und {lump_tax} % bei einmaliger Auszahlung. Diese "
-            "Sätze sind Planungsannahmen. Die Steuer ist zu hoch, wenn du "
-            "aus versteuertem Einkommen eingezahlt hast. Beiträge zur "
-            "Kranken- und Pflegeversicherung auf die Auszahlung sind nicht "
-            "enthalten."
+            "neu berechnet, der Rest erwirtschaftet weiter Rendite, und "
+            "beim Endalter ist nichts mehr übrig. Alles auf einmal: Das "
+            "ganze Guthaben wird im ersten Monat ausgezahlt. Die Auszahlung "
+            "deckt zuerst deine monatliche Entnahme. Der Rest tilgt "
+            "Schulden und wird dann in deinem ETF angelegt (ohne ETF in "
+            "Cash). Nichts anderes kann die bAV nutzen: "
+            "Lebenshaltungskosten, die vor der Auszahlung nichts deckt, "
+            "werden geliehen. Die ganze Auszahlung wird als Einkommen "
+            "versteuert, nicht nur die Gewinne, zusammen mit deinen anderen "
+            "Einkünften des Jahres. Alles auf einmal kostet deshalb meist "
+            "mehr Steuern. In der Kranken- und Pflegeversicherung zählt "
+            "eine einmalige Auszahlung zehn Jahre lang, mit 1/120 in jedem "
+            "Monat. Die Steuer ist zu hoch, wenn du aus versteuertem "
+            "Einkommen eingezahlt hast."
         ),
         "asset.bav_note_running": (
             "Die Auszahlung beginnt im ersten Monat der Prognose, weil du das "
@@ -614,8 +630,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "asset.bav_note_ended": (
             "Du hast das Endalter schon erreicht. Deshalb wird das ganze "
-            "Guthaben im ersten Monat der Prognose auf einmal ausgezahlt, "
-            "mit dem Steuersatz dafür."
+            "Guthaben im ersten Monat der Prognose auf einmal ausgezahlt."
         ),
         "asset.vbl_input": "Eingabe",
         "asset.vbl_points_option": "Versorgungspunkte",
@@ -626,7 +641,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Noch im Öffentlichen Dienst (1 Punkt/Jahr)"
         ),
         "asset.vbl_start_age": "Rentenbeginn-Alter",
-        "asset.vbl_tax_rate": "Steuersatz (%, optional)",
         "asset.investment_kind": "Art der Anschaffung",
         "asset.investment_one_time": "Einmalige Anschaffung",
         "asset.investment_long_term": "Finanzierte Anschaffung (Kredit)",
@@ -637,10 +651,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.type_part_time_income": "Teilzeiteinkommen",
         "asset.job_start_age": "Startalter",
         "asset.job_end_age": "Endalter",
-        "asset.job_monthly_income": "Monatseinkommen nach Steuern",
+        "asset.job_gross_monthly_income": "Monatseinkommen brutto",
         "asset.avd_children": "Kinder mit Kindergeld",
         "asset.avd_child_benefit_end_age": "Dein Alter am Kindergeld-Ende",
-        "asset.avd_marginal_tax_rate": "Grenzsteuersatz heute (%)",
         "asset.avd_contribute_after_retirement": (
             "Nach frühem Ruhestand weiter einzahlen"
         ),
@@ -659,11 +672,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Beitrag aus deinem ETF und Cash. Lebenshaltungskosten und "
             "Schulden gehen vor, und der Verkauf von ETF-Anteilen kostet "
             "Steuern. Solange du Schulden hast, wird nichts eingezahlt, und "
-            "entsprechend weniger, wenn das Geld nicht reicht. Die Prognose nimmt an, dass die staatliche Förderung weiterläuft und dein "
-            "Grenzsteuersatz gleich bleibt. Die Förderung setzt in der Regel "
-            "eine Förderberechtigung voraus, zum Beispiel als "
-            "Pflichtversicherte in der gesetzlichen Rentenversicherung. Das "
-            "Ergebnis kann daher zu hoch sein."
+            "entsprechend weniger, wenn das Geld nicht reicht. Die Prognose "
+            "nimmt an, dass die staatliche Förderung weiterläuft. Die "
+            "Förderung setzt in der Regel eine Förderberechtigung voraus, "
+            "zum Beispiel als Pflichtversicherte in der gesetzlichen "
+            "Rentenversicherung. Das Ergebnis kann daher zu hoch sein."
         ),
         "asset.avd_contribute_note_unused": (
             "Mit deinen Altersangaben ohne Wirkung: Das zählt nur zwischen "
@@ -680,15 +693,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_lump_sum_ratio": "Einmalzahlung (%, max. {lump_max})",
         "asset.avd_payout_start_age": "Auszahlung ab Alter ({start_min} bis {start_max})",
         "asset.avd_payout_end_age": "Auszahlung bis Alter (ab {end_min})",
-        "asset.avd_payout_tax_rate": "Steuer Monatsrate (%)",
-        "asset.avd_lump_sum_tax_rate": "Steuer Einmalzahlung (%)",
         "asset.avd_note": (
             "Erstes Jahr: {paid} EUR Eigenbeitrag, {allowance} EUR Zulagen "
             "ins Depot, {refund}."
         ),
-        "asset.avd_note_refund": "{refund} EUR Steuererstattung an dich",
-        "asset.avd_note_refund_not_counted": (
-            "Steuererstattung nicht gezählt (kein Grenzsteuersatz angegeben)"
+        "asset.avd_note_refund": "etwa {refund} EUR Steuererstattung an dich",
+        "asset.avd_note_no_refund": (
+            "keine Steuererstattung über die Zulage hinaus"
         ),
         "asset.avd_note_no_contributions": (
             "Es wird nichts eingezahlt, weil Ruhestand oder "
@@ -718,9 +729,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "{rate_1} % auf die ersten {tier_1} EUR und {rate_2} % bis "
             "{tier_2} EUR dazu, bis zu {child} EUR je Kind und einmalig "
             "{bonus} EUR bei Beginn vor dem Alter von {bonus_age}. Der "
-            "Vertrag nimmt höchstens {cap} EUR im Jahr an. Grenzsteuersatz "
-            "heute: Mit deinem Satz inklusive Soli wird die zusätzliche "
-            "Steuererstattung gezählt, bei 0 nicht. Die Erstattung geht an "
+            "Vertrag nimmt höchstens {cap} EUR im Jahr an. Spart der Abzug "
+            "von deinem Einkommen mehr Steuern als die Zulage bringt, zählt "
+            "die Prognose den Unterschied als Steuererstattung. Sie geht an "
             "dich und damit in dein übriges Vermögen. Das Depot ist bis zum "
             "Auszahlungsbeginn gesperrt."
         ),
@@ -730,14 +741,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "{lump_max} % zu Beginn auf einmal ausgezahlt. Hast du das "
             "Alter für den Auszahlungsbeginn schon überschritten, gilt die "
             "Auszahlung als laufend und die Einmalzahlung entfällt; wähle "
-            "ein späteres Alter, wenn sie noch nicht begonnen hat. Auszahlungen "
-            "werden als Einkommen versteuert. Die Einmalzahlung hat einen "
-            "eigenen Steuersatz, weil so viel Einkommen in einem Jahr meist "
-            "unter einen höheren Satz fällt. Leere Steuerfelder rechnen mit "
-            "{payout_tax} % und {lump_tax} %, beides Planungsannahmen. "
-            "Auszahlungen decken zuerst deine monatliche Entnahme, der Rest "
-            "geht in dein übriges Vermögen. Nicht enthalten: lebenslange "
-            "Leibrente, vorzeitige Entnahme und Vererbung des Depots."
+            "ein späteres Alter, wenn sie noch nicht begonnen hat. "
+            "Auszahlungen werden als Einkommen versteuert, zusammen mit "
+            "deinen anderen Einkünften des Jahres. Eine Einmalzahlung "
+            "kostet meist mehr Steuern, weil für so viel Einkommen in einem "
+            "Jahr ein höherer Satz gilt. Auszahlungen decken zuerst deine "
+            "monatliche Entnahme, der Rest geht in dein übriges Vermögen. "
+            "Nicht enthalten: lebenslange Leibrente, vorzeitige Entnahme "
+            "und Vererbung des Depots."
         ),
         # Inheritance relationship options
         "inheritance.rel.ehegatte": ("Ehegatte / Lebenspartner (I, 500 K€)"),
@@ -757,7 +768,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "profile.currency": "Währung",
         "profile.inflation": "Durchschnittliche Inflationsrate (%)",
         "profile.debt_interest": "Sollzinssatz (%)",
-        "profile.monthly_withdrawal": "Monatliche Entnahme",
+        "profile.monthly_withdrawal": "Monatliche Entnahme (netto)",
+        "profile.filing_status": "Einkommensteuer",
+        "profile.filing_status_single": "Einzeln",
+        "profile.filing_status_married": "Verheiratet, Zusammenveranlagung",
+        "profile.partner_income": "Partner: zu versteuern im Jahr",
+        "profile.has_children": "Ich habe Kinder (auch erwachsene)",
         # State pension card
         "pension.section": "Gesetzliche Rente",
         "pension.annual_income": "Jahreseinkommen",
@@ -797,30 +813,38 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Wer den Lebensunterhalt bezahlt, und die Probe eines Jahres
         "cashflow.title": "Wer bezahlt meinen Lebensunterhalt?",
         "cashflow.help": (
-            "Ein Balken je Lebensjahr in der Rente, als Monatsdurchschnitt "
-            "nach Steuern. Die Linie ist deine monatliche Entnahme mit "
-            "Inflation. Zuerst zählen Einkünfte: gesetzliche Rente, "
-            "VBLklassik, bAV-Auszahlung, Teilzeiteinkommen, Erbschaft und "
+            "Ein Balken je Lebensjahr in der Rente, als Monatsdurchschnitt. "
+            "Die durchgezogene Linie ist dein Bedarf: deine Netto-Entnahme "
+            "mit Inflation plus Einkommensteuer und Versicherung. Die "
+            "gestrichelte Linie ist nur die Netto-Entnahme. Zuerst zählen "
+            "Einkünfte, vor Steuern: gesetzliche Rente, VBLklassik, "
+            "bAV-Auszahlung, Teilzeiteinkommen, Erbschaft und "
             "Altersvorsorgedepot. Den Rest zahlt dein Vermögen, und was es "
             "nicht zahlen kann, wird geliehen. Die Steuer auf einen "
             "ETF-Verkauf ist schon abgezogen. Nicht benötigte Einkünfte "
             "stehen nicht in den Balken: Sie tilgen Schulden oder werden "
-            "angelegt. Das Diagramm nutzt deine eingegebenen Werte, nicht das "
-            "Szenario. Klicke auf einen Balken oder wähle ein Jahr, um seine "
-            "Zahlen zu sehen."
+            "angelegt. Das Diagramm nutzt deine eingegebenen Werte, nicht "
+            "das Szenario. Klicke auf einen Balken oder wähle ein Jahr, um "
+            "seine Zahlen zu sehen."
         ),
         "cashflow.todays_money": "In heutigem Geld",
         "cashflow.no_retirement": (
             "Nichts anzuzeigen: Der Plan hat keinen Monat in der Rente."
         ),
         "cashflow.no_target": (
-            "Nichts anzuzeigen: Die monatliche Entnahme ist 0."
+            "Nichts anzuzeigen: Die monatliche Entnahme ist 0, und sonst "
+            "ist nichts zu zahlen."
         ),
         "cashflow.year": "Jahr im Detail",
         "cashflow.age": "Alter {age}",
         "cashflow.age_month": "Alter {age} ({months} Monat)",
         "cashflow.age_months": "Alter {age} ({months} Monate)",
-        "cashflow.target": "Monatliche Entnahme",
+        "cashflow.target": "Netto-Entnahme",
+        "cashflow.income_tax": "Einkommensteuer",
+        "cashflow.social_insurance": (
+            "Kranken-, Pflege- und Sozialversicherung"
+        ),
+        "cashflow.total_need": "Bedarf insgesamt",
         "cashflow.state_pension": "Gesetzliche Rente",
         "cashflow.vbl_pension": "VBLklassik",
         "cashflow.bav_payout": "bAV-Auszahlung",
@@ -830,16 +854,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.from_etf": "ETF",
         "cashflow.from_cash": "Cash",
         "cashflow.borrowed": "Geliehen",
-        "cashflow.need": "Bedarf aus dem Vermögen",
+        "cashflow.from_assets": "Aus dem Vermögen",
         "cashflow.breakdown": "Lebensunterhalt pro Monat",
         "cashflow.breakdown_nominal": (
-            "Monatsdurchschnitt nach Steuern, im Geld dieses Jahres."
+            "Monatsdurchschnitt, im Geld dieses Jahres. Einkünfte vor Steuern."
         ),
         "cashflow.breakdown_real": (
-            "Monatsdurchschnitt nach Steuern, in heutigem Geld."
+            "Monatsdurchschnitt, in heutigem Geld. Einkünfte vor Steuern."
         ),
         "cashflow.not_retired": "Keine Entnahme vor der Rente.",
         "cashflow.extras": "In denselben Monaten",
+        "cashflow.tax_rate": "Einkommensteuer in % der Bruttoeinkünfte",
         "cashflow.sale_tax": "Steuer auf den ETF-Verkauf, zusätzlich gezahlt",
         "cashflow.surplus_invested": "Überschüssige Einkünfte, angelegt",
         "cashflow.surplus_repaid": (
@@ -857,27 +882,19 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.opening": "Gesamt mit {years} Jahren, {months} Monaten",
         "cashflow.closing": "Gesamt mit {years} Jahren, {months} Monaten",
         "cashflow.change_contributions": "Einzahlungen",
-        "cashflow.change_income_added": (
-            "Einkünfte, angelegt oder zur Tilgung"
-        ),
+        "cashflow.change_income_received": "Einkünfte vor Steuern",
         "cashflow.change_depot_subsidy": "Staatliche Förderung",
         "cashflow.change_growth": "Wertzuwachs",
-        "cashflow.change_living_costs": (
-            "Lebensunterhalt aus Vermögen oder geliehen"
+        "cashflow.change_target": "Netto-Entnahme",
+        "cashflow.change_income_tax": "Einkommensteuer",
+        "cashflow.change_social_insurance": (
+            "Kranken-, Pflege- und Sozialversicherung"
         ),
-        "cashflow.change_bav_payout": (
-            "Lebensunterhalt aus der bAV-Auszahlung"
-        ),
-        "cashflow.change_depot_payout": (
-            "Lebensunterhalt aus dem Altersvorsorgedepot"
-        ),
-        "cashflow.change_uninvested_payout": (
-            "bAV-Auszahlung, nicht angelegt"
+        "cashflow.change_uninvested_income": (
+            "Überschüssige Einkünfte, nicht angelegt"
         ),
         "cashflow.change_purchases": "Anschaffungen (voller Preis)",
-        "cashflow.change_taxes_on_assets": (
-            "Steuern auf Verkäufe und Auszahlungen"
-        ),
+        "cashflow.change_taxes_on_sales": "Steuer auf ETF-Verkäufe",
         "cashflow.change_loan_interest": "Kreditzinsen",
         "cashflow.change_debt_interest": "Schuldzinsen",
         "cashflow.change_debt_written_off": "Erlassene Schulden (Insolvenz)",
@@ -888,9 +905,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Retirement age and withdrawal above the chart
         "retire.title": "Wann kann ich in Rente gehen?",
         "retire.age": "Frühestes Renteneintrittsalter",
-        "retire.withdrawal": "Höchste monatliche Entnahme",
+        "retire.withdrawal": "Höchste monatliche Entnahme (netto)",
         "retire.withdrawal_at": (
-            "Höchste monatliche Entnahme bei Rente mit {age}"
+            "Höchste monatliche Entnahme (netto) bei Rente mit {age}"
         ),
         "retire.pending": "Wird berechnet ...",
         "retire.unavailable": "Mit diesen Eingaben nicht verfügbar",
@@ -911,24 +928,24 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "retire.help": (
             "Eine Regel für beide Antworten: Bis zum Endalter leihst du dir "
-            "nie Geld für deinen Lebensunterhalt. Dein Erspartes kann dann "
-            "aufgebraucht sein. Die erste Antwort nutzt deine eingegebene "
-            "Entnahme, die zweite dein eingegebenes Renteneintrittsalter, in "
-            "heutigem Geld und auf 10 abgerundet. Eingezahlt wird bis zum "
-            "geprüften Alter, in eine bAV höchstens bis zur Auszahlung. "
-            "Alles andere bleibt gleich, auch das "
-            "Startalter von Renten. Schulden aus einer Anschaffung zählen "
-            "nur, wenn zu wenig zum Leben bleibt. Der Pufferbetrag eines "
-            "Notgroschens bleibt unberührt. Das ist kein Versprechen: Renditen schwanken, und "
-            "frühe Verluste schaden am meisten. Ändert ein Schieberegler "
-            "einen Satz, zeigt jede Antwort nach einem Schrägstrich auch das "
-            "Szenario mit dem Unterschied."
+            "nie Geld für Lebensunterhalt, Steuern und Versicherung. Die "
+            "Entnahme ist, was dir danach bleibt. Dein Erspartes kann dann "
+            "aufgebraucht sein. Die erste Antwort nutzt deine Entnahme, die "
+            "zweite dein Renteneintrittsalter, in heutigem Geld und auf 10 "
+            "abgerundet. Eingezahlt wird bis zum geprüften Alter, in eine "
+            "bAV höchstens bis zur Auszahlung. Alles andere bleibt gleich, "
+            "auch das Startalter von Renten. Schulden aus einer Anschaffung "
+            "zählen nur, wenn zu wenig zum Leben bleibt. Der Pufferbetrag "
+            "eines Notgroschens bleibt unberührt. Kein Versprechen: Renditen "
+            "schwanken, und frühe Verluste schaden am meisten. Nach dem "
+            "Schrägstrich steht das Szenario der Schieberegler."
         ),
         # Forecast table columns
         "table.year": "Jahr",
         "table.age": "Alter",
         "table.net_cashflow": "Netto-Cashflow p. a.",
         "table.taxes": "Steuern p. a.",
+        "table.social_insurance": "Sozialabgaben p. a.",
         "table.depot_subsidy": "Förderung p. a.",
         # Notifications
         "notify.clear_cache_fail": (
@@ -989,13 +1006,21 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         # Panel-Hilfe (ein ?-Symbol je Eingabe-Panel statt Tooltips pro Feld)
         "panel.profile.help": (
-            "Deine persönlichen und wirtschaftlichen Annahmen: heutiges Alter, "
-            "Alter bei Renteneintritt und Alter, bis zu dem die Prognose läuft, "
-            "die Anzeigewährung, die erwartete durchschnittliche Inflation, der "
-            "Sollzins bei negativem Vermögen sowie die geplante monatliche "
-            "Netto-Entnahme im Ruhestand. Der Schieberegler neben der Inflation "
-            "legt die Inflation des Szenarios im Diagramm fest: Inflation * "
-            "(1 + Regler)."
+            "Deine persönlichen und wirtschaftlichen Annahmen: heutiges "
+            "Alter, Alter bei Renteneintritt und Alter, bis zu dem die "
+            "Prognose läuft, die Anzeigewährung, die erwartete "
+            "durchschnittliche Inflation, der Sollzins bei negativem "
+            "Vermögen sowie der Betrag, der dir im Ruhestand jeden Monat "
+            "bleiben soll, nach Einkommensteuer, Kranken- und "
+            "Pflegeversicherung. Diese Abgaben berechnet die App aus deinen "
+            "Einkünften jedes Jahres und rechnet sie dazu. Sie nimmt eine "
+            "gesetzliche Versicherung an, auch vor dem Beginn der "
+            "gesetzlichen Rente. Verheiratete werden zusammen veranlagt: "
+            "Gib das zu versteuernde Einkommen deines Partners oder deiner "
+            "Partnerin in heutigem Geld ein. Es zählt nur die Steuer, die "
+            "durch deine eigenen Einkünfte dazukommt. Der Schieberegler "
+            "neben der Inflation legt die Inflation des Szenarios im "
+            "Diagramm fest: Inflation * (1 + Regler)."
         ),
         "panel.chart.help": (
             "Die Linien rechnen mit deinen eingegebenen Werten. Jeder Satz "
@@ -1008,44 +1033,44 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "wahrscheinlich ein Ergebnis ist."
         ),
         "panel.pension.help": (
-            "Eingaben zur gesetzlichen Rente (DRV): aktuelles Bruttojahresgehalt "
-            "und die bereits erworbene Monatsrente in heutigem Geld sowie das "
-            "Alter des Rentenbeginns. Durch die durchschnittliche jährliche "
-            "Gehaltssteigerung bringen spätere Arbeitsjahre mehr Rente als "
-            "frühere. Die Rentenanpassung p.a. lässt die Rente "
-            "über die Zeit unabhängig von der Preisinflation wachsen; liegt sie "
-            "unter deiner Inflationsrate, verliert die Rente real an Wert. Ihr "
-            "Schieberegler legt die Anpassung des Szenarios im Diagramm "
-            "fest. Die "
+            "Eingaben zur gesetzlichen Rente (DRV): aktuelles "
+            "Bruttojahresgehalt und die bereits erworbene Monatsrente in "
+            "heutigem Geld sowie das Alter des Rentenbeginns. Durch die "
+            "durchschnittliche jährliche Gehaltssteigerung bringen spätere "
+            "Arbeitsjahre mehr Rente als frühere. Die Rentenanpassung p.a. "
+            "lässt die Rente über die Zeit unabhängig von der "
+            "Preisinflation wachsen; liegt sie unter deiner Inflationsrate, "
+            "verliert die Rente real an Wert. Ihr Schieberegler legt die "
+            "Anpassung des Szenarios im Diagramm fest. Die "
             "schreibgeschützten Zeilen zeigen den jährlichen Rentenzuwachs, "
             "einen etwaigen Abschlag bei frühem Beginn und die sich daraus "
-            "ergebende erreichte Monatsrente."
+            "ergebende erreichte Monatsrente vor Steuern und Versicherung."
         ),
         "panel.assets.help": (
             "Deine Vermögensbausteine. Füge ETF, bAV, Cash, Erbschaft, "
             "VBLklassik, Anschaffungen, ein Altersvorsorgedepot oder ein "
-            "Teilzeiteinkommen hinzu; jeder Typ zeigt nur die "
-            "relevanten Felder. Eine Anschaffung ist ein geplanter Kauf in "
-            "einem bestimmten Alter, auf einmal bezahlt oder über einen "
-            "Kredit finanziert, den du monatlich tilgst; sie wird aus deinem "
+            "Teilzeiteinkommen hinzu; jeder Typ zeigt nur die relevanten "
+            "Felder. Eine Anschaffung ist ein geplanter Kauf in einem "
+            "bestimmten Alter, auf einmal bezahlt oder über einen Kredit "
+            "finanziert, den du monatlich tilgst; sie wird aus deinem "
             "Vermögen bezahlt, das Gekaufte zählt nicht als Vermögen. Ein "
-            "Teilzeiteinkommen gibst du in heutigem Geld ein, es steigt mit "
-            "der Inflation. Es wird bis zum Monat vor dem Endalter gezahlt. "
-            "Im Ruhestand deckt es zuerst deine Lebenshaltungskosten, der "
-            "Rest wird angelegt. Mit "
-            "dem Augen-Symbol kannst du einen Vermögenswert für Was-wäre-wenn-"
-            "Szenarien ein- oder ausblenden. Die jährliche Beitragsanpassung "
-            "verändert den monatlichen Beitrag einmal pro Prognosejahr (z. B. "
-            "als Inflationsausgleich); sie darf negativ sein, der Beitrag "
-            "wird jedoch nie kleiner als null. Der Schieberegler neben der "
-            "jährlichen Rendite legt die Rendite des Szenarios im Diagramm "
-            "fest. Ein als Notgroschen "
-            "markiertes Cash-Konto schützt genau seinen Pufferbetrag: Was "
-            "darüber liegt, wird wie anderes Cash ausgegeben, und bei 0 "
-            "bleibt nichts erhalten. Im Ruhestand wird eine Lücke jeden "
-            "Monat mit dem letzten monatlichen Beitrag aus den ETFs "
-            "aufgefüllt. Du entscheidest, ob der Pufferbetrag fest bleibt "
-            "oder ab heute jährlich um einen Prozentsatz steigt."
+            "Teilzeiteinkommen gibst du brutto und in heutigem Geld ein, es "
+            "steigt mit der Inflation. Es wird bis zum Monat vor dem "
+            "Endalter gezahlt. Im Ruhestand deckt es zuerst deine "
+            "Lebenshaltungskosten, der Rest wird angelegt. Mit dem "
+            "Augen-Symbol kannst du einen Vermögenswert für "
+            "Was-wäre-wenn-Szenarien ein- oder ausblenden. Die jährliche "
+            "Beitragsanpassung verändert den monatlichen Beitrag einmal pro "
+            "Prognosejahr (z. B. als Inflationsausgleich); sie darf negativ "
+            "sein, der Beitrag wird jedoch nie kleiner als null. Der "
+            "Schieberegler neben der jährlichen Rendite legt die Rendite "
+            "des Szenarios im Diagramm fest. Ein als Notgroschen markiertes "
+            "Cash-Konto schützt genau seinen Pufferbetrag: Was darüber "
+            "liegt, wird wie anderes Cash ausgegeben, und bei 0 bleibt "
+            "nichts erhalten. Im Ruhestand wird eine Lücke jeden Monat mit "
+            "dem letzten monatlichen Beitrag aus den ETFs aufgefüllt. Du "
+            "entscheidest, ob der Pufferbetrag fest bleibt oder ab heute "
+            "jährlich um einen Prozentsatz steigt."
         ),
     },
 }

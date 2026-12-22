@@ -14,8 +14,8 @@ None of its own. The search uses the inputs of the page and never changes them.
 ### What works
 
 A plan **works** if it never borrows for living costs until the end age: in every
-retirement month, the pensions, the other income and the withdrawable assets cover the
-withdrawal of that month (`forecast.borrows_for_living_costs`).
+retirement month, the income and the withdrawable assets cover the need of that month: the
+withdrawal, the income tax and the insurance ([income-tax.md](income-tax.md#use-in-the-forecast)) (`forecast.borrows_for_living_costs`).
 
 - **Borrowing counts, not the total.** Borrowed living costs count even if the debt is
   repaid or capped later ([debt.md](debt.md#rules)).
@@ -24,11 +24,12 @@ withdrawal of that month (`forecast.borrows_for_living_costs`).
   pensions still pay the living costs. It counts from the moment it leaves too little for
   them, because the money was spent or repays the debt.
 - **Protected money is not available:** a Notgroschen (up to its buffer amount), and the
-  balance of a bAV or an Altersvorsorgedepot, before and during its payout. Only the net
+  balance of a bAV or an Altersvorsorgedepot, before and during its payout. Only the
   payout counts, as income of its month ([withdrawals.md](withdrawals.md#rules)).
 - **Rounding.** Less than one cent over the whole plan does not count.
 
-Without living costs nothing can be borrowed for them, so a withdrawal of 0 always works.
+Even a withdrawal of 0 can fail, because somebody without income still pays for health
+insurance.
 
 ### Earliest retirement age
 
@@ -53,11 +54,12 @@ to the end age. All ages are tried in this order, so no earlier one works.
 
 ### Highest withdrawal
 
-The highest monthly withdrawal in today's money that works at the entered retirement age,
+The highest monthly withdrawal, net and in today's money, that works at the entered retirement age,
 in steps of 10 (`WITHDRAWAL_STEP`). It is rounded down, so the shown amount itself has
 been tried and works. The entered withdrawal has no influence.
 
-- **0 means less than one step.** The page then says "less than 10 EUR".
+- **0 means less than one step**, also if not even 0 works. The page then says "less than 10
+  EUR".
 - **No upper limit.** The search stops at 1,000,000,000 (`WITHDRAWAL_LIMIT`), and the page
   says "or more".
 - **A higher amount can work where a lower one fails**, because it leaves too little
@@ -73,7 +75,9 @@ been tried and works. The entered withdrawal has no influence.
   higher amount might exist, but the shown amount itself works.
 - **Assumption.** The bisection assumes that, without refills, spending more never
   leaves more money later. This could fail in theory when the assets run empty in between,
-  because later income is then spread differently across them. If it did, a higher amount
+  because later income is then spread differently across them. The contributions of a voluntary
+  member do not change this: they follow the gains of the year before, and spending one euro
+  more moves less than one euro of them. If it did, a higher amount
   might exist, but the shown amount itself still works. No such plan is known.
 
 ### Scenario
@@ -120,7 +124,7 @@ The answers are not saved and not part of the CSV export or the CLI.
 ## Requirements
 
 - **RET-01** The app shows the earliest whole-year retirement age, from the current age to
-  the end age, at which the entered withdrawal never needs borrowing for living costs. It
+  the end age, at which the entered net withdrawal, the tax and the insurance never need borrowing. It
   says so if there is none.
 - **RET-02** The app shows the highest monthly withdrawal in today's money that never
   needs borrowing for living costs at the entered retirement age

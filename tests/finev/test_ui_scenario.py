@@ -75,7 +75,6 @@ _ROWS = {
         monthly_contribution=150.0,
         avd_children=1,
         avd_child_benefit_end_age=25,
-        avd_marginal_tax_rate_pct=30.0,
         avd_payout_option=DepotPayoutOption.LUMP_SUM.value,
     ),
     "inheritance": _row(AssetType.INHERITANCE, inheritance_gross_amount=1e5),
@@ -88,14 +87,16 @@ _ROWS = {
         investment_age=40,
     ),
     "vbl": _row(AssetType.VBL_KLASSIK, vbl_points=20.0),
-    "job": _row(AssetType.PART_TIME_INCOME, job_monthly_income=1_500.0),
+    "job": _row(AssetType.PART_TIME_INCOME, job_gross_monthly_income=1_500.0),
 }
 
 
 def _tile_values() -> dict[str, Any]:
     """Return the values of the profile and the state pension tiles."""
     return {**default_profile_state(), **default_withdrawal_state()} | {
-        "end_age": 90
+        "end_age": 90,
+        "filing_status": "married",
+        "partner_income": 30_000.0,
     }
 
 
@@ -106,6 +107,8 @@ def _run(
 ) -> None:
     profile = default_profile_state() | {
         "end_age": 90,
+        "filing_status": "married",
+        "partner_income": 30_000.0,
         "scenario": profile_scenario,
     }
     withdrawal = default_withdrawal_state() | {"scenario": pension_scenario}
@@ -237,8 +240,9 @@ def test_an_input_without_a_value_disables_its_slider() -> None:
 
 @pytest.mark.spec("SCEN-08")
 def test_an_empty_input_with_a_default_starts_at_the_default() -> None:
-    span = slider_range("vbl_tax_rate_pct", _ROWS["vbl"], {})
-    assert span.positions[span.entered] == 16.0
+    row = _ROWS["bav"] | {"annual_gain_rate_pct": ""}
+    span = slider_range("annual_gain_rate_pct", row, {})
+    assert span.positions[span.entered] == 2.0
 
 
 @pytest.mark.spec("SCEN-08")

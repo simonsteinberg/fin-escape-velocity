@@ -9,22 +9,17 @@ The state-subsidised Altersvorsorgedepot: contributions, state support, payout a
 **Altersvorsorgedepot-specific fields** (see [Rules](#rules)): `avd_children` and
 `avd_child_benefit_end_age` (the *user's* age when the Kindergeld ends; default
 empty, which counts the children in every contribution year),
-`avd_marginal_tax_rate` (while working, including Soli; default 0 means the tax
-refund is not counted), `avd_contribute_after_retirement` (keep paying in
+`avd_contribute_after_retirement` (keep paying in
 between an early retirement and the payout start, default off),
 `avd_payout_option` (`monthly`/`lump_sum`),
 `avd_lump_sum_ratio` (at most 30%), `avd_payout_start_age` (65 to 70, default 67),
-`avd_payout_end_age` (at least 85, default 85), and the optional
-`avd_payout_tax_rate` and `avd_lump_sum_tax_rate`. The depot holds a running
+and `avd_payout_end_age` (at least 85, default 85). The depot holds a running
 balance and takes a monthly contribution with its adaption. It has no
 *unrealized gains* input, because gains inside it are not taxed separately.
 
 **Altersvorsorgedepot** (`AVD_*`): all statutory figures used in [Rules](#rules), with
 verbatim excerpts in
-[docs/sources/altersvorsorgedepot.md](../sources/altersvorsorgedepot.md). Two entries
-are planning assumptions instead: `AVD_AUSZAHLUNG_STEUERSATZ` (**16%** on monthly
-payouts, the same default as for the other pensions) and
-`AVD_TEILKAPITALAUSZAHLUNG_STEUERSATZ` (**30%** on the one-time payment).
+[docs/sources/altersvorsorgedepot.md](../sources/altersvorsorgedepot.md).
 
 ## Rules
 
@@ -49,9 +44,15 @@ year are equal.
 grundzulage  = 50% × min(paid, 360) + 25% × (min(paid, 1800) − 360, if positive)
 kinderzulage = children × min(paid, 300)
 bonus        = 200 once, if younger than 25 when the contribution year starts
-tax refund   = max(0, marginal rate × (min(paid, 1800) + grundzulage + kinderzulage)
+tax refund   = max(0, tax saving of (min(paid, 1800) + grundzulage + kinderzulage)
                       − grundzulage − kinderzulage)
 ```
+
+The **tax saving** is the difference of two taxes: with and without the deduction from the
+taxable income of the tax year of the first payment of the contribution year
+([income-tax.md](income-tax.md#use-in-the-forecast)). For a couple it is the saving of the
+joint tax. If that payment falls into the retirement, there is no salary, so without other
+taxable income there is no refund.
 
 Below 120 EUR a year there is no allowance and no bonus. The allowances go into
 the depot. The refund goes to the person, so it repays debt first and is then
@@ -61,9 +62,10 @@ it gets no bonus, because its first contribution year has passed.
 
 The asset row states what the first contribution year brings, computed by the
 same functions as the forecast (`altersvorsorge.first_year_support`) from the
-current age and the retirement age. It says so when children are entered without
-an end age for the Kindergeld, when that age is already reached, and when no
-marginal tax rate is entered, so the refund is not counted.
+current age, the retirement age, the salary and the partner's income. The forecast also
+counts other income of that year, so its refund can differ. The row says so when children are
+entered without an end age for the Kindergeld, when that age is already reached, and when
+there is no refund on top of the allowance.
 
 **Contributions after an early retirement** (`avd_contribute_after_retirement`,
 off by default). With the switch on, contributions continue from retirement until
@@ -119,10 +121,10 @@ began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
 
-**Where the money goes.** In retirement, the net payout, one-time or monthly, covers the
-withdrawal need that is left after all other income
-([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement the whole
-payout, is credited like the refund: it repays debt, and what remains goes to the ETF
+**Where the money goes.** In retirement, the gross payout, one-time or monthly, covers the
+need (withdrawal, tax and insurance) that is left after all other income
+([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement everything above
+the tax, is credited like the refund: it repays debt, and what remains goes to the ETF
 assets by balance weight (in equal parts if all are empty), or to Cash without any ETF.
 This happens before the growth step, so it earns that month's gain. The row says so.
 Depot money is therefore never lost. An active depot without any ETF or regular Cash
@@ -130,8 +132,8 @@ asset to receive it is rejected, and so is a second active depot, because the su
 granted per person.
 
 **Tax on payouts.** Capital resting on subsidised contributions, allowances and
-their gains is taxed in full at the rate for that kind of payout (§ 22 Nr. 5
-Satz 1 EStG). Contributions above 1,800 EUR a year, and years in which neither an
+their gains is taxable in full (§ 22 Nr. 5 Satz 1 EStG), with the other income of the year
+([income-tax.md](income-tax.md#use-in-the-forecast)). Contributions above 1,800 EUR a year, and years in which neither an
 allowance nor a refund was granted, are tracked as unsubsidised capital: only
 their gain is taxed, and only half of it once the contract has run for twelve
 years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
@@ -146,11 +148,10 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | Allowances and refund are credited at the end of the contribution year; in reality they arrive after an application or a tax return. | Slightly too high. |
 | The allowances and limits stay nominal for the whole forecast. | Follows current law; lower real value over time. |
 | With contributions after an early retirement, the state support is assumed to continue. Legally it generally requires eligibility, for example compulsory statutory pension insurance (§§ 10a, 79 EStG). | Too high if the user is no longer eligible. |
-| The entered marginal tax rate is used unchanged for contributions after retirement. | Tax refund too high if the rate is lower then. |
 | A starting balance counts as fully subsidised. | Tax too high if part of it was not. |
 | The forecast start counts as the date the contract was signed. | Tax on unsubsidised gains too high for a contract that is older. |
 | Contributions without support are reclassified without their gains of the same year. | Tax marginally too high. |
-| Flat tax rates instead of the progressive tariff. | Depends on the rates entered; the one-time payment has its own rate for this reason. |
+| The refund uses the income of the tax year of the first payment, though the contributions may belong to two tax years. | Small, either way. Too high for a contribution year that begins before the retirement and ends after it, because all of it counts next to the salary. |
 | One constant gain rate, also in the payout phase. | Too high if the depot is moved to safer assets with age, as the standard depot does. |
 | The payout cannot start before 65, although the law allows it with an earlier statutory pension. | None for other users. |
 | Two contracts are legal but only one depot can be active. | Contributions above 6,840 EUR a year cannot be modelled. |
@@ -160,20 +161,22 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 - **AVD-01** Altersvorsorgedepot: a locked, subsidised pension depot with yearly
   Grundzulage, Kinderzulage and one-time bonus, an optional § 10a tax refund, the legal
   contribution maximum, and a payout plan either in monthly instalments only or with a
-  one-time payment of up to 30% plus smaller instalments. Net payouts offset the
-  withdrawal need and any surplus is credited to the other assets.
+  one-time payment of up to 30% plus smaller instalments. Gross payouts pay for the
+  need and any surplus is credited to the other assets.
 - **AVD-02** An Altersvorsorgedepot can keep taking contributions between an early
   retirement and its payout start. They are raised from ETF and regular Cash assets
   only, taxed like any sale, after living costs, buffer refill, purchases and loan
   payments, and never by borrowing. Off by default.
 - **AVD-03** The allowance is 0 at 119 EUR, 60 EUR at 120 EUR, 180 EUR at 360 EUR and
   540 EUR from 1,800 EUR of own contributions a year; the child allowance ends with the
-  Kindergeld; the bonus is paid once; 1,800 EUR at a 42% rate plus Soli refunds 497 EUR.
+  Kindergeld; the bonus is paid once; the refund
+  is the tax saving of the real tariff above the allowances: 1,800 EUR in the 42% zone
+  refund 443 EUR without surcharge.
 - **AVD-04** With either payout option the depot is at exactly zero when the user
   reaches the plan end age, for positive, zero and negative gain rates; before that,
   nothing but its own payout plan reduces it.
 - **AVD-05** Without growth, every monthly change in total wealth equals
-  `net_cashflow + depot_subsidy − taxes`, so no contribution, allowance or payout of an
+  `net_cashflow + depot_subsidy − taxes − social_insurance`, so no contribution, allowance or payout of an
   Altersvorsorgedepot is lost or counted twice.
 - **AVD-06** Saved states and profiles from before the Altersvorsorgedepot load with
   unchanged assets and unchanged results.
@@ -185,7 +188,7 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   amount) untouched, is reduced to
   what ETF and Cash cover, and is skipped while there is debt. A contribution year that
   spans the retirement gets one full settlement.
-- **AVD-09** The net one-time payment, less what the month's withdrawal target needs in
+- **AVD-09** The one-time payment, less the tax and what else the month needs in
   retirement, is in the ETF assets in the first payout month and earns that month's
   gain, before and in retirement, with one or several ETFs and with empty ones; debt is
   repaid first.

@@ -20,7 +20,6 @@ def _drv() -> DrvConfig:
         rente_pro_rentenpunkt_euro=40.0,
         durchschnitts_jahresentgelt_euro=50_000.0,
         maximale_rentenpunkte_pro_jahr=2.0,
-        brutto_rente_steuersatz=0.16,
     )
 
 

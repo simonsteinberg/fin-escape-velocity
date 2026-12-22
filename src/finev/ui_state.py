@@ -21,16 +21,19 @@ from finev.i18n import normalize_language
 from finev.models import (
     DEFAULT_ANNUAL_GAIN_RATES,
     DEFAULT_BAV_PAYOUT_END_AGE,
+    DEFAULT_START_YEAR,
     Asset,
     AssetType,
     BAVStrategy,
     DepotPayoutOption,
+    FilingStatus,
     InheritanceRelationship,
     InvestmentKind,
     StatePension,
     UserProfile,
     WithdrawalPlan,
 )
+from finev.net_pay import JobCircumstances, gross_monthly_pay
 from finev.pension import estimate_monthly_growth_per_working_year
 from finev.ui_config import ColorScheme
 from finev.ui_scenario import has_slider, is_whole
@@ -56,32 +59,28 @@ DEFAULT_NOTGROSCHEN_INFLATION_PCT = 2.0
 DEFAULT_INVESTMENT_INTEREST_PCT = 3.0
 DEFAULT_INVESTMENT_MONTHLY_PAYMENT = 1_000.0
 
-#: Input fields of an Altersvorsorgedepot row with their defaults. An empty tax
-#: rate means "use the configured default"; a marginal rate of 0 means "do not
-#: count the tax refund". An empty Kindergeld end age counts the children in
-#: every contribution year; the row note asks for the age in that case.
+#: Input fields of an Altersvorsorgedepot row with their defaults. An empty
+#: Kindergeld end age counts the children in every contribution year; the row
+#: note asks for the age in that case.
 _DEPOT_ROW_DEFAULTS: dict[str, Any] = {
     "avd_children": 0,
     "avd_child_benefit_end_age": "",
-    "avd_marginal_tax_rate_pct": 0.0,
     "avd_contribute_after_retirement": False,
     "avd_payout_option": DepotPayoutOption.MONTHLY.value,
     "avd_lump_sum_ratio_pct": 30.0,
     "avd_payout_start_age": 67,
     "avd_payout_end_age": 85,
-    "avd_payout_tax_rate_pct": "",
-    "avd_lump_sum_tax_rate_pct": "",
 }
 
 #: Input fields of a part-time income row with their defaults.
 _JOB_ROW_DEFAULTS: dict[str, Any] = {
     "job_start_age": 60,
     "job_end_age": 67,
-    "job_monthly_income": 0.0,
+    "job_gross_monthly_income": 0.0,
 }
 
-#: Highest tax rate (in percent) a depot row accepts; the engine rejects 100%.
-MAX_DEPOT_TAX_RATE_PCT = 99.0
+#: Field of a part-time income saved up to version 0.11: after taxes.
+_OLD_NET_JOB_FIELD = "job_monthly_income"
 
 #: Gross amount of the inheritance in the default scenario. Well inside the
 #: 400 000 € Klasse-I Freibetrag for a child, so the starting example is
@@ -168,7 +167,6 @@ def new_asset_row() -> dict[str, Any]:
         "vbl_monthly_pension": 0.0,
         "vbl_still_working": False,
         "vbl_start_age": 67,
-        "vbl_tax_rate_pct": "",
         "investment_kind": InvestmentKind.ONE_TIME.value,
         "investment_amount": 0.0,
         "investment_age": 67,
@@ -329,6 +327,9 @@ def default_profile_state() -> dict[str, Any]:
         "debt_interest_rate_pct": 8.0,
         "annual_income": 40000.0,
         "annual_salary_growth_pct": 0.5,
+        "filing_status": FilingStatus.SINGLE.value,
+        "partner_income": 0.0,
+        "has_children": True,
         SCENARIO_FIELD: {},
     }
 
@@ -468,11 +469,7 @@ def _coerce_depot_field(field: str, value: Any) -> Any:
             coerce_int(value, f"assets.{field}"),
             rules.auszahlungsplan_ende_min_alter,
         )
-    upper = (
-        rules.teilkapitalauszahlung_max_anteil * 100
-        if field == "avd_lump_sum_ratio_pct"
-        else MAX_DEPOT_TAX_RATE_PCT
-    )
+    upper = rules.teilkapitalauszahlung_max_anteil * 100
     return min(max(coerce_float(value, f"assets.{field}"), 0.0), upper)
 
 
@@ -531,13 +528,50 @@ def _coerce_job_field(field: str, value: Any) -> Any:
     """
     if value in (None, ""):
         return _JOB_ROW_DEFAULTS[field]
-    if field == "job_monthly_income":
+    if field == "job_gross_monthly_income":
         return max(coerce_float(value, f"assets.{field}"), 0.0)
     return max(coerce_int(value, f"assets.{field}"), 0)
 
 
+def _gross_job_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Return a saved row with its part-time income before taxes.
+
+    Up to version 0.11 the income was entered after taxes, under a name of its
+    own. It becomes the gross income that leaves this amount if it is the only
+    income of a single person. The old name goes, so this happens only once.
+
+    Args:
+        row: The saved row.
+
+    Returns:
+        The row, or a changed copy of it.
+    """
+
+    def gross(net: Any) -> float:
+        amount = coerce_float(net, f"assets.{_OLD_NET_JOB_FIELD}")
+        config = get_config()
+        only_income = JobCircumstances(
+            other_taxable_income=-config.est.sonderausgaben_pauschbetrag_euro
+        )
+        return round(gross_monthly_pay(amount, only_income, config), 2)
+
+    def converted(values: dict[str, Any]) -> dict[str, Any]:
+        rest = {k: v for k, v in values.items() if k != _OLD_NET_JOB_FIELD}
+        net = values.get(_OLD_NET_JOB_FIELD)
+        if "job_gross_monthly_income" in rest or net in (None, ""):
+            return rest
+        return {**rest, "job_gross_monthly_income": gross(net)}
+
+    row = converted(row)
+    scenario = row.get(SCENARIO_FIELD)
+    if isinstance(scenario, dict):
+        row[SCENARIO_FIELD] = converted(scenario)
+    return row
+
+
 def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
     """Normalize a cached asset row into a consistent structure."""
+    row = _gross_job_row(row)
     name = str(row.get("name", "")).strip() or "New asset"
     try:
         asset_type = AssetType(str(row.get("type", AssetType.ETF.value)))
@@ -716,14 +750,6 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         if vbl_start_age_raw in (None, "")
         else max(coerce_int(vbl_start_age_raw, "assets.vbl_start_age"), 0)
     )
-    vbl_tax_raw = row.get("vbl_tax_rate_pct")
-    if vbl_tax_raw in (None, ""):
-        vbl_tax_rate_pct: float | str = ""
-    else:
-        vbl_tax_rate_pct = max(
-            min(coerce_float(vbl_tax_raw, "assets.vbl_tax_rate_pct"), 100.0),
-            0.0,
-        )
     investment_kind_raw = row.get(
         "investment_kind", InvestmentKind.ONE_TIME.value
     )
@@ -792,7 +818,6 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
         "vbl_monthly_pension": vbl_monthly_pension,
         "vbl_still_working": vbl_still_working,
         "vbl_start_age": vbl_start_age,
-        "vbl_tax_rate_pct": vbl_tax_rate_pct,
         "investment_kind": investment_kind,
         "investment_amount": investment_amount,
         "investment_age": investment_age,
@@ -879,6 +904,18 @@ def load_profile_state(cached_state: dict[str, Any] | None) -> dict[str, Any]:
             raw_profile.get("annual_salary_growth_pct"),
             "profile.annual_salary_growth_pct",
         )
+    if raw_profile.get("filing_status") == FilingStatus.MARRIED.value:
+        profile_state["filing_status"] = FilingStatus.MARRIED.value
+    if raw_profile.get("partner_income") not in (None, ""):
+        profile_state["partner_income"] = max(
+            coerce_float(
+                raw_profile.get("partner_income"), "profile.partner_income"
+            ),
+            0.0,
+        )
+    profile_state["has_children"] = (
+        raw_profile.get("has_children") is not False
+    )
     profile_state[SCENARIO_FIELD] = _old_slider_value(
         raw_profile,
         "average_inflation_rate_slider",
@@ -956,9 +993,6 @@ def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
         for field in _DEPOT_ROW_DEFAULTS
     }
 
-    def rate(field: str) -> float | None:
-        return None if values[field] == "" else float(values[field]) / 100
-
     return {
         "avd_children": values["avd_children"],
         "avd_child_benefit_end_age": (
@@ -966,16 +1000,13 @@ def _depot_fields_from_row(row: dict[str, Any]) -> dict[str, Any]:
             if values["avd_child_benefit_end_age"] == ""
             else values["avd_child_benefit_end_age"]
         ),
-        "avd_marginal_tax_rate": rate("avd_marginal_tax_rate_pct"),
         "avd_contribute_after_retirement": values[
             "avd_contribute_after_retirement"
         ],
         "avd_payout_option": DepotPayoutOption(values["avd_payout_option"]),
-        "avd_lump_sum_ratio": rate("avd_lump_sum_ratio_pct"),
+        "avd_lump_sum_ratio": float(values["avd_lump_sum_ratio_pct"]) / 100,
         "avd_payout_start_age": values["avd_payout_start_age"],
         "avd_payout_end_age": values["avd_payout_end_age"],
-        "avd_payout_tax_rate": rate("avd_payout_tax_rate_pct"),
-        "avd_lump_sum_tax_rate": rate("avd_lump_sum_tax_rate_pct"),
     }
 
 
@@ -1083,11 +1114,6 @@ def _asset_from_values(row: dict[str, Any]) -> Asset:
         # working year, i.e. one point's euro value of extra monthly pension.
         growth = point_value if still_working else 0.0
         vbl_start_age = int(row.get("vbl_start_age") or 67)
-        tax_pct = row.get("vbl_tax_rate_pct")
-        if tax_pct is None or tax_pct == "":
-            vbl_tax_rate = None
-        else:
-            vbl_tax_rate = float(tax_pct) / 100
         return Asset(
             name=name,
             asset_type=asset_type,
@@ -1096,7 +1122,6 @@ def _asset_from_values(row: dict[str, Any]) -> Asset:
             vbl_monthly_pension=monthly_pension if active else 0.0,
             vbl_monthly_growth_per_working_year=growth if active else 0.0,
             vbl_start_age=vbl_start_age,
-            vbl_tax_rate=vbl_tax_rate,
         )
 
     if asset_type == AssetType.PART_TIME_INCOME:
@@ -1228,8 +1253,6 @@ def apply_type_change_defaults(
         row["vbl_still_working"] = False
     if row.get("vbl_start_age") in (None, ""):
         row["vbl_start_age"] = 67
-    if "vbl_tax_rate_pct" not in row:
-        row["vbl_tax_rate_pct"] = ""
     if row.get("investment_kind") in (None, ""):
         row["investment_kind"] = InvestmentKind.ONE_TIME.value
     if row.get("investment_amount") in (None, ""):
@@ -1308,15 +1331,16 @@ def coerce_asset_field(row: dict[str, Any], field: str, value: Any) -> Any:
         return max(float(value or 0), 0.0)
     if field == "investment_age":
         return max(int(value or 0), 0)
-    if field == "vbl_tax_rate_pct":
-        if value in (None, ""):
-            return ""
-        return max(min(float(value), 100.0), 0.0)
     return value
 
 
-def _profile_from_values(values: dict[str, Any]) -> UserProfile:
+def _profile_from_values(
+    values: dict[str, Any], start_year: int
+) -> UserProfile:
     """Build the profile from the entered values of the profile tile."""
+    status = FilingStatus(
+        str(values.get("filing_status") or FilingStatus.SINGLE.value)
+    )
     return UserProfile(
         current_age_years=int(values.get("current_age_years") or 0),
         current_age_months=int(values.get("current_age_months") or 0),
@@ -1329,6 +1353,15 @@ def _profile_from_values(values: dict[str, Any]) -> UserProfile:
         / 100,
         debt_interest_rate=float(values.get("debt_interest_rate_pct") or 0.0)
         / 100,
+        filing_status=status,
+        # The input is hidden for a single person, so its value is left out.
+        partner_income=(
+            float(values.get("partner_income") or 0)
+            if status is FilingStatus.MARRIED
+            else 0.0
+        ),
+        childless=values.get("has_children") is False,
+        start_year=start_year,
     )
 
 
@@ -1344,6 +1377,7 @@ def _pension_from_values(values: dict[str, Any]) -> StatePension:
         monthly_growth_per_working_year=float(monthly_growth),
         salary_growth_rate=float(values.get("annual_salary_growth_pct") or 0)
         / 100,
+        annual_income=float(values.get("annual_income") or 0),
         start_age=int(values.get("state_pension_start_age") or 67),
         adjustment_rate=float(
             values.get("state_pension_adjustment_rate_pct") or 0.0
@@ -1356,6 +1390,8 @@ def forecast_inputs(
     rows: list[dict[str, Any]],
     profile: dict[str, Any],
     withdrawal: dict[str, Any],
+    *,
+    start_year: int = DEFAULT_START_YEAR,
 ) -> tuple[UserProfile, list[Asset], WithdrawalPlan]:
     """Build the forecast inputs, with scenario values, from the UI state.
 
@@ -1368,6 +1404,7 @@ def forecast_inputs(
         profile: The profile state, as ``load_profile_state`` returns it.
         withdrawal: The withdrawal state, as ``load_withdrawal_state``
             returns it.
+        start_year: Calendar year in which the forecast starts.
 
     Returns:
         The profile, the assets and the withdrawal plan, with a state
@@ -1381,7 +1418,8 @@ def forecast_inputs(
     }
     moved = {**values, **scenario}
     user = _scenario_diff(
-        _profile_from_values(values), _profile_from_values(moved)
+        _profile_from_values(values, start_year),
+        _profile_from_values(moved, start_year),
     )
     pension = _scenario_diff(
         _pension_from_values(values), _pension_from_values(moved)

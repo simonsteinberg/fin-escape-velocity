@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
@@ -106,7 +107,6 @@ def test_new_asset_row_includes_vbl_defaults() -> None:
     assert row["vbl_points"] == 0.0
     assert row["vbl_still_working"] is False
     assert row["vbl_start_age"] == 67
-    assert row["vbl_tax_rate_pct"] == ""
 
 
 def test_type_change_fills_vbl_defaults() -> None:
@@ -125,8 +125,6 @@ def test_coerce_vbl_fields() -> None:
     assert coerce_asset_field(row, "vbl_points", -5) == 0.0
     assert coerce_asset_field(row, "vbl_still_working", 1) is True
     assert coerce_asset_field(row, "vbl_start_age", "65") == 65
-    assert coerce_asset_field(row, "vbl_tax_rate_pct", "") == ""
-    assert coerce_asset_field(row, "vbl_tax_rate_pct", 150) == 100.0
 
 
 def test_type_change_updates_default_gain_rate_when_not_customised() -> None:
@@ -348,11 +346,9 @@ def test_depot_row_round_trips_into_an_asset() -> None:
         "current_value": 1_000.0,
         "unrealized_gains": 500.0,
         "avd_children": 2,
-        "avd_marginal_tax_rate_pct": 42.0,
         "avd_payout_option": "lump_sum",
         "avd_lump_sum_ratio_pct": 20.0,
         "avd_payout_start_age": 70,
-        "avd_payout_tax_rate_pct": 0.0,
         "avd_contribute_after_retirement": True,
     }
 
@@ -363,14 +359,10 @@ def test_depot_row_round_trips_into_an_asset() -> None:
     assert asset.avd_children == 2
     # Without an age the children count, instead of being dropped silently.
     assert asset.avd_child_benefit_end_age is None
-    assert asset.avd_marginal_tax_rate == pytest.approx(0.42)
     assert asset.avd_payout_option == DepotPayoutOption.LUMP_SUM
     assert asset.avd_lump_sum_ratio == pytest.approx(0.2)
     assert asset.avd_payout_start_age == 70
     assert asset.avd_payout_end_age == 85
-    # An explicit 0% is kept; an empty field falls back to the config.
-    assert asset.avd_payout_tax_rate == 0
-    assert asset.avd_lump_sum_tax_rate is None
     assert asset.avd_contribute_after_retirement is True
 
 
@@ -396,8 +388,6 @@ def test_depot_row_saved_before_the_switch_loads_as_off() -> None:
         ("avd_children", None, 0),
         ("avd_child_benefit_end_age", None, ""),
         ("avd_payout_option", "weekly", "monthly"),
-        ("avd_payout_tax_rate_pct", None, ""),
-        ("avd_payout_tax_rate_pct", 100, 99),
         ("avd_contribute_after_retirement", True, True),
         ("avd_contribute_after_retirement", None, False),
         ("avd_contribute_after_retirement", "maybe", False),
@@ -601,9 +591,11 @@ def test_tile_scenarios_become_domain_scenarios() -> None:
     assert plan.state_pension is not None
     assert set(plan.state_pension.scenario) == {
         "monthly_growth_per_working_year",
+        "annual_income",
         "start_age",
         "adjustment_rate",
     }
+    assert plan.state_pension.scenario["annual_income"] == 60_000.0
     assert plan.state_pension.scenario["start_age"] == 65
     assert user.retirement_age == plain_user.retirement_age
 
@@ -617,7 +609,7 @@ def test_new_part_time_income_row_is_valid() -> None:
     asset = asset_from_row(row)
 
     assert (asset.job_start_age, asset.job_end_age) == (60, 67)
-    assert asset.job_monthly_income == 0.0
+    assert asset.job_gross_monthly_income == 0.0
     etf = asset_from_row(new_asset_row() | {"name": "ETF"})
     forecast_wealth(UserProfile(current_age_years=30), [etf, asset])
 
@@ -629,7 +621,7 @@ def test_part_time_income_survives_saving_and_loading() -> None:
         "type": AssetType.PART_TIME_INCOME.value,
         "job_start_age": 0,
         "job_end_age": 64,
-        "job_monthly_income": 850.5,
+        "job_gross_monthly_income": 850.5,
     }
 
     (loaded,) = load_asset_rows(json.loads(json.dumps({"assets": [row]})))
@@ -638,7 +630,7 @@ def test_part_time_income_survives_saving_and_loading() -> None:
     asset = asset_from_row(loaded)
     assert asset.asset_type == AssetType.PART_TIME_INCOME
     assert (asset.job_start_age, asset.job_end_age) == (0, 64)
-    assert asset.job_monthly_income == 850.5
+    assert asset.job_gross_monthly_income == 850.5
     assert asset_from_row(row | {"active": False}).active is False
 
 
@@ -663,9 +655,9 @@ def test_state_from_before_part_time_income_gives_the_same_assets() -> None:
         ("job_start_age", -3, 0),
         ("job_start_age", None, 60),
         ("job_end_age", None, 67),
-        ("job_monthly_income", 750, 750.0),
-        ("job_monthly_income", -5, 0.0),
-        ("job_monthly_income", "", 0.0),
+        ("job_gross_monthly_income", 750, 750.0),
+        ("job_gross_monthly_income", -5, 0.0),
+        ("job_gross_monthly_income", "", 0.0),
     ],
 )
 def test_part_time_income_fields_are_coerced(
@@ -676,9 +668,109 @@ def test_part_time_income_fields_are_coerced(
 
 @pytest.mark.parametrize("value", ["much", float("nan")])
 def test_damaged_part_time_income_is_refused(value: object) -> None:
-    row = new_asset_row() | {"job_monthly_income": value}
-    with pytest.raises(ValueError, match=r"assets\.job_monthly_income"):
+    row = new_asset_row() | {"job_gross_monthly_income": value}
+    with pytest.raises(ValueError, match=r"assets\.job_gross_monthly_income"):
         normalize_asset_row(row)
+
+
+def _saved_before_the_tax_calculation() -> dict[str, Any]:
+    """Return a state as version 0.11 and earlier saved it."""
+    row = new_asset_row()
+    del row["job_gross_monthly_income"]
+    rates = {
+        "vbl_tax_rate_pct": 12.0,
+        "avd_marginal_tax_rate_pct": 42.0,
+        "avd_payout_tax_rate_pct": 18.0,
+        "avd_lump_sum_tax_rate_pct": 30.0,
+    }
+    kinds = [
+        AssetType.VBL_KLASSIK,
+        AssetType.ALTERSVORSORGEDEPOT,
+        AssetType.PART_TIME_INCOME,
+    ]
+    profile = default_profile_state()
+    for name in ("filing_status", "partner_income", "has_children"):
+        del profile[name]
+    return {
+        "assets": [
+            row
+            | rates
+            | {
+                "name": kind.value,
+                "type": kind.value,
+                "vbl_points": 100.0,
+                "job_monthly_income": 2_000.0,
+                "scenario": {name: value + 1 for name, value in rates.items()}
+                | {"job_monthly_income": 500.0, "job_start_age": 61},
+            }
+            for kind in kinds
+        ],
+        "profile": profile,
+        "withdrawal": default_withdrawal_state(),
+    }
+
+
+@pytest.mark.spec("SAVE-03", "JOB-09")
+def test_a_state_from_before_the_tax_calculation_loads() -> None:
+    state = json.loads(json.dumps(_saved_before_the_tax_calculation()))
+
+    rows = load_asset_rows(state)
+    profile = load_profile_state(state)
+
+    assert set(rows[0]) == set(new_asset_row())
+    assert "job_monthly_income" not in json.dumps(rows)
+    assert "tax" not in json.dumps(rows)
+    assert (profile["filing_status"], profile["partner_income"]) == (
+        "single",
+        0.0,
+    )
+    assert profile["has_children"] is True
+    # Worked out by hand with the tariff of 2026: gross 2,882.30 EUR leave
+    # 2,000 EUR. 500 EUR after 3.6% are a mini-job of 518.67 EUR.
+    job = rows[2]
+    gross = job["job_gross_monthly_income"]
+    paid = gross * (0.093 + 0.013 + 0.0875 + 0.018)
+    deductible = gross * (0.093 + 0.084 + 0.018)
+    z = (12 * (gross - deductible) - 1_230 - 36 - 17_799) / 10_000
+    tax = (173.10 * z + 2_397) * z + 1_034.87
+    assert z > 0
+    assert gross - paid - tax / 12 == pytest.approx(2_000, abs=0.01)
+    assert job["scenario"] == {
+        "job_gross_monthly_income": 518.67,
+        "job_start_age": 61,
+    }
+    user, assets, plan = forecast_inputs(
+        [*rows, new_asset_row()],
+        profile | {"end_age": 90},
+        load_withdrawal_state(state),
+    )
+    forecast_wealth(user, assets, plan)
+
+
+@pytest.mark.spec("SAVE-03", "JOB-09")
+def test_the_net_income_is_converted_only_once() -> None:
+    first = load_asset_rows(_saved_before_the_tax_calculation())
+    saved = json.loads(json.dumps({"assets": first}))
+    assert load_asset_rows(saved) == first
+    # A new amount wins over an old one that is still there.
+    both = {"job_monthly_income": 900.0, "job_gross_monthly_income": 700.0}
+    row = normalize_asset_row(new_asset_row() | both)
+    assert row["job_gross_monthly_income"] == 700.0
+
+
+@pytest.mark.spec("SAVE-03", "UI-09")
+def test_damaged_tax_inputs_do_not_reach_the_forecast() -> None:
+    profile = default_profile_state() | {
+        "filing_status": "divorced",
+        "partner_income": -5,
+        "has_children": None,
+    }
+    loaded = load_profile_state({"profile": profile})
+    assert loaded["filing_status"] == "single"
+    assert loaded["partner_income"] == 0
+    assert loaded["has_children"] is True
+    with pytest.raises(ValueError, match=r"profile\.partner_income"):
+        load_profile_state({"profile": {"partner_income": "much"}})
 
 
 def test_a_negative_saved_buffer_amount_loads_as_zero() -> None:

@@ -1,4 +1,7 @@
-"""German social insurance contributions of employees and pensioners.
+"""German social insurance contributions.
+
+Those of employees, pensioners and voluntary members of the statutory health
+insurance.
 
 Pure functions without I/O or timeline. They use the figures of one year
 (``SV_*`` in ``config.json``). ``index`` scales every euro limit, so a forecast
@@ -28,6 +31,15 @@ class Contributions:
     def total(self) -> float:
         """Return the sum over all branches."""
         return self.pension + self.unemployment + self.health + self.care
+
+    def __add__(self, other: Contributions) -> Contributions:
+        """Return the sum of two contributions, branch by branch."""
+        return Contributions(
+            pension=self.pension + other.pension,
+            unemployment=self.unemployment + other.unemployment,
+            health=self.health + other.health,
+            care=self.care + other.care,
+        )
 
     def scaled(self, factor: float) -> Contributions:
         """Return the contributions times *factor*, e.g. 12 for a year."""
@@ -122,10 +134,11 @@ def pensioner_contributions(
     occupational_pension: float,
     config: FinevConfig,
     *,
+    wage: float = 0.0,
     childless: bool = False,
     index: float = 1.0,
 ) -> Contributions:
-    """Return the contributions of a compulsorily insured pensioner (KVdR).
+    """Return the contributions of a compulsory member on the pensions.
 
     Args:
         state_pension: Gross monthly state pension in euros.
@@ -133,11 +146,15 @@ def pensioner_contributions(
             (bAV and VBLklassik). Payouts of a subsidised private contract
             and withdrawals from savings are free and do not belong here.
         config: Loaded configuration.
+        wage: Gross monthly wage of an insured job next to the pensions. It
+            uses up the ceiling before the occupational pensions, and the
+            state pension then has a ceiling of its own (§ 230 SGB V). The
+            contributions on the wage itself are not included.
         childless: Whether the childless surcharge of care insurance is due.
         index: Factor on all euro limits.
 
     Returns:
-        The pensioner's monthly health and care contributions. The state
+        The monthly health and care contributions on the pensions. The state
         pension pays half the health rate. Occupational pensions pay the full
         rate above the allowance, and the full care rate from the first euro
         once they exceed it.
@@ -145,7 +162,7 @@ def pensioner_contributions(
     sv = config.sv
     ceiling = sv.bemessungsgrenze_kranken_monat_euro
     state = min(max(state_pension, 0.0) / index, ceiling)
-    room = ceiling - state
+    room = max(ceiling - (wage / index if wage > 0 else state), 0.0)
     occupational = occupational_pension / index
     allowance = sv.versorgungsbezuege_freibetrag_monat_euro
     if occupational <= allowance:
@@ -162,11 +179,61 @@ def pensioner_contributions(
     )
 
 
+def voluntary_contributions(
+    occupational_pension: float,
+    other_income: float,
+    mini_job: float,
+    config: FinevConfig,
+    *,
+    childless: bool = False,
+    index: float = 1.0,
+) -> Contributions:
+    """Return the contributions of a voluntary member (§ 240 SGB V).
+
+    That is somebody who has retired, but neither draws a state pension nor
+    has an insured job. The member pays the whole contribution.
+
+    Args:
+        occupational_pension: Gross monthly occupational pensions together.
+            There is no allowance for voluntary members.
+        other_income: Other monthly income that counts, such as capital gains
+            and payouts of a private pension contract.
+        mini_job: Monthly wage of mini-jobs. Only care insurance counts it.
+        config: Loaded configuration.
+        childless: Whether the childless surcharge of care insurance is due.
+        index: Factor on all euro limits.
+
+    Returns:
+        The monthly health and care contributions, on at least the minimum
+        base and at most the ceiling. Occupational pensions have the general
+        health rate, the rest the reduced one.
+    """
+    sv = config.sv
+    ceiling = sv.bemessungsgrenze_kranken_monat_euro
+    minimum = sv.freiwillig_mindestbasis_monat_euro
+    occupational = min(occupational_pension / index, ceiling)
+    income = min(occupational + other_income / index, ceiling)
+    reduced = max(income, minimum) - occupational
+    care_base = min(max(income + mini_job / index, minimum), ceiling)
+    care_rate = sv.pflege_beitragssatz
+    if childless:
+        care_rate += sv.pflege_kinderlosenzuschlag
+    return Contributions(
+        health=(
+            occupational * _health_rate(sv)
+            + max(reduced, 0.0) * _health_rate(sv, sick_pay=False)
+        )
+        * index,
+        care=care_base * care_rate * index,
+    )
+
+
 def _health_rate(sv: SvConfig, *, sick_pay: bool = True) -> float:
     """Return the health insurance rate with the average additional rate.
 
     Employees without a claim to sick pay have the reduced rate (§ 243 SGB V).
-    Pensions always have the general rate (§§ 247, 248 SGB V).
+    So have voluntary members, except on occupational pensions. Pensions have
+    the general rate (§§ 247, 248 SGB V).
     """
     rate = (
         sv.kranken_beitragssatz

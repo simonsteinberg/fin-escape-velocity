@@ -41,9 +41,10 @@ go only in the token blocks of `static/theme.css`.
 | `retirement.py` | Earliest retirement age and highest withdrawal without borrowing; pauses after every engine run |
 | `pension.py` | DRV state-pension estimates (display only) |
 | `altersvorsorge.py` | Altersvorsorgedepot rules (sources in `docs/sources/altersvorsorgedepot.md`) |
-| `income_tax.py` | Income tax and surcharge (sources in `docs/sources/income-tax.md`); not used by the forecast yet |
-| `social_insurance.py` | Social contributions; not used by the forecast yet |
-| `net_pay.py` | Net pay of a job and its inverse; not used by the forecast yet |
+| `income_tax.py` | Income tax and surcharge (sources in `docs/sources/income-tax.md`) |
+| `social_insurance.py` | Social contributions of employees, pensioners and voluntary members |
+| `tax_year.py` | Tax and contributions of one year of age, split over its months; called once a year by the engine |
+| `net_pay.py` | Net pay of a job and its inverse; converts net amounts of old saved states |
 | `ui_scenario.py` | Slider positions, limits and formatting of the scenario values; settles them after an edit |
 | `ui_state.py` | UI defaults, JSON persistence, coercion, row to `Asset` conversion |
 | `ui_view.py` | Currency formatting, chart options, yearly display frame, loaders for `static/` |

@@ -26,6 +26,8 @@ from finev.models import (
 )
 from finev.uncertainty import without_scenario
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 
 def _profile(**overrides: Any) -> UserProfile:
     fields: dict[str, Any] = {
