@@ -2,43 +2,142 @@
 
 ## Purpose
 
-Transfer and payout of an occupational pension.
+A bAV with a balance, contributions and a payout that is either monthly or all at once.
 
 ## Inputs and defaults
 
-**bAV-specific fields:** `bav_strategy` (`transfer`/`income`),
-`bav_retirement_age`, `bav_transfer_etf_ratio` (share to ETF; remainder to
-Cash). The bAV retirement age is the transfer year for `transfer` and the payout
-start age for `income`.
+| Field | Default | Notes |
+|---|---|---|
+| `bav_strategy` | `lump_sum` | Payout: `monthly` (until the end age) or `lump_sum` (all at once). |
+| `bav_retirement_age` | 67 | Age at which the payout starts. |
+| `bav_payout_end_age` | 85 | Age at which a monthly payout has used up the balance. No effect with `lump_sum`. |
+
+The balance, gain rate, contribution and its adaption are those of every asset with a
+balance ([forecast.md](forecast.md#assets-asset)). There is no *unrealized gains* input,
+because the whole payout is taxed.
+
+**Tax rates** (`BAV_*` in `config.json`): `BAV_AUSZAHLUNG_STEUERSATZ` (**16%** on monthly
+payouts) and `BAV_EINMALZAHLUNG_STEUERSATZ` (**30%** on a payout at once). Both are
+planning assumptions, the same as for an Altersvorsorgedepot, not legal rates. They are a
+stopgap until the tax is calculated from the income of a year. There is no input for them.
 
 ## Rules
 
-- **Transfer:** across the 12 months of the `bav_retirement_age` year, transfer
-  an equal monthly fraction (`1 / remaining_months`) of the bAV balance. The
-  gains portion is taxed at the full effective rate (no Teilfreistellung), and the
-  net transfer is split to ETF/Cash by `bav_transfer_etf_ratio`. A transfer
-  requires at least one ETF target (if ratio > 0) and one Cash target (if ratio
-  < 1).
-- **Income:** from the `bav_retirement_age`, but not before retirement, pay out the
-  bAV's monthly gains as income, taxed at the full effective rate; the principal is
-  **frozen** (does not compound) in payout months. Until then, it compounds normally.
-  The gain is that of the balance at the start of the month. The net payout covers the
-  withdrawal target after the pensions, and the rest is surplus income
-  ([withdrawals.md](withdrawals.md#surplus-income)). `net_cashflow` contains only the
-  part that is invested or repays debt; the tax is in `taxes`.
+**Contributions** end at the payout start or at retirement, whichever comes first.
 
-The full effective rate is defined in
-[etf-and-tax.md](etf-and-tax.md#inputs-and-defaults).
+**Locked balance.** Nothing but its own payout ever takes money out of a bAV: no
+withdrawal, purchase, loan payment, repayment of debt, Notgroschen refill or depot
+contribution. Living costs that nothing else covers before the payout are borrowed
+([debt.md](debt.md#rules)).
+
+**Payout start.** The payout starts in the month of the bAV retirement age, also if the
+user retires later.
+
+- **Monthly:** the instalment is `remaining balance / remaining months`, set at the start
+  and reviewed every twelve months. The rest keeps earning the gain rate. The last
+  instalment, in the month before the end age, pays out everything that is left, so the
+  balance is exactly zero at the end age. This is the plan of the Altersvorsorgedepot
+  (`altersvorsorge.plan_instalment`).
+- **All at once:** the whole balance is paid out in the first payout month.
+
+**Tax.** The whole payout is taxed, not only its gains, as for a bAV from untaxed
+contributions ([income-tax.md](income-tax.md#rules)). The rate depends on the kind of
+payout (`forecast._bav_payout_tax`). The tax is too high if contributions were made from
+taxed income. Contributions to health and care insurance on the payout are not included.
+
+**Where the money goes.** In retirement the net payout covers the withdrawal need after
+the state pension and VBLklassik and before a part-time income
+([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement the whole net
+payout, repays debt and then goes to the ETF assets by balance weight, or to the regular
+Cash assets without an ETF. Without either, the forecast still runs: the money is paid to
+the user, leaves the total and is reported as `uninvested_income` with the pop-up warning
+([withdrawals.md](withdrawals.md#surplus-income)).
+
+**Bookkeeping.** The payout comes out of the user's own balance, so moving it to another
+asset is no cashflow. `net_cashflow` holds only what leaves the wealth, as a negative
+amount: the part spent on living costs and the part that no asset can receive. The tax is
+in `taxes`.
+
+**The payout age has passed at the forecast start.** Month 0 is only the starting state,
+so the payout starts in month 1:
+
+- All at once pays the whole balance in month 1.
+- Monthly continues with the months that are left until the end age.
+- If the end age has been reached, too, no month is left. The whole balance is paid out
+  at once in month 1, with the tax rate for that. The asset row says so.
+
+**Invalid ages.** With `monthly`, the end age must be greater than the bAV retirement age.
+The engine refuses other values with a message that the page shows, and the scenario
+sliders do not offer them.
+
+**Several bAVs** run independently, each with its own option and ages.
+
+**Saved data from version 0.11 and before** ([saved-state.md](saved-state.md#rules)):
+
+| Saved | Loads as |
+|---|---|
+| `transfer` (moved to ETF and Cash within twelve months) | `lump_sum` |
+| `income` (paid out the monthly gains only) | `monthly` |
+| no end age | 85, or one year after the bAV retirement age (entered or scenario, the later one) if that is later |
+| `bav_transfer_etf_ratio_pct` and its scenario value | dropped |
+
+**Web app.** The payout stands under its own sub-heading with a help text on the plan, the
+tax and what is not included. The end age is shown only for the monthly payout, and its
+option names that age ("Monthly until 85").
+
+Example without growth: a balance of 216,000 EUR, paid out monthly from 67 to 85. That is
+216 months of 1,000 EUR gross and 840 EUR net. All at once it is 151,200 EUR net in the
+first month.
+
+## Decisions
+
+- **Only the two options that a contract offers.** Rejected: keeping the old strategies.
+  They spread a one-time payment over a year, froze the balance forever and sold the
+  capital like an ETF without any tax.
+- **All at once is the default,** because it replaces the old default `transfer`. A row
+  saved without an option therefore behaves like the other converted rows.
+- **The two old strategies are converted, not refused.** Results change, but no plan
+  has to be entered again.
+- **An end age that has passed is no error.** It happens to a converted plan of an older
+  user, and an error would block the whole forecast. The higher rate for a payout at once
+  applies, because that is what happens.
+- **No ETF share.** Surplus money goes where all other surplus income goes, so there is
+  one rule.
+- **Income from outside is credited before the payout.** It only decides which money
+  counts as uninvested, and only without an ETF and regular Cash.
+- **Rejected: inputs for the tax rates.** The tax will be calculated from the income of a
+  year instead.
 
 ## Requirements
 
-- **BAV-01** bAV transfer at a configurable single retirement age (+ ETF ratio) and bAV
-  monthly-gains income; bAV gains fully taxed at 26.25%.
-- **BAV-02** bAV transfer allocates net balance to ETF/Cash with full-gains tax; bAV
-  income pays monthly gains (they do not stay in the bAV) from the bAV retirement age,
-  compounding before it.
-- **BAV-03** No withdrawals from a bAV before its bAV retirement age; allocation ignores
-  bAV until withdrawable.
-- **BAV-04** The net bAV income lowers the amount drawn from the assets in the same
-  month, and what the withdrawal target does not need is surplus income (WDR-06). While
-  assets are left, a positive gain rate therefore gives more wealth than one of 0%.
+- **BAV-03** Nothing but its own payout takes money out of a bAV, before and after its
+  retirement age. Living costs that nothing else covers before the payout are borrowed.
+- **BAV-04** The net payout covers the living costs of its month after the state pension
+  and VBLklassik and before a part-time income. The rest repays debt and is then invested
+  (WDR-06). `net_cashflow` holds only the part that is spent or that no asset can receive.
+- **BAV-05** A monthly payout is the remaining balance divided by the remaining months,
+  reviewed every twelve months, while the rest earns its gain rate. The balance is exactly
+  zero at the end age, for positive, zero and negative gain rates, and with several bAVs.
+- **BAV-06** All at once pays out the whole balance in the first payout month.
+- **BAV-07** The whole payout is taxed, not only the gains: at 16% for a monthly payout
+  and 30% at once, both from `config.json`.
+- **BAV-08** The payout starts at the bAV retirement age, before or in retirement.
+  Before retirement the net payout repays debt and is then invested. Contributions end at
+  the payout start or at retirement, whichever comes first.
+- **BAV-09** No balance stays locked when the payout age has passed at the forecast start:
+  all at once pays in month 1, monthly continues with the remaining months, and a plan
+  whose end age has been reached pays everything in month 1. The row says so. An end age
+  at or below the bAV retirement age is refused for a monthly payout.
+- **BAV-10** A saved bAV with `transfer` loads as all at once, one with `income` as monthly
+  until 85 or later. All other fields stay, and the forecast runs for every saved age.
+- **BAV-11** The bAV row shows only the fields of the chosen option. Its texts, in English
+  and German, name the end age, the tax rates as planning assumptions, and that health
+  and care insurance contributions are not included.
+
+BAV-01 and BAV-02 (transfer to ETF and Cash, monthly gains as income) are removed. See
+BAV-05 to BAV-08.
+
+## Out of scope
+
+Lifelong pensions from a bAV, a mix of both options, and contributions to health and care
+insurance.

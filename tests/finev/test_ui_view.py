@@ -10,7 +10,7 @@ import pytest
 
 from finev.forecast import forecast_wealth
 from finev.i18n import TRANSLATIONS, make_translator
-from finev.models import Asset, AssetType, UserProfile
+from finev.models import Asset, AssetType, BAVStrategy, UserProfile
 from finev.retirement import (
     WITHDRAWAL_LIMIT,
     EarliestAge,
@@ -21,6 +21,8 @@ from finev.ui_view import (
     SERIES_COLOR_COUNT,
     add_scenario_band,
     asset_value_columns,
+    bav_payout_note,
+    bav_text_values,
     chart_series,
     depot_contribution_hint,
     depot_subsidy_note,
@@ -672,3 +674,40 @@ def test_retirement_texts_without_a_scenario_or_a_solution() -> None:
         "less than 10 EUR",
         "",
     )
+
+
+@pytest.mark.parametrize(
+    ("age_months", "option", "text"),
+    [
+        (66 * 12 + 11, "monthly", ""),
+        (67 * 12, "monthly", "starts in the first month"),
+        (84 * 12 + 10, "monthly", "starts in the first month"),
+        (84 * 12 + 11, "monthly", "already reached the end age"),
+        (90 * 12, "monthly", "already reached the end age"),
+        (90 * 12, "lump_sum", "starts in the first month"),
+    ],
+)
+@pytest.mark.spec("BAV-09")
+def test_a_note_explains_a_bav_payout_that_is_already_due(
+    age_months: int, option: str, text: str
+) -> None:
+    bav = Asset(
+        "bAV", AssetType.BAV, 1_000.0, bav_strategy=BAVStrategy(option)
+    )
+    note = bav_payout_note(bav, age_months, make_translator("en"))
+    assert (text in note) if text else note == ""
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("BAV-07", "BAV-11")
+def test_the_bav_help_names_the_configured_rates(language: str) -> None:
+    text = make_translator(language)("asset.bav_payout_help")
+    text = text.format(**bav_text_values())
+    assert "16" in text
+    assert "30" in text
+    assert "{" not in text
+    for topic in {
+        "en": ("planning assumptions", "taxed income", "care insurance"),
+        "de": ("Planungsannahmen", "versteuertem", "Pflegeversicherung"),
+    }[language]:
+        assert topic in " ".join(text.split())

@@ -14,7 +14,7 @@ files start from the [spec template](../templates/spec.md).
 | [Withdrawals](withdrawals.md) | `WDR` | The monthly withdrawal target in retirement and how the assets pay for it. |
 | [Living costs and yearly check](cashflow.md) | `FLOW` | Who pays for the living costs in each year, and what changes the wealth of a year. |
 | [State pension](state-pension.md) | `PENS` | The statutory state pension (DRV). |
-| [bAV (occupational pension)](bav.md) | `BAV` | Transfer and payout of an occupational pension. |
+| [bAV (occupational pension)](bav.md) | `BAV` | Monthly or one-time payout of an occupational pension. |
 | [VBLklassik pension](vblklassik.md) | `VBL` | The VBLklassik occupational pension of the public sector. |
 | [Part-time income](part-time-income.md) | `JOB` | Income from part-time work during a chosen period. |
 | [Altersvorsorgedepot](altersvorsorgedepot.md) | `AVD` | The state-subsidised Altersvorsorgedepot: contributions, state support, payout and tax. |
@@ -68,7 +68,7 @@ twice, for two different criteria.
 | FR4 | TAX-01 | [etf-and-tax.md](etf-and-tax.md#requirements) |
 | FR5 | FCST-02 | [forecast.md](forecast.md#requirements) |
 | FR6 | WDR-02 | [withdrawals.md](withdrawals.md#requirements) |
-| FR7 | BAV-01 | [bav.md](bav.md#requirements) |
+| FR7 | BAV-01 (removed, see BAV-05 to BAV-08) | [bav.md](bav.md#requirements) |
 | FR8 | PENS-01 | [state-pension.md](state-pension.md#requirements) |
 | FR9 | INH-01 | [inheritance.md](inheritance.md#requirements) |
 | FR10 | FCST-03 | [forecast.md](forecast.md#requirements) |
@@ -94,7 +94,7 @@ twice, for two different criteria.
 | AC6 | TAX-03 | [etf-and-tax.md](etf-and-tax.md#requirements) |
 | AC7 | FCST-06 | [forecast.md](forecast.md#requirements) |
 | AC8 | WDR-05 | [withdrawals.md](withdrawals.md#requirements) |
-| AC9 | BAV-02 | [bav.md](bav.md#requirements) |
+| AC9 | BAV-02 (removed, see BAV-05 to BAV-08) | [bav.md](bav.md#requirements) |
 | AC10 | PENS-02 | [state-pension.md](state-pension.md#requirements) |
 | AC11 | PENS-03 | [state-pension.md](state-pension.md#requirements) |
 | AC12, first entry (listed after AC3: Privatinsolvenz floor) | DEBT-03 | [debt.md](debt.md#requirements) |

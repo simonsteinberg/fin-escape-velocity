@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from finev.forecast import (
@@ -160,18 +162,27 @@ def test_validate_assets_rejects_negative_bav_retirement_age() -> None:
         _validate_assets([asset])
 
 
-@pytest.mark.spec("FCST-04")
-def test_validate_assets_rejects_invalid_bav_transfer_ratio() -> None:
+@pytest.mark.parametrize("end_age", [66, 67])
+@pytest.mark.spec("FCST-04", "BAV-09")
+def test_validate_assets_rejects_a_bav_end_age_before_its_start(
+    end_age: int,
+) -> None:
     asset = _valid_asset(
         asset_type=AssetType.BAV,
-        bav_strategy=BAVStrategy.TRANSFER,
-        bav_transfer_etf_ratio=1.5,
+        bav_strategy=BAVStrategy.MONTHLY,
+        bav_retirement_age=67,
+        bav_payout_end_age=end_age,
     )
 
     with pytest.raises(
-        ValueError, match="bAV transfer ETF ratio must be between 0 and 1"
+        ValueError,
+        match=rf"end age \({end_age}\) must be greater than the bAV "
+        r"retirement age \(67\)",
     ):
         _validate_assets([asset])
+    # The end age has no effect on the other option or an inactive asset.
+    _validate_assets([replace(asset, bav_strategy=BAVStrategy.LUMP_SUM)])
+    _validate_assets([replace(asset, active=False)])
 
 
 @pytest.mark.spec("FCST-04")
@@ -239,32 +250,6 @@ def test_validate_assets_accepts_vbl_without_balance() -> None:
     )
 
     assert _validate_assets([asset]) == [asset]
-
-
-@pytest.mark.spec("FCST-04")
-def test_bav_transfer_requires_target_assets() -> None:
-    profile = _valid_profile()
-    assets = [
-        Asset(
-            name="bAV",
-            asset_type=AssetType.BAV,
-            current_value=1000.0,
-            monthly_contribution=0.0,
-            bav_strategy=BAVStrategy.TRANSFER,
-            bav_transfer_etf_ratio=0.5,
-        ),
-        Asset(
-            name="Cash",
-            asset_type=AssetType.CASH,
-            current_value=0.0,
-            monthly_contribution=0.0,
-        ),
-    ]
-
-    with pytest.raises(
-        ValueError, match="bAV transfer requires at least one ETF asset"
-    ):
-        forecast_wealth(profile=profile, assets=assets)
 
 
 @pytest.mark.spec("FCST-04", "PENS-02")

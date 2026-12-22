@@ -192,6 +192,8 @@ from finev.ui_view import (
 from finev.ui_view import (
     asset_value_columns as _asset_value_columns,
 )
+from finev.ui_view import bav_payout_note as _bav_payout_note
+from finev.ui_view import bav_text_values as _bav_text_values
 from finev.ui_view import (
     build_chart_options as _build_chart_options,
 )
@@ -207,9 +209,7 @@ from finev.ui_view import (
 from finev.ui_view import (
     depot_contribution_hint as _depot_contribution_hint,
 )
-from finev.ui_view import (
-    depot_subsidy_note as _depot_subsidy_note,
-)
+from finev.ui_view import depot_subsidy_note as _depot_subsidy_note
 from finev.ui_view import (
     depot_text_values as _depot_text_values,
 )
@@ -1082,6 +1082,8 @@ def _render_asset_row(
                 )
         else:
             _render_balance_fields(inputs, asset_type)
+            if asset_type == AssetType.BAV:
+                refresh = _render_bav_payout_fields(inputs, saver_ages)
         with ui.row().classes("w-full justify-end"):
             tile.reset_button()
     tile.refresh()
@@ -1101,6 +1103,8 @@ def _render_balance_fields(inputs: _RowInputs, asset_type: AssetType) -> None:
 
     def commit_current_value(value: Any) -> None:
         on_field_change(index, "current_value", value)
+        if gains is None:
+            return
         # Update in place: rebuilding the rows here would lose a click
         # on a row button that ended this edit.
         gains.max = float(row["current_value"] or 0)
@@ -1114,12 +1118,17 @@ def _render_balance_fields(inputs: _RowInputs, asset_type: AssetType) -> None:
             min=0,
             step=10000,
         )
-        gains = number(
-            "unrealized_gains",
-            t("asset.unrealized_gains"),
-            min=0,
-            max=float(row.get("current_value") or 0),
-            step=10000,
+        # The whole payout of a bAV is taxed, so its gains do not matter.
+        gains = (
+            None
+            if asset_type == AssetType.BAV
+            else number(
+                "unrealized_gains",
+                t("asset.unrealized_gains"),
+                min=0,
+                max=float(row.get("current_value") or 0),
+                step=10000,
+            )
         )
         number("annual_gain_rate_pct", t("asset.annual_gain"), 1, step=0.1)
         number(
@@ -1174,35 +1183,65 @@ def _render_balance_fields(inputs: _RowInputs, asset_type: AssetType) -> None:
                     min=0,
                     step=0.1,
                 )
-    if asset_type == AssetType.BAV:
-        ui.select(
-            options={
-                BAVStrategy.TRANSFER.value: t("asset.bav_transfer"),
-                BAVStrategy.INCOME.value: t("asset.bav_income"),
-            },
-            value=row.get("bav_strategy", BAVStrategy.TRANSFER.value),
-            label=t("asset.bav_mode"),
-            on_change=lambda e, i=index: on_field_change(
-                i,
-                "bav_strategy",
-                e.value,
+
+
+def _render_bav_payout_fields(
+    inputs: _RowInputs,
+    saver_ages: Callable[[], tuple[int, int]],
+) -> Callable[[], None]:
+    """Render the payout of a bAV row, with the fields of its option only.
+
+    Args:
+        inputs: Renders the number inputs of the row.
+        saver_ages: Returns the current age and the retirement age in months.
+
+    Returns:
+        A callable that recomputes the note and the option with the end age.
+    """
+    index, row, t = inputs.index, inputs.row, inputs.t
+
+    def options() -> dict[str, str]:
+        return {
+            BAVStrategy.MONTHLY.value: t("asset.bav_monthly").format(
+                end=row["bav_payout_end_age"]
             ),
-        ).classes("w-full")
-        with _params():
-            number(
-                "bav_retirement_age",
-                t("asset.bav_retirement_age"),
+            BAVStrategy.LUMP_SUM.value: t("asset.bav_lump_sum"),
+        }
+
+    def refresh() -> None:
+        note.text = _bav_payout_note(_asset_from_row(row), saver_ages()[0], t)
+        note.set_visibility(bool(note.text))
+        select.set_options(options())
+
+    inputs.after_commit = refresh
+    _panel_header(
+        t("asset.bav_payout"),
+        t("asset.bav_payout_help").format(**_bav_text_values()),
+        level=3,
+    )
+    select = ui.select(
+        options=options(),
+        value=row["bav_strategy"],
+        label=t("asset.bav_payout_option"),
+        on_change=lambda e: inputs.on_field_change(
+            index, "bav_strategy", e.value
+        ),
+    ).classes("w-full")
+    with _params():
+        inputs.number(
+            "bav_retirement_age", t("asset.bav_retirement_age"), min=0, step=1
+        )
+        if row["bav_strategy"] == BAVStrategy.MONTHLY.value:
+            inputs.number(
+                "bav_payout_end_age",
+                t("asset.bav_payout_end_age"),
+                show_stored=True,
                 min=0,
                 step=1,
             )
-            if row.get("bav_strategy") == BAVStrategy.TRANSFER.value:
-                number(
-                    "bav_transfer_etf_ratio_pct",
-                    t("asset.etf_share"),
-                    min=0,
-                    max=100,
-                    step=5,
-                )
+    note = ui.label().classes("text-xs fev-muted")
+    refresh()
+    return refresh
 
 
 def _parse_inputs(

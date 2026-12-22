@@ -39,10 +39,10 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
 - **0 protects nothing.** The account is then drawn down like other Cash, with
   or without the inflation adaption.
 - **Not an allocation target.** Whatever its amount, a Notgroschen is excluded
-  from the Cash target pool, so bAV transfers, pre-retirement pension income and
+  from the Cash target pool, so bAV payouts, pre-retirement pension income and
   inheritance proceeds go to other ETF/Cash assets. Below the amount, that money
-  could not come out again. A bAV transfer with `bav_transfer_etf_ratio < 1`
-  therefore still requires a regular Cash asset and fails loudly without one.
+  could not come out again. A bAV payout without an ETF or a regular
+  Cash asset is therefore reported as uninvested ([bav.md](bav.md#rules)).
 - **Before retirement** it takes its monthly contribution and adaption like any
   Cash asset ([contributions.md](contributions.md#rules)). Nothing is moved from the
   ETFs.
@@ -62,8 +62,7 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
 - **Accounting.** The refill is an *extra* draw on top of the month's
   withdrawal and can trigger ETF capital-gains tax. It is not spending, though:
   the money moves between the user's own assets, so `net_cashflow` reports the
-  withdrawal alone and only the tax the draw incurred lands in `taxes` (the same
-  split the [bAV transfer](bav.md#rules) uses).
+  withdrawal alone and only the tax the draw incurred lands in `taxes`.
 
 ## Requirements
 
@@ -72,7 +71,7 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
   contributed to normally before retirement.
 - **NOTG-02** A Notgroschen that holds no more than its buffer amount keeps its
   balance through retirement withdrawals (the need becomes debt once the other
-  assets are exhausted). A Notgroschen is refused as a bAV transfer target and
+  assets are exhausted). A Notgroschen receives no bAV payout and
   still accepts pre-retirement contributions.
 - **NOTG-03** The Notgroschen refill is drawn from the ETFs on top of the
   withdrawal, but is reported as a transfer: `net_cashflow` shows only the month's
@@ -100,8 +99,8 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
   is drawn like other Cash above its amount, so there is one allocation
   rule for all assets.
 - **No partial refill:** a month the ETFs cannot cover in full is skipped.
-- **Refill from ETFs only:** moving other Cash or a bAV into the buffer was not
-  asked for.
+- **Refill from ETFs only:** moving other Cash into the buffer was not asked for,
+  and a bAV is locked.
 - **Rejected: no amount (0 or empty) protects the whole account.** A user who
   enters 0 expects the cash to be spent, but the account only grew. The amount is
   therefore literal. Trade-off: contributions and interest above the amount are

@@ -256,6 +256,7 @@ def _random_case(
             rng.uniform(0, 80_000),
             bav_strategy=rng.choice(list(BAVStrategy)),
             bav_retirement_age=rng.randint(60, 70),
+            bav_payout_end_age=rng.randint(71, 95),
             **gain(),
         ),
         Asset(

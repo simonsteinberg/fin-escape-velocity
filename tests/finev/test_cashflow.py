@@ -106,10 +106,8 @@ def _bav(value: float, strategy: BAVStrategy, age: int) -> Asset:
         AssetType.BAV,
         value,
         annual_gain_rate=0.03,
-        initial_cost_basis=value / 2,
         bav_strategy=strategy,
         bav_retirement_age=age,
-        bav_transfer_etf_ratio=0.5,
     )
 
 
@@ -164,7 +162,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [
                 _ETF,
                 _CASH,
-                _bav(50_000, BAVStrategy.INCOME, 63),
+                _bav(50_000, BAVStrategy.MONTHLY, 63),
                 _depot(20_000),
                 _estate(500_000, 65),
                 _purchase(30_000, 61, name="Car"),
@@ -186,13 +184,12 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
         (
             "state_pension",
             "vbl_pension",
-            "bav_income",
+            "bav_payout",
             "part_time_income",
             "inheritance",
             "depot_payout",
             "from_etf",
             "from_cash",
-            "from_bav",
             "contributions",
             "depot_subsidy",
             "growth",
@@ -258,13 +255,13 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
         ),
         ("depot_payout", "depot_subsidy", "surplus_invested"),
     ),
-    "bAV transfer": (
+    "bAV all at once": (
         (
             _profile(**_WORKER),
-            [_ETF, _CASH, _bav(80_000, BAVStrategy.TRANSFER, 64)],
+            [_ETF, _CASH, _bav(80_000, BAVStrategy.LUMP_SUM, 64)],
             _plan(1_500),
         ),
-        ("taxes",),
+        ("taxes", "bav_payout", "surplus_invested"),
     ),
     "surplus invested": (
         (_profile(**_LIVELY), [_ETF], _plan(500, pension=1_500)),
@@ -273,10 +270,30 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
     "surplus without a target": (
         (
             _profile(**_LIVELY),
-            [_bav(50_000, BAVStrategy.INCOME, 60)],
+            [_bav(50_000, BAVStrategy.MONTHLY, 60)],
             _plan(500, pension=1_500),
         ),
-        ("uninvested_income", "from_bav"),
+        ("uninvested_income", "uninvested_payout"),
+    ),
+    "bAV all at once without a target": (
+        (
+            _profile(**_LIVELY),
+            [_bav(90_000, BAVStrategy.LUMP_SUM, 63)],
+            _plan(500),
+        ),
+        ("bav_payout", "borrowed", "surplus_repaid", "uninvested_payout"),
+    ),
+    "bAV payouts before retirement without a target": (
+        (
+            _profile(**_WORKER),
+            [
+                _bav(50_000, BAVStrategy.MONTHLY, 58),
+                replace(_bav(40_000, BAVStrategy.LUMP_SUM, 59), name="Two"),
+                _purchase(20_000, 58),
+            ],
+            _plan(0, pension=500),
+        ),
+        ("uninvested_income", "uninvested_payout", "debt_interest"),
     ),
     "taxed inheritance before retirement": (
         (_profile(**_WORKER), [_CASH, _estate(700_000, 59)], _plan(1_000)),
@@ -314,7 +331,7 @@ def test_every_month_is_explained(name: str) -> None:
 @pytest.mark.spec("FLOW-01", "FLOW-08")
 def test_random_plans_are_explained() -> None:
     rng = random.Random(11)
-    for _ in range(60):
+    for _ in range(150):
         profile, assets, withdrawal = without_scenario(*_random_case(rng))
         if rng.random() < 0.5:
             assets.append(
@@ -325,6 +342,33 @@ def test_random_plans_are_explained() -> None:
                 )
             )
             assets[-1] = replace(assets[-1], name="Amount buffer")
+        if rng.random() < 0.5:
+            second = _bav(
+                rng.uniform(0, 90_000),
+                rng.choice(list(BAVStrategy)),
+                rng.randint(30, 84),
+            )
+            assets.append(
+                replace(
+                    second,
+                    name="Second bAV",
+                    annual_gain_rate=rng.uniform(-0.1, 0.1),
+                    monthly_contribution=rng.uniform(0, 200),
+                )
+            )
+        # Without a depot or a job, a plan runs without any asset to credit.
+        if rng.random() < 0.3:
+            assets = [
+                a
+                for a in assets
+                if a.asset_type
+                not in (
+                    AssetType.ETF,
+                    AssetType.CASH,
+                    AssetType.ALTERSVORSORGEDEPOT,
+                    AssetType.PART_TIME_INCOME,
+                )
+            ]
         _assert_explained(explain_forecast(profile, assets, withdrawal))
 
 
@@ -357,35 +401,92 @@ def test_money_that_no_step_books_is_found(
     assert yearly.loc[61, "difference"] == pytest.approx(12 * expected)
 
 
+type _PayOut = Callable[[Any, Any, int], float]
+
+
+def _lost(pay_out: _PayOut, params: Any, state: Any, age: int) -> float:
+    pay_out(params, state, age)
+    return 0.0
+
+
+def _not_taken_out(
+    pay_out: _PayOut, params: Any, state: Any, age: int
+) -> float:
+    before = list(state.balances)
+    net = pay_out(params, state, age)
+    state.balances = before
+    return net
+
+
+def _tax_not_booked(
+    pay_out: _PayOut, params: Any, state: Any, age: int
+) -> float:
+    before = state.taxes
+    net = pay_out(params, state, age)
+    state.taxes = before
+    return net
+
+
+@pytest.mark.parametrize("option", list(BAVStrategy))
+@pytest.mark.parametrize("target", [0, 1_000])
+@pytest.mark.parametrize("saved", [0, 200_000])
+@pytest.mark.parametrize(
+    ("bug", "error"),
+    [(_lost, "net"), (_not_taken_out, "gross"), (_tax_not_booked, "tax")],
+)
+@pytest.mark.spec("FLOW-08")
+def test_a_wrong_bav_payout_is_found(
+    monkeypatch: pytest.MonkeyPatch,
+    option: BAVStrategy,
+    target: float,
+    saved: float,
+    bug: Callable[..., float],
+    error: str,
+) -> None:
+    """Every such bug fails the check, in the month of the payout."""
+    pay_out = engine._apply_bav_payout
+    monkeypatch.setattr(
+        engine, "_apply_bav_payout", lambda *args: bug(pay_out, *args)
+    )
+    bav = replace(_bav(10_800, option, 67), annual_gain_rate=0.0)
+    assets = [bav, _cash(saved)] if saved else [bav]
+    result = explain_forecast(
+        _profile(current_age_years=66, retirement_age=66, end_age=68),
+        assets,
+        _plan(target),
+    )
+    monthly = monthly_reconciliation(result.cashflow)
+    monthly_payout = option == BAVStrategy.MONTHLY
+    gross, rate = (50, 0.16) if monthly_payout else (10_800, 0.30)
+    amounts = {
+        "net": -gross * (1 - rate),
+        "gross": gross,
+        "tax": -gross * rate,
+    }
+    assert monthly.loc[:11, "difference"].abs().max() < 1e-6
+    assert monthly.loc[12, "difference"] == pytest.approx(amounts[error])
+
+
 @pytest.mark.spec("FLOW-08")
 def test_income_that_never_arrives_is_found(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The payout of a bAV was once taxed and then lost."""
-    pay_out = engine._apply_bav_income
+    """The total cannot show it, because the money never reaches it."""
+    receive = engine._receive_inheritance
 
-    def losing(*args: Any) -> tuple[float, set[int]]:
-        return 0.0, pay_out(*args)[1]
+    def losing(*args: Any) -> float:
+        receive(*args)
+        return 0.0
 
-    monkeypatch.setattr(engine, "_apply_bav_income", losing)
+    monkeypatch.setattr(engine, "_receive_inheritance", losing)
     result = explain_forecast(
-        _profile(current_age_years=67, retirement_age=67, end_age=69),
-        [_cash(200_000), _bav(100_000, BAVStrategy.INCOME, 67)],
-        _plan(1_000),
+        _profile(), [_cash(200_000), _estate(50_000, 62)], _plan(1_000)
     )
     monthly = monthly_reconciliation(result.cashflow)
-    tax = get_config().capital_gains_tax_rate
-    taxed = result.cashflow["tax_on_income"].iloc[1:]
-    assert (taxed > 0).all()
-    # The total cannot show it, because the money never reached it.
     assert monthly["difference"].abs().max() < 1e-6
-    assert monthly["lost_income"].tolist() == pytest.approx(
-        (taxed * (1 - tax) / tax).tolist()
-    )
+    assert monthly.loc[24, "lost_income"] == pytest.approx(50_000)
     yearly = yearly_reconciliation(result.cashflow)
-    assert yearly.loc[68, "lost_income"] == pytest.approx(
-        monthly.loc[monthly["age_years"] == 68, "lost_income"].sum()
-    )
+    assert yearly.loc[62, "lost_income"] == pytest.approx(50_000)
 
 
 @pytest.mark.spec("FLOW-08")

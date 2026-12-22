@@ -19,9 +19,9 @@ functions in `cashflow.py` only add months up, so no rule of the forecast exists
 In every retirement month, the inflated withdrawal target
 ([withdrawals.md](withdrawals.md#rules)) is paid by these sources, used in this order:
 
-1. income: state pension, VBLklassik, bAV income, part-time income, inheritance,
+1. income: state pension, VBLklassik, bAV payout, part-time income, inheritance,
    Altersvorsorgedepot payout,
-2. assets, by balance weight: ETF, Cash and the capital of a bAV,
+2. assets, by balance weight: ETF and Cash,
 3. borrowed money.
 
 - Every amount is after tax and holds only the used part, so the **sources add up to the
@@ -54,7 +54,9 @@ total at the end = total before the first month
   + depot subsidy
   + growth
   - living costs from assets or borrowed
+  - living costs from the bAV payout
   - living costs from the Altersvorsorgedepot payout
+  - bAV payout that no asset can receive
   - purchases
   - taxes on sales and payouts
   - loan interest
@@ -64,15 +66,21 @@ total at the end = total before the first month
 
 - The total is the one of the forecast, so debt and loans are subtracted
   ([forecast.md](forecast.md#outputs)).
-- **Income** counts after tax. The tax on an inheritance or a bAV income never reaches
-  the assets, so it is not in the check. It is in the `taxes` column of the forecast.
+- **Income** counts after tax and comes from outside: pensions, part-time income and
+  inheritance. The tax on an inheritance never reaches the assets, so it is not in the
+  check. It is in the `taxes` column of the forecast.
+- **Payouts** of a bAV or an Altersvorsorgedepot are no such income. They come out of the
+  total, so their tax counts, and so does the part spent on living costs. The rest only
+  moves to another asset.
+- **A bAV payout that no asset can receive** leaves the total. It has its own component,
+  next to the `uninvested_income` that reports it.
 - **Living costs** count only as far as the user's own assets or new debt pay for them.
   Income that is spent at once changes no wealth.
 - **Purchases** count with the full price in the month of the purchase, paid or
   financed: a loan lowers the total at once. The loan payments then change nothing, only
   the interest does.
 - Moves inside the wealth are no component: repaying debt, the Notgroschen refill,
-  depot contributions in retirement and the bAV transfer. Only their tax counts.
+  depot contributions in retirement and invested payouts. Only their tax counts.
 - No component is calculated from the change of the total. The **difference** is what the
   components leave open, so it is a real check. It passes when the difference is below
   one cent, or below a billionth of the largest amount of that year, which is the
@@ -80,8 +88,9 @@ total at the end = total before the first month
 - **Lost income** would never reach the total, so the difference alone cannot show it.
   The engine therefore books all net income where it is earned. The check also fails if
   that is not the same as the income spent on living costs, credited and reported as
-  uninvested. The page shows the larger of the two errors. A depot payout comes out of
-  the total, so the difference covers it.
+  uninvested. The page shows the larger of the two errors. A payout comes out of the
+  total, so the difference covers it: it finds a payout that is lost, one that is paid but
+  not taken from the balance, and a tax that is withheld but not booked.
 
 ### Display in the web app
 
@@ -99,7 +108,7 @@ yearly table.
   forecast, at first the first year in retirement. The choice stays when an input
   changes, as long as the year exists. The page shows two calculations:
   - the monthly average: target, minus each income, equals the need from the assets,
-    split into ETF, Cash, bAV capital and borrowed; below it the tax on the sale and the
+    split into ETF, Cash and borrowed; below it the tax on the sale and the
     surplus income. It says whether it uses today's money.
   - the yearly check with its difference and whether it passed. It always uses the money
     of that year.
@@ -125,8 +134,9 @@ yearly table.
 - **Years of age, not years since retirement.** The bars then match the axis of the
   forecast chart. The rows of the yearly table hold the total at N years 0 months, so the
   check names the exact months it covers.
-- **bAV income and bAV capital share a color.** There are more sources than colors that
-  can be told apart, so the capital is striped.
+- **An own component for the uninvested bAV payout.** Rejected: counting it as living
+  costs, because the user did not need it. Rejected: leaving it in the bAV, because the
+  contract pays it out.
 - **Rejected: a scenario in this chart.** Two sets of stacked bars are hard to read.
 
 ## Requirements
@@ -151,7 +161,8 @@ yearly table.
   the tax on the sale and the surplus income. The shown numbers add up exactly.
 - **FLOW-08** In every month the booked components explain the whole change of the total.
   No component is calculated from that change. All net income is spent on living costs,
-  credited or reported as uninvested.
+  credited or reported as uninvested. A bAV payout that is lost, that stays in the balance
+  or whose tax is not booked fails the check.
 - **FLOW-09** For the chosen year the page shows the components from the opening to the
   closing total and the difference, and says whether the check passed. An unexplained
   difference or lost income is shown as a failed check.

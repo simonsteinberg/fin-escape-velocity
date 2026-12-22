@@ -418,11 +418,28 @@ class InheritanceTaxConfig:
 
 
 @dataclass(frozen=True)
+class BavConfig:
+    """Tax rates on the payout of a bAV.
+
+    Both are planning assumptions, not legal rates (``docs/specs/bav.md``).
+
+    Attributes:
+        auszahlung_steuersatz: Flat rate on the monthly payouts.
+        einmalzahlung_steuersatz: Flat rate on a payout of the whole balance
+            at once.
+    """
+
+    auszahlung_steuersatz: float
+    einmalzahlung_steuersatz: float
+
+
+@dataclass(frozen=True)
 class FinevConfig:
     """Typed configuration values used across the forecast."""
 
     drv: DrvConfig
     vbl: VblConfig
+    bav: BavConfig
     avd: AvdConfig
     etf: EtfTaxConfig
     inheritance_tax: InheritanceTaxConfig
@@ -650,6 +667,12 @@ def _parse_config(raw: dict[str, Any]) -> FinevConfig:
             raw, "VBL_BRUTTO_RENTE_STEUERSATZ"
         ),
     )
+    bav = BavConfig(
+        auszahlung_steuersatz=_require_float(raw, "BAV_AUSZAHLUNG_STEUERSATZ"),
+        einmalzahlung_steuersatz=_require_float(
+            raw, "BAV_EINMALZAHLUNG_STEUERSATZ"
+        ),
+    )
     etf = EtfTaxConfig(
         abgeltungssteuer=_require_float(raw, "ETF_ABGELTUNGSSTEUER"),
         solidaritaetszuschlag=_require_float(raw, "ETF_SOLIDARITAETSZUSCHLAG"),
@@ -704,6 +727,7 @@ def _parse_config(raw: dict[str, Any]) -> FinevConfig:
     return FinevConfig(
         drv=drv,
         vbl=vbl,
+        bav=bav,
         avd=_parse_avd(raw),
         etf=etf,
         inheritance_tax=inheritance_tax,
@@ -906,6 +930,13 @@ def _validate_config(config: FinevConfig) -> None:
     )
     _require_fraction(
         config.vbl.brutto_rente_steuersatz, "VBL_BRUTTO_RENTE_STEUERSATZ"
+    )
+
+    _require_fraction(
+        config.bav.auszahlung_steuersatz, "BAV_AUSZAHLUNG_STEUERSATZ"
+    )
+    _require_fraction(
+        config.bav.einmalzahlung_steuersatz, "BAV_EINMALZAHLUNG_STEUERSATZ"
     )
 
     _validate_avd(config.avd)

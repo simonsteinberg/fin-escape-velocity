@@ -156,9 +156,10 @@ def test_type_change_seeds_inheritance_fields() -> None:
     )
 
 
-def test_coerce_clamps_etf_ratio_and_ages() -> None:
-    assert coerce_asset_field({}, "bav_transfer_etf_ratio_pct", 150) == 100.0
-    assert coerce_asset_field({}, "bav_transfer_etf_ratio_pct", -5) == 0.0
+def test_coerce_clamps_bav_ages() -> None:
+    assert coerce_asset_field({}, "bav_payout_end_age", 90) == 90
+    assert coerce_asset_field({}, "bav_payout_end_age", -3) == 0
+    assert coerce_asset_field({}, "bav_payout_end_age", None) == 85
     assert coerce_asset_field({}, "bav_retirement_age", -3) == 0
 
 
@@ -171,7 +172,7 @@ def test_coerce_unrealized_gains_clamped_to_current_value() -> None:
 def test_coerce_invalid_enum_falls_back_to_default() -> None:
     assert (
         coerce_asset_field({}, "bav_strategy", "bogus")
-        == BAVStrategy.TRANSFER.value
+        == BAVStrategy.LUMP_SUM.value
     )
     assert (
         coerce_asset_field({}, "inheritance_relationship", "bogus")
@@ -685,3 +686,90 @@ def test_a_negative_saved_buffer_amount_loads_as_zero() -> None:
     row = normalize_asset_row({"notgroschen_target": -5})
 
     assert row["notgroschen_target"] == 0.0
+
+
+def _old_bav_row(strategy: str, **fields: object) -> dict[str, object]:
+    """Return a bAV row as version 0.11 and earlier saved it."""
+    row = new_asset_row()
+    del row["bav_payout_end_age"]
+    return (
+        row
+        | {
+            "name": "Company pension",
+            "type": AssetType.BAV.value,
+            "current_value": 40_000.0,
+            "unrealized_gains": 5_000.0,
+            "annual_gain_rate_pct": 2.5,
+            "monthly_contribution": 120.0,
+            "bav_strategy": strategy,
+            "bav_retirement_age": 66,
+            "bav_transfer_etf_ratio_pct": 75.0,
+            "scenario": {
+                "annual_gain_rate_pct": 3.0,
+                "bav_transfer_etf_ratio_pct": 20.0,
+            },
+        }
+        | fields
+    )
+
+
+@pytest.mark.parametrize(
+    ("strategy", "option"),
+    [("transfer", BAVStrategy.LUMP_SUM), ("income", BAVStrategy.MONTHLY)],
+)
+@pytest.mark.spec("BAV-10")
+def test_an_old_bav_row_loads_with_the_matching_payout(
+    strategy: str, option: BAVStrategy
+) -> None:
+    old = _old_bav_row(strategy)
+    (row,) = load_asset_rows(json.loads(json.dumps({"assets": [old]})))
+
+    assert row["bav_strategy"] == option.value
+    assert row["bav_payout_end_age"] == 85
+    # Only the ETF share and its scenario value are gone.
+    assert set(old) - set(row) == {"bav_transfer_etf_ratio_pct"}
+    changed = {key for key in row if row[key] != old.get(key)}
+    assert changed == {"bav_strategy", "bav_payout_end_age", "scenario"}
+    assert row["scenario"] == {"annual_gain_rate_pct": 3.0}
+    # Loading the new state again changes nothing.
+    assert load_asset_rows({"assets": [row]}) == [row]
+    asset = asset_from_row(row)
+    assert (asset.bav_strategy, asset.bav_payout_end_age) == (option, 85)
+    forecast_wealth(UserProfile(current_age_years=40), [asset])
+
+
+@pytest.mark.parametrize(
+    ("fields", "end_age"),
+    [
+        ({"bav_retirement_age": 84}, 85),
+        ({"bav_retirement_age": 85}, 86),
+        ({"bav_retirement_age": 92}, 93),
+        # The scenario of the old state must stay valid, too.
+        (
+            {
+                "bav_retirement_age": 80,
+                "scenario": {"bav_retirement_age": 88},
+            },
+            89,
+        ),
+        ({"bav_retirement_age": 85, "bav_payout_end_age": 90}, 90),
+        ({"bav_retirement_age": ""}, 85),
+    ],
+)
+@pytest.mark.parametrize("age", [40, 88])
+@pytest.mark.spec("BAV-10")
+def test_an_old_bav_row_always_gives_a_forecast(
+    fields: dict[str, object], end_age: int, age: int
+) -> None:
+    (row,) = load_asset_rows({"assets": [_old_bav_row("income", **fields)]})
+
+    assert row["bav_payout_end_age"] == end_age
+    user = UserProfile(current_age_years=age, end_age=100)
+    df = forecast_wealth(user, [asset_from_row(row)])
+    assert df["Company pension"].iloc[-1] == 0
+
+
+@pytest.mark.spec("BAV-07")
+def test_the_gains_of_a_bav_make_no_scenario() -> None:
+    row = _old_bav_row("transfer", scenario={"unrealized_gains": 9_000.0})
+    assert asset_from_row(normalize_asset_row(row)).scenario == {}

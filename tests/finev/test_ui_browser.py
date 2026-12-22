@@ -335,6 +335,49 @@ def test_sliders_fit_on_a_phone(
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("BAV-10", "BAV-11")
+def test_an_old_bav_row_fits_the_layout_and_can_be_switched(
+    browser: Browser,
+    app_url: str,
+    tmp_path: Path,
+    language: Literal["en", "de"],
+) -> None:
+    old = {
+        "name": "Pension",
+        "type": "bAV",
+        "current_value": 50_000,
+        "bav_strategy": "income",
+        "bav_retirement_age": 67,
+        "bav_transfer_etf_ratio_pct": 50,
+    }
+    (tmp_path / "state.json").write_text(
+        json.dumps({"language": language, "assets": [old]})
+    )
+    t = make_translator(language)
+    page = _open(browser, app_url)
+    row = page.locator(".fev-asset")
+    end_age = row.get_by_role("spinbutton", name=t("asset.bav_payout_end_age"))
+    expect(end_age).to_have_value("85")
+    option = row.get_by_role("combobox", name=t("asset.bav_payout_option"))
+    assert page.evaluate(_CUT_LABELS_JS) == _CUT_LABELS[language]
+
+    end_age.fill("88")
+    end_age.press("Enter")
+    expect(row).to_contain_text(t("asset.bav_monthly").format(end=88))
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.wait_for_timeout(300)
+    assert row.evaluate("e => e.scrollWidth <= e.clientWidth")
+
+    option.click()
+    page.get_by_role("option", name=t("asset.bav_lump_sum")).click()
+    expect(end_age).to_have_count(0)
+    saved = json.loads((tmp_path / "state.json").read_text())["assets"][0]
+    assert saved["bav_strategy"] == "lump_sum"
+    assert saved["bav_payout_end_age"] == 88
+    assert "bav_transfer_etf_ratio_pct" not in saved
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.parametrize("payout", ["monthly", "lump_sum"])
 def test_depot_row_fits_the_layout(
     browser: Browser,

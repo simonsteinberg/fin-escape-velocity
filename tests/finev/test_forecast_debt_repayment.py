@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 import pandas as pd
 import pytest
 
+from finev import forecast as engine
 from finev.config import get_config
 from finev.forecast import forecast_wealth
 from finev.models import (
@@ -55,14 +57,14 @@ def _early_retiree(**overrides: Any) -> UserProfile:
     return _profile(**({"current_age_years": 60, "end_age": 90} | overrides))
 
 
-def _bav(value: float, age: int, etf_ratio: float) -> Asset:
-    """Return a bAV that moves a twelfth of its value a month at that age."""
+def _bav(net: float, age: int) -> Asset:
+    """Return a bAV that pays out ``net`` after tax each month at that age."""
     return _asset(
         AssetType.BAV,
-        value,
-        bav_strategy=BAVStrategy.TRANSFER,
+        12 * net / (1 - get_config().bav.auszahlung_steuersatz),
+        bav_strategy=BAVStrategy.MONTHLY,
         bav_retirement_age=age,
-        bav_transfer_etf_ratio=etf_ratio,
+        bav_payout_end_age=age + 1,
     )
 
 
@@ -121,8 +123,8 @@ def test_interest_is_charged_only_on_the_unpaid_rest() -> None:
 
 @pytest.mark.spec("DEBT-04", "DEBT-05", "DEBT-06")
 def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
-    # The purchase takes the 12 * 550 in ETF, Cash and bAV and leaves a debt
-    # of 1,200. From then on ETF and Cash bring 500 a month.
+    # The purchase takes the 12 * 500 in ETF and Cash and leaves a debt of
+    # 1,200. The bAV is locked. From then on ETF and Cash bring 500 a month.
     df = forecast_wealth(
         _profile(),
         [
@@ -130,12 +132,7 @@ def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
             _asset(AssetType.ETF, saving=100, name="B"),
             _asset(AssetType.CASH, saving=100),
             _asset(AssetType.CASH, 5_000, name="Off", active=False),
-            _asset(
-                AssetType.BAV,
-                saving=50,
-                bav_strategy=BAVStrategy.INCOME,
-                bav_retirement_age=50,
-            ),
+            _asset(AssetType.BAV, saving=50),
             _asset(
                 AssetType.CASH,
                 1_000,
@@ -144,14 +141,14 @@ def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
                 notgroschen_target=1_000,
             ),
             _depot(saving=100),
-            _purchase(12 * 550 + 1_200, age=51),
+            _purchase(12 * 500 + 1_200, age=51),
         ],
     )
 
-    assert (df[["A", "B", "Cash", "bAV"]].iloc[12] < 1e-9).all()
+    assert (df[["A", "B", "Cash"]].iloc[12] < 1e-9).all()
     # 1,500 are saved by month 15. The 300 left after 1,200 of debt are split
     # like the last payment: 300 to 100 to 100.
-    assert df["bAV"].iloc[15] == pytest.approx(150)
+    assert df["bAV"].iloc[15] == pytest.approx(750)
     assert df["Buffer"].iloc[15] == 1_000
     assert df["AVD"].iloc[15] - df["AVD"].iloc[12] == pytest.approx(300)
     row = df.iloc[15]
@@ -190,57 +187,71 @@ def test_loan_keeps_its_plan_and_its_payment_comes_after_the_debt() -> None:
     )
 
 
+def _repaying_state(
+    debt: float, etfs: list[Asset]
+) -> tuple[engine._EngineParams, engine._MonthlyState]:
+    """Return a run that holds these ETFs next to a debt.
+
+    A plan borrows only when ETF and Cash are empty, and income repays debt
+    first. So no plan reaches an ETF with gains next to a debt any more.
+    """
+    profile = _profile()
+    params = engine._build_engine_params(
+        profile,
+        engine._validate_profile(profile),
+        etfs,
+        WithdrawalPlan(),
+        get_config(),
+    )
+    state = engine._initial_state(params)
+    state.debt = debt
+    return params, state
+
+
 @pytest.mark.spec("DEBT-04", "DEBT-06")
 def test_sale_for_a_repayment_is_taxed_after_the_allowance() -> None:
-    # A bAV moves 10,000 a month into an ETF that gains 10% a month, so every
-    # following month starts with 11,000 at a cost of 10,000. 70% of the gain
-    # is taxable: 700. The allowance of 1,000 covers it once and leaves 300.
+    # An ETF of 11,000 with 1,000 of gains is sold for a debt month by month.
+    # 70% of the gain is taxable: 700. The allowance of 1,000 covers it once
+    # and leaves 300.
     config = get_config()
     assert config.etf.steuerfreibetrag_euro == 1_000
     assert config.etf.taxable_share == pytest.approx(0.7)
     assert config.capital_gains_tax_rate == pytest.approx(0.26375)
-    df = forecast_wealth(
-        _profile(),
-        [
-            _bav(120_000, age=52, etf_ratio=1.0),
-            _asset(AssetType.ETF, annual_gain_rate=1.1**12 - 1),
-            _purchase(50_000, age=51),
-        ],
+    params, state = _repaying_state(
+        50_000, [_asset(AssetType.ETF, 11_000, initial_cost_basis=10_000)]
     )
+    taxes, debts = [], []
+    for _ in range(4):
+        state.balances, state.cost_bases = [11_000.0], [10_000.0]
+        state.taxes = 0.0
+        engine._repay_debt(params, state, 51 * 12)
+        taxes.append(state.taxes)
+        debts.append(state.debt)
 
-    assert list(df["taxes"].iloc[25:28]) == pytest.approx(
-        [0, 400 * 0.26375, 700 * 0.26375]
-    )
-    debt = df["ETF"] + df["bAV"] - df["total"]
-    assert list(debt.iloc[24:29]) == pytest.approx(
-        [50_000, 39_000, 28_105.5, 17_290.125, 6_474.75]
-    )
+    assert taxes == pytest.approx([0, 400 * 0.26375, *[700 * 0.26375] * 2])
+    assert debts == pytest.approx([39_000, 28_105.5, 17_290.125, 6_474.75])
     # The last sale brings exactly the remaining debt after tax. 7/110 of the
-    # sold value is taxable. The rest and the next transfer gain 10%.
+    # sold value is taxable.
+    state.balances, state.cost_bases = [11_000.0], [10_000.0]
+    state.taxes = 0.0
+    engine._repay_debt(params, state, 51 * 12)
     sold = 6_474.75 / (1 - 0.26375 * 7 / 110)
-    assert df["taxes"].iloc[29] == pytest.approx(sold - 6_474.75)
-    assert debt.iloc[29] == pytest.approx(0, abs=1e-9)
-    assert df["ETF"].iloc[29] == pytest.approx((21_000 - sold) * 1.1)
-    assert list(df["net_cashflow"].iloc[25:30]) == pytest.approx(
-        [0] * 5, abs=1e-9
-    )
+    assert state.taxes == pytest.approx(sold - 6_474.75)
+    assert state.debt == 0
+    assert state.balances == pytest.approx([11_000 - sold])
+    assert state.net_cashflow == pytest.approx(0, abs=1e-9)
 
 
-@pytest.mark.spec("DEBT-03", "DEBT-06")
-def test_taxed_repayment_never_breaks_the_insolvency_floor() -> None:
+@pytest.mark.spec("DEBT-03")
+def test_taxed_payout_never_breaks_the_insolvency_floor() -> None:
     floor = get_config().insolvency.schwelle_euro
     df = forecast_wealth(
         _profile(debt_interest_rate=0.5),
-        [
-            _bav(120_000, age=52, etf_ratio=1.0),
-            _asset(AssetType.ETF, annual_gain_rate=1.1**12 - 1),
-            _purchase(400_000, age=51),
-        ],
+        [_bav(8_400, age=52), _purchase(400_000, age=51)],
     )
 
-    # The debt is 220,000 at the floor. Its interest eats up every gain, and
-    # the sales for the repayment are taxed from month 26 on.
-    assert df["taxes"].iloc[26:36].min() > 0
+    # The tax on the payouts and the interest lower the total every month.
+    assert df["taxes"].iloc[24:36].min() > 1_000
     assert df["total"].iloc[12:].tolist() == pytest.approx(
         [-floor] * (len(df) - 12)
     )
@@ -249,59 +260,50 @@ def test_taxed_repayment_never_breaks_the_insolvency_floor() -> None:
 @pytest.mark.spec("DEBT-04", "DEBT-07")
 def test_depot_contribution_resumes_in_the_month_the_debt_is_gone() -> None:
     # Retired. Eleven contributions of 150 are paid from Cash, then a purchase
-    # of 2,300 is borrowed in full. At 62 a bAV brings 1,000 a month. It
-    # arrives after the repayment, so it repays debt one month later.
+    # of 2,300 is borrowed in full. At 62 a bAV brings 1,000 a month.
     df = forecast_wealth(
         _early_retiree(),
         [
             _depot(saving=150),
             _asset(AssetType.CASH, 11 * 150),
-            _bav(12_000, age=62, etf_ratio=0.0),
+            _bav(1_000, age=62),
             _purchase(2_300, age=61),
         ],
     )
 
     held = df["AVD"] + df["Cash"] + df["bAV"]
     debt = held - df["total"]
-    assert list(debt.iloc[[12, 24, 25, 26, 27]]) == pytest.approx(
+    assert list(debt.iloc[[12, 23, 24, 25, 26]]) == pytest.approx(
         [2_300, 2_300, 1_300, 300, 0]
     )
-    # Month 27: 1,000 in Cash repay 300, pay in 150 and get the next 1,000.
-    assert list(df["Cash"].iloc[24:28]) == pytest.approx(
-        [1_000, 1_000, 1_000, 1_550]
-    )
+    # Month 26: 1,000 repay 300, and 150 of the other 700 are paid in.
+    assert list(df["Cash"].iloc[24:28]) == pytest.approx([0, 0, 550, 1_400])
     paid_in = df["AVD"].diff()
-    assert (paid_in.iloc[13:27] == 0).all()
-    assert paid_in.iloc[27] == pytest.approx(150)
+    assert (paid_in.iloc[13:26] == 0).all()
+    assert paid_in.iloc[26] == pytest.approx(150)
     _assert_money_is_conserved(df)
 
 
-@pytest.mark.parametrize("debt", [1_234.56, 10_137_000.37, 100_000_000.37])
 @pytest.mark.spec("DEBT-07")
-def test_repaid_debt_leaves_no_rounding_residue(debt: float) -> None:
+def test_repaid_debt_leaves_no_rounding_residue() -> None:
     # The taxed sale of two ETFs can miss a large debt by a rounding error. The
     # smallest rest would block the depot contribution of that month.
-    etf = {"asset_type": AssetType.ETF, "current_value": 0.0}
-    df = forecast_wealth(
-        _early_retiree(),
-        [
-            _depot(saving=150),
-            Asset(name="A", annual_gain_rate=0.37, **etf),
-            Asset(name="B", annual_gain_rate=0.91, **etf),
-            _bav(debt * 37, age=62, etf_ratio=1.0),
-            _purchase(debt, age=61),
-        ],
-    )
-
-    # One transfer is about three times the debt and clears it in month 25.
-    assert df["AVD"].iloc[24] == 0
-    assert df["AVD"].iloc[25] == pytest.approx(150)
+    rng = random.Random(3)
+    for _ in range(200):
+        debt = 10 ** rng.uniform(3, 8)
+        etfs = [
+            _asset(AssetType.ETF, debt * 2, name=name, initial_cost_basis=cost)
+            for name, cost in (("A", debt * rng.random()), ("B", debt))
+        ]
+        params, state = _repaying_state(debt, etfs)
+        engine._repay_debt(params, state, 51 * 12)
+        assert state.debt == 0
 
 
 @pytest.mark.spec("DEBT-04")
 def test_debt_goes_before_the_buffer_refill() -> None:
-    # The bAV is empty after month 35, so in month 36 its last transfer of
-    # 1,000 is the only money left, and 9,000 of debt are still open.
+    # Eleven payouts of 1,000 leave 500 of a debt of 11,500. The last one
+    # repays them, and only then the ETF gets money for a refill of 100.
     df = forecast_wealth(
         _early_retiree(),
         [
@@ -314,32 +316,26 @@ def test_debt_goes_before_the_buffer_refill() -> None:
                 saving=100,
             ),
             _asset(AssetType.ETF),
-            _asset(AssetType.CASH),
-            _bav(12_000, age=62, etf_ratio=1.0),
-            _purchase(20_000, age=61),
+            _bav(1_000, age=62),
+            _purchase(11_500, age=61),
         ],
     )
 
-    assert df["bAV"].iloc[35] == pytest.approx(0)
-    assert df["ETF"].iloc[35] > 900
-    assert df["ETF"].iloc[36] == pytest.approx(0)
-    assert df["Buffer"].iloc[36] == df["Buffer"].iloc[35]
+    assert df["Buffer"].iloc[34] == 1_000
+    assert df["Buffer"].iloc[35] == pytest.approx(1_100)
+    assert df["ETF"].iloc[35] == pytest.approx(400)
+    assert df["total"].iloc[35] == pytest.approx(1_500)
 
 
-@pytest.mark.spec("DEBT-04")
-def test_debt_goes_before_a_loan_payment() -> None:
+@pytest.mark.spec("DEBT-05", "BAV-03")
+def test_a_loan_payment_is_borrowed_rather_than_taken_from_a_bav() -> None:
     # Cash saves 500 a month and repays debt with it. The payment of 100 is
-    # borrowed until the bAV can be used in month 24, and then comes from it.
+    # borrowed, because the bAV is locked.
     df = forecast_wealth(
         _profile(),
         [
             _asset(AssetType.CASH, saving=500),
-            _asset(
-                AssetType.BAV,
-                10_000,
-                bav_strategy=BAVStrategy.INCOME,
-                bav_retirement_age=52,
-            ),
+            _asset(AssetType.BAV, 10_000),
             _purchase(12_000, age=51, name="Car"),
             _purchase(
                 10_000,
@@ -352,13 +348,11 @@ def test_debt_goes_before_a_loan_payment() -> None:
         ],
     )
 
-    # Month 12 borrows 6,000. Twelve months repay 500 each, and eleven
-    # payments were borrowed. Paying the loan first would take less than 100
-    # from the bAV, because Cash would still hold its 500.
+    # Month 12 borrows 6,000. Twelve months repay 500 each and borrow 100.
     loan = 10_000 - 12 * 100
-    assert df["bAV"].iloc[24] == pytest.approx(9_900)
+    assert (df["bAV"].iloc[:25] == 10_000).all()
     assert df["Cash"].iloc[24] == 0
-    assert df["total"].iloc[24] == pytest.approx(9_900 - 1_100 - loan)
+    assert df["total"].iloc[24] == pytest.approx(10_000 - 1_200 - loan)
 
 
 @pytest.mark.spec("DEBT-04", "DEBT-07")
@@ -378,29 +372,19 @@ def test_a_small_rest_of_the_debt_stays() -> None:
     assert df["total"].iloc[14] == pytest.approx(998)
 
 
-@pytest.mark.spec("DEBT-04", "DEBT-06")
+@pytest.mark.spec("DEBT-04", "BAV-04")
 def test_living_costs_go_before_the_debt() -> None:
     # Cash is empty after month 12, and the need of 100 is borrowed until the
-    # bAV can be used. From then on each month pays its 100 first.
+    # bAV pays out. From then on each month pays its 100 first.
     df = forecast_wealth(
         _early_retiree(),
-        [
-            _asset(AssetType.CASH, 1_200),
-            _bav(12_000, age=62, etf_ratio=0.0),
-        ],
+        [_asset(AssetType.CASH, 1_200), _bav(1_000, age=62)],
         WithdrawalPlan(monthly_withdrawal=100),
     )
 
     debt = df["Cash"] + df["bAV"] - df["total"]
-    assert debt.iloc[23] == pytest.approx(1_100)
-    # Month 24: 100 from the bAV, then a twelfth of 11,900 goes to Cash.
-    moved = 11_900 / 12
-    assert debt.iloc[24] == pytest.approx(1_100)
-    assert df["Cash"].iloc[24] == pytest.approx(moved)
-    # Month 25: Cash pays its share of the 100 and the rest repays debt.
-    share = 100 * moved / 11_900
-    assert debt.iloc[25] == pytest.approx(1_100 - (moved - share))
-    assert debt.iloc[26] == pytest.approx(0, abs=1e-9)
+    assert list(debt.iloc[23:26]) == pytest.approx([1_100, 200, 0], abs=1e-9)
+    assert list(df["Cash"].iloc[23:27]) == pytest.approx([0, 0, 700, 1_600])
     assert list(df["net_cashflow"].iloc[1:]) == pytest.approx(
         [-100] * (len(df) - 1)
     )

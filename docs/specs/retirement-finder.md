@@ -23,9 +23,9 @@ withdrawal of that month (`forecast.borrows_for_living_costs`).
   ([investments.md](investments.md#rules)) can cause debt and a negative total while the
   pensions still pay the living costs. It counts from the moment it leaves too little for
   them, because the money was spent or repays the debt.
-- **Protected money is not available:** a Notgroschen (up to its buffer amount), and a bAV or an
-  Altersvorsorgedepot outside its payout, as in every withdrawal
-  ([withdrawals.md](withdrawals.md#rules)).
+- **Protected money is not available:** a Notgroschen (up to its buffer amount), and the
+  balance of a bAV or an Altersvorsorgedepot, before and during its payout. Only the net
+  payout counts, as income of its month ([withdrawals.md](withdrawals.md#rules)).
 - **Rounding.** Less than one cent over the whole plan does not count.
 
 Without living costs nothing can be borrowed for them, so a withdrawal of 0 always works.
@@ -38,7 +38,8 @@ to the end age. All ages are tried in this order, so no earlier one works.
 - The current age means "right away". This is also the answer for someone who has
   already retired and whose plan works.
 - Contributions run until the tested age, or longer for a depot that keeps paying after an
-  early retirement ([altersvorsorgedepot.md](altersvorsorgedepot.md)). All other inputs
+  early retirement ([altersvorsorgedepot.md](altersvorsorgedepot.md)). For a bAV
+  they end at its payout start if that is earlier ([bav.md](bav.md#rules)). All other inputs
   stay as entered, also the start ages of pensions, payouts and part-time income. The
   early-retirement penalty of the state pension depends on its own start age.
 - Retiring at the end age means one month of living costs. If even that does not work,

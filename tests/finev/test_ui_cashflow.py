@@ -155,18 +155,18 @@ def test_every_source_has_its_color_in_both_schemes() -> None:
         assert f"{token}: " in light
         assert f"{token}: " in dark
 
-    funding = _funding({"from_cash": 1.0, "borrowed": 1.0, "from_bav": 1.0})
+    funding = _funding({"from_cash": 1.0, "borrowed": 1.0, "bav_payout": 1.0})
     series = funding_chart_options(funding, "EUR", EN)["series"]
     tokens = {one["name"]: one["colorToken"] for one in series}
     assert tokens == {
+        "bAV payout": "--series-1",
         "Cash": "--series-6",
-        "bAV capital": "--series-1",
         "Borrowed": "--borrowed",
         "Monthly withdrawal": "--ink",
     }
     # Borrowed money is also marked without color.
     striped = [one["name"] for one in series if "decal" in str(one)]
-    assert striped == ["bAV capital", "Borrowed"]
+    assert striped == ["Borrowed"]
 
 
 @pytest.mark.spec("FLOW-04")
@@ -182,7 +182,7 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     funding = _funding(
         {
             "state_pension": 1_000.0,
-            "bav_income": 200.0,
+            "bav_payout": 200.0,
             "from_etf": 900.0,
             "from_cash": 300.0,
             "borrowed": 100.0,
@@ -194,7 +194,7 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     assert breakdown_rows(funding, 67, "EUR", EN) == [
         SumRow("Monthly withdrawal", "2,500 EUR"),
         SumRow("State pension", "-1,000 EUR"),
-        SumRow("bAV income", "-200 EUR"),
+        SumRow("bAV payout", "-200 EUR"),
         SumRow("Needed from assets", "1,300 EUR", "total"),
         SumRow("ETF", "900 EUR", "part"),
         SumRow("Cash", "300 EUR", "part"),
@@ -213,7 +213,7 @@ def test_shown_breakdown_adds_up() -> None:
     rng = random.Random(7)
     for _ in range(200):
         year = {
-            source: rng.choice([0.0, rng.uniform(0, 900)])
+            source: rng.choice([0.0, rng.uniform(1, 900)])
             for source in SOURCES
         }
         rows = breakdown_rows(_funding(year), 67, "EUR", EN)
@@ -543,6 +543,23 @@ def test_popup_asks_once_for_an_asset(
         page.asset_rows[0]["notgroschen"] = True
         page.run_forecast()
         assert len(warnings()) == 2
+
+    built.run(check)
+
+
+@pytest.mark.spec("WDR-08")
+def test_popup_for_a_bav_payout_without_an_asset(built: _Page) -> None:
+    bav = STATE["assets"][0] | {
+        "type": "bAV",
+        "bav_strategy": "lump_sum",
+        "bav_retirement_age": 64,
+    }
+    built.save(assets=[bav], withdrawal={"monthly_withdrawal": 0.0})
+
+    def check(page: _WealthPage) -> None:
+        (warning,) = [text for text, kind in built.notes if kind == "warning"]
+        assert "From age 64" in warning
+        assert "create an ETF or Cash asset" in warning
 
     built.run(check)
 

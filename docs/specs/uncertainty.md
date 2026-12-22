@@ -15,9 +15,9 @@ means that the scenario uses the entered value.
 | Profile | Retirement age, monthly withdrawal, average inflation rate, debt interest rate |
 | State pension | Pension earned so far, annual income, salary increase, start age, pension adjustment |
 | ETF, Cash, bAV, Altersvorsorgedepot | Current value, annual gain, monthly contribution, contribution adaption |
-| ETF, Cash, bAV | Unrealized gains |
+| ETF, Cash | Unrealized gains |
 | Cash (Notgroschen) | Buffer amount, its yearly increase |
-| bAV | bAV retirement age, share transferred to ETFs |
+| bAV | bAV retirement age, payout end age (monthly payout only) |
 | Altersvorsorgedepot | Children, Kindergeld end age, marginal tax rate, payout start and end age, one-time payment share, payout and one-time payment tax rates |
 | Inheritance | Gross amount, age at receipt |
 | Investment | Amount, age, interest rate, monthly payment |
@@ -59,10 +59,10 @@ Every position of a slider is a valid input, given the scenario values of the ot
 | Kind | Positions |
 |---|---|
 | Age with legal limits | Whole years within the limits: state pension start 63 to 67, depot payout start 65 to 70 (`config.json`) |
-| Other age | Whole years, entered ± 10. Not above the end age for the retirement age, not below the legal minimum for the depot payout end (`config.json`), and a part-time income ends after it starts |
+| Other age | Whole years, entered ± 10. Not above the end age for the retirement age, not below the legal minimum for the depot payout end (`config.json`), and a part-time income or a monthly bAV payout ends after it starts |
 | Number of children | Whole numbers from 0 to entered + 3 |
 | Percentage | Entered ± 5 points in steps of 0.1, within the limits of the input (for example no negative debt interest, a depot tax rate of at most 99%) |
-| Share | The whole allowed range: ETF share 0 to 100% in steps of 5, one-time payment 0 to the legal maximum (`config.json`) in steps of 1 |
+| Share | The whole allowed range: one-time payment 0 to the legal maximum (`config.json`) in steps of 1 |
 | Amount | 0 to 2 × entered. The step is entered / 20, rounded to 1, 2 or 5 × 10ⁿ, counted from the entered value. Capped at legal maxima (depot contribution), unrealized gains stay at or below the current value, and an investment payment stays above the first month's interest |
 
 - The entered value is always a position. An empty input with a default (annual gain, tax

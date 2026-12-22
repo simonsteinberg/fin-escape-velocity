@@ -38,18 +38,17 @@ _RELATIVE_TOLERANCE = 1e-9
 SOURCE_COLOR_TOKENS = {
     "state_pension": "--series-7",
     "vbl_pension": "--series-8",
-    "bav_income": "--series-1",
+    "bav_payout": "--series-1",
     "part_time_income": "--series-2",
     "inheritance": "--series-3",
     "depot_payout": "--series-4",
     "from_etf": "--series-5",
     "from_cash": "--series-6",
-    "from_bav": "--series-1",
     "borrowed": "--borrowed",
 }
-#: Sources drawn with stripes: the capital of a bAV shares the color of its
-#: income, and borrowed money must not be told apart by its color alone.
-_STRIPED = ("from_bav", "borrowed")
+#: Sources drawn with stripes: borrowed money must not be told apart by its
+#: color alone.
+_STRIPED = ("borrowed",)
 
 
 @dataclass(frozen=True)

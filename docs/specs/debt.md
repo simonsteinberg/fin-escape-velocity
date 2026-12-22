@@ -29,14 +29,16 @@ balance weight and as far as the money goes. There is no switch.
 
 - **Order.** It runs after the month's contributions or living costs, and before the
   Notgroschen refill and the purchases and loan payments. Debt that a purchase or a
-  loan payment causes is therefore repaid from the following month on. Money from a
-  bAV transfer also arrives after this step and repays debt one month later.
-- **Never used:** a bAV (even past its retirement age), a Notgroschen (up to its
+  loan payment causes is therefore repaid from the following month on. A bAV or
+  depot payout arrives before this step and repays debt in its own month.
+- **Never used:** the balance of a bAV ([bav.md](bav.md#rules)), a Notgroschen (up to its
   [buffer amount](notgroschen.md#rules)) and an
   Altersvorsorgedepot. An investment loan is not overdraft debt and keeps its own
   repayment plan ([investments.md](investments.md#rules)).
 - **Tax.** The ETF is sold like for a withdrawal (`_sell_assets`): the sale is grossed
-  up, uses the yearly allowance and adds its tax to `taxes`.
+  up, uses the yearly allowance and adds its tax to `taxes`. A plan only borrows when
+  ETF and Cash are empty, and income repays debt first, so the sold shares are normally
+  new and without gains.
 - **Accounting.** Borrowing already put the spending into `net_cashflow`, so a
   repayment is an internal transfer, like the Notgroschen refill
   ([notgroschen.md](notgroschen.md#rules)). It lowers total wealth only by the tax.
@@ -85,7 +87,7 @@ the floor for any span where no rescue follows, including permanently once none 
   by balance weight, as far as they go. This happens
   after the contributions or living costs and before the Notgroschen refill, purchases
   and loan payments, so debt caused by a purchase is repaid from the next month on.
-- **DEBT-05** A repayment never takes money from a bAV (even past its retirement age), a
+- **DEBT-05** A repayment never takes money from the balance of a bAV, a
   Notgroschen (up to its buffer amount) or an Altersvorsorgedepot,
   and it leaves investment loans to their own
   repayment plan.

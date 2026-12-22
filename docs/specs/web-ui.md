@@ -38,7 +38,8 @@ system, with petrol in place of its indigo accent:
   columns hidden under it.
   Longer asset rows are split into groups: an Altersvorsorgedepot has the
   sub-headings "State subsidy" and "Payout phase", each with its own help icon,
-  smaller than the panel titles and set apart by a hairline. A part-time income has only
+  smaller than the panel titles and set apart by a hairline. A bAV has the sub-heading
+  "Payout phase" ([bav.md](bav.md#rules)). A part-time income has only
   its start age, end age and monthly income
   ([part-time-income.md](part-time-income.md#inputs-and-defaults)).
 

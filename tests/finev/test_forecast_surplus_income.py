@@ -12,12 +12,10 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from finev.config import get_config
 from finev.forecast import forecast_wealth
 from finev.models import (
     Asset,
     AssetType,
-    BAVStrategy,
     DepotPayoutOption,
     InvestmentKind,
     StatePension,
@@ -42,17 +40,6 @@ def _profile(**overrides: Any) -> UserProfile:
 def _asset(kind: AssetType, value: float = 0.0, **fields: Any) -> Asset:
     defaults: dict[str, Any] = {"name": kind.value, "annual_gain_rate": 0.0}
     return Asset(asset_type=kind, current_value=value, **(defaults | fields))
-
-
-def _bav(value: float, rate: float, **fields: Any) -> Asset:
-    return _asset(
-        AssetType.BAV,
-        value,
-        annual_gain_rate=rate,
-        bav_strategy=BAVStrategy.INCOME,
-        bav_retirement_age=67,
-        **fields,
-    )
 
 
 def _estate(amount: float, age: int) -> Asset:
@@ -234,59 +221,6 @@ def test_the_column_is_absent_without_such_income(pension: float) -> None:
         _profile(), [_asset(AssetType.CASH, 1_000)], _plan(2_000, pension)
     )
     assert UNINVESTED not in df
-
-
-@pytest.mark.spec("BAV-04", "BAV-02")
-def test_bav_income_pays_living_costs() -> None:
-    """Wealth follows a closed formula that uses no engine code.
-
-    Cash and bAV are drawn by weight and nothing else moves, so the bAV stays
-    a third of the wealth W. Each month: W -> W * (1 + g) - 1,000, where g is
-    a third of the monthly net gain rate.
-    """
-
-    def end_wealth(rate: float) -> float:
-        df = forecast_wealth(
-            _profile(),
-            [_asset(AssetType.CASH, 200_000), _bav(100_000, rate)],
-            _plan(1_000),
-        )
-        return float(df["total"].iloc[-1])
-
-    net = 1 - get_config().capital_gains_tax_rate
-    g = (1.05 ** (1 / 12) - 1) * net / 3
-    expected = (300_000 - 1_000 / g) * (1 + g) ** 36 + 1_000 / g
-
-    assert end_wealth(0.0) == pytest.approx(264_000)
-    assert end_wealth(0.05) == pytest.approx(expected)
-    assert expected > 273_000
-
-
-@pytest.mark.spec("BAV-04", "WDR-06")
-def test_bav_income_beyond_the_need_is_invested() -> None:
-    df = forecast_wealth(
-        _profile(),
-        [_asset(AssetType.ETF, 1_000), _bav(120_000, 0.12)],
-        _plan(100),
-    )
-    gain = 120_000 * (1.12 ** (1 / 12) - 1)
-    tax = gain * get_config().capital_gains_tax_rate
-    row = df.loc[1]
-    assert row["bAV"] == pytest.approx(120_000)
-    assert row["taxes"] == pytest.approx(tax)
-    assert row["ETF"] == pytest.approx(1_000 + gain - tax - 100)
-    assert row["net_cashflow"] == pytest.approx(gain - tax - 100)
-
-
-@pytest.mark.spec("BAV-04")
-def test_bav_pays_the_gain_of_the_balance_before_the_withdrawal() -> None:
-    df = forecast_wealth(_profile(), [_bav(120_000, 0.12)], _plan(5_000))
-    net_gain = (
-        120_000
-        * (1.12 ** (1 / 12) - 1)
-        * (1 - get_config().capital_gains_tax_rate)
-    )
-    assert df.loc[1, "bAV"] == pytest.approx(120_000 - (5_000 - net_gain))
 
 
 @pytest.mark.spec("INH-01")

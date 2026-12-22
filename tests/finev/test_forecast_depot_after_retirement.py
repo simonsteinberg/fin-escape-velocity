@@ -13,7 +13,6 @@ from finev.forecast import forecast_wealth
 from finev.models import (
     Asset,
     AssetType,
-    BAVStrategy,
     DepotPayoutOption,
     InvestmentKind,
     UserProfile,
@@ -246,12 +245,7 @@ def test_etf_sale_for_a_contribution_is_taxed_like_any_other() -> None:
 
 @pytest.mark.spec("AVD-02", "AVD-08")
 def test_only_etf_and_regular_cash_are_sold() -> None:
-    bav = _asset(
-        AssetType.BAV,
-        80_000,
-        bav_strategy=BAVStrategy.INCOME,
-        bav_retirement_age=60,
-    )
+    bav = _asset(AssetType.BAV, 80_000, bav_retirement_age=95)
     df = forecast_wealth(
         _profile(),
         [_depot(), bav, _buffer(10_000, 10_000), _etf(3_000), _cash(1_000)],

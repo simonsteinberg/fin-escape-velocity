@@ -102,11 +102,36 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Exactly this amount is protected. Everything above it is spent "
             "like other Cash. 0 keeps nothing."
         ),
-        "asset.bav_mode": "bAV mode",
-        "asset.bav_transfer": "Transfer to ETF/Cash",
-        "asset.bav_income": "Monthly gains income",
+        "asset.bav_payout": "Payout phase",
+        "asset.bav_payout_option": "Payout",
+        "asset.bav_monthly": "Monthly until {end}",
+        "asset.bav_lump_sum": "All at once",
         "asset.bav_retirement_age": "bAV retirement age",
-        "asset.etf_share": "ETF share (%)",
+        "asset.bav_payout_end_age": "Payout ends at age",
+        "asset.bav_payout_help": (
+            "The payout starts at the bAV retirement age, also if you retire "
+            "later. Monthly: the balance is divided by the months left until "
+            "the end age. This is recalculated every year, the rest keeps "
+            "earning, and nothing is left at the end age. All at once: the "
+            "whole balance is paid out in the first month. The payout covers "
+            "your monthly withdrawal first. The rest repays debt and is then "
+            "invested in your ETF (in Cash if you have no ETF). Nothing else "
+            "can use the bAV: living costs that nothing covers before the "
+            "payout are borrowed. The whole payout is taxed, not only the "
+            "gains: with {payout_tax}% monthly and {lump_tax}% all at once. "
+            "These rates are planning assumptions. The tax is too high if "
+            "you paid in from taxed income. Contributions to health and care "
+            "insurance on the payout are not included."
+        ),
+        "asset.bav_note_running": (
+            "The payout starts in the first month of the forecast, because "
+            "you have already reached the bAV retirement age."
+        ),
+        "asset.bav_note_ended": (
+            "You have already reached the end age, so the whole balance is "
+            "paid out at once in the first month of the forecast, with the "
+            "tax rate for that."
+        ),
         "asset.vbl_input": "Input",
         "asset.vbl_points_option": "Versorgungspunkte",
         "asset.vbl_euro_option": "Monthly pension (€)",
@@ -281,7 +306,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.help": (
             "One bar per year of age in retirement, as a monthly average "
             "after tax. The line is your monthly withdrawal with inflation. "
-            "Income is used first: state pension, VBLklassik, bAV income, "
+            "Income is used first: state pension, VBLklassik, bAV payout, "
             "part-time income, inheritance and Altersvorsorgedepot. Your "
             "assets pay the rest, and what they cannot pay is borrowed. The "
             "tax on an ETF sale is already taken off. Income that is not "
@@ -303,13 +328,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.target": "Monthly withdrawal",
         "cashflow.state_pension": "State pension",
         "cashflow.vbl_pension": "VBLklassik",
-        "cashflow.bav_income": "bAV income",
+        "cashflow.bav_payout": "bAV payout",
         "cashflow.part_time_income": "Part-time income",
         "cashflow.inheritance": "Inheritance",
         "cashflow.depot_payout": "Altersvorsorgedepot",
         "cashflow.from_etf": "ETF",
         "cashflow.from_cash": "Cash",
-        "cashflow.from_bav": "bAV capital",
         "cashflow.borrowed": "Borrowed",
         "cashflow.need": "Needed from assets",
         "cashflow.breakdown": "Living costs per month",
@@ -336,9 +360,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.change_depot_subsidy": "State subsidy",
         "cashflow.change_growth": "Growth",
         "cashflow.change_living_costs": "Living costs from assets or borrowed",
+        "cashflow.change_bav_payout": "Living costs from the bAV payout",
         "cashflow.change_depot_payout": (
             "Living costs from the Altersvorsorgedepot"
         ),
+        "cashflow.change_uninvested_payout": "bAV payout, not invested",
         "cashflow.change_purchases": "Purchases (full price)",
         "cashflow.change_taxes_on_assets": "Taxes on sales and payouts",
         "cashflow.change_loan_interest": "Loan interest",
@@ -376,7 +402,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "then. The first answer uses the withdrawal you entered, the "
             "second the retirement age you entered, in today's money and "
             "rounded down to the nearest 10. Contributions run until the "
-            "tested age. All other inputs stay the same, also the start ages "
+            "tested age, for a bAV at most until its payout starts. All "
+            "other inputs stay the same, also the start ages "
             "of pensions. Debt from a purchase counts only if it leaves too "
             "little to live on. The buffer amount of a "
             "Notgroschen is never spent. This is no "
@@ -557,11 +584,39 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Genau dieser Betrag ist geschützt. Alles darüber wird wie "
             "anderes Cash ausgegeben. Bei 0 bleibt nichts erhalten."
         ),
-        "asset.bav_mode": "bAV-Modus",
-        "asset.bav_transfer": "Übertrag auf ETF/Cash",
-        "asset.bav_income": "Monatliche Gewinnausschüttung",
+        "asset.bav_payout": "Auszahlungsphase",
+        "asset.bav_payout_option": "Auszahlung",
+        "asset.bav_monthly": "Monatlich bis {end}",
+        "asset.bav_lump_sum": "Alles auf einmal",
         "asset.bav_retirement_age": "bAV-Renteneintrittsalter",
-        "asset.etf_share": "ETF-Anteil (%)",
+        "asset.bav_payout_end_age": "Auszahlung bis Alter",
+        "asset.bav_payout_help": (
+            "Die Auszahlung beginnt mit dem bAV-Renteneintrittsalter, auch "
+            "wenn du später in Rente gehst. Monatlich: Das Guthaben wird "
+            "durch die Monate bis zum Endalter geteilt. Das wird jedes Jahr "
+            "neu berechnet, der Rest erwirtschaftet weiter Rendite, und beim "
+            "Endalter ist nichts mehr übrig. Alles auf einmal: Das ganze "
+            "Guthaben wird im ersten Monat ausgezahlt. Die Auszahlung deckt "
+            "zuerst deine monatliche Entnahme. Der Rest tilgt Schulden und "
+            "wird dann in deinem ETF angelegt (ohne ETF in Cash). Nichts "
+            "anderes kann die bAV nutzen: Lebenshaltungskosten, die vor der "
+            "Auszahlung nichts deckt, werden geliehen. Die ganze Auszahlung "
+            "wird versteuert, nicht nur die Gewinne: mit {payout_tax} % bei "
+            "monatlicher und {lump_tax} % bei einmaliger Auszahlung. Diese "
+            "Sätze sind Planungsannahmen. Die Steuer ist zu hoch, wenn du "
+            "aus versteuertem Einkommen eingezahlt hast. Beiträge zur "
+            "Kranken- und Pflegeversicherung auf die Auszahlung sind nicht "
+            "enthalten."
+        ),
+        "asset.bav_note_running": (
+            "Die Auszahlung beginnt im ersten Monat der Prognose, weil du das "
+            "bAV-Renteneintrittsalter schon erreicht hast."
+        ),
+        "asset.bav_note_ended": (
+            "Du hast das Endalter schon erreicht. Deshalb wird das ganze "
+            "Guthaben im ersten Monat der Prognose auf einmal ausgezahlt, "
+            "mit dem Steuersatz dafür."
+        ),
         "asset.vbl_input": "Eingabe",
         "asset.vbl_points_option": "Versorgungspunkte",
         "asset.vbl_euro_option": "Monatsrente (€)",
@@ -745,7 +800,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Ein Balken je Lebensjahr in der Rente, als Monatsdurchschnitt "
             "nach Steuern. Die Linie ist deine monatliche Entnahme mit "
             "Inflation. Zuerst zählen Einkünfte: gesetzliche Rente, "
-            "VBLklassik, bAV-Rente, Teilzeiteinkommen, Erbschaft und "
+            "VBLklassik, bAV-Auszahlung, Teilzeiteinkommen, Erbschaft und "
             "Altersvorsorgedepot. Den Rest zahlt dein Vermögen, und was es "
             "nicht zahlen kann, wird geliehen. Die Steuer auf einen "
             "ETF-Verkauf ist schon abgezogen. Nicht benötigte Einkünfte "
@@ -768,13 +823,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.target": "Monatliche Entnahme",
         "cashflow.state_pension": "Gesetzliche Rente",
         "cashflow.vbl_pension": "VBLklassik",
-        "cashflow.bav_income": "bAV-Rente",
+        "cashflow.bav_payout": "bAV-Auszahlung",
         "cashflow.part_time_income": "Teilzeiteinkommen",
         "cashflow.inheritance": "Erbschaft",
         "cashflow.depot_payout": "Altersvorsorgedepot",
         "cashflow.from_etf": "ETF",
         "cashflow.from_cash": "Cash",
-        "cashflow.from_bav": "bAV-Kapital",
         "cashflow.borrowed": "Geliehen",
         "cashflow.need": "Bedarf aus dem Vermögen",
         "cashflow.breakdown": "Lebensunterhalt pro Monat",
@@ -811,8 +865,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.change_living_costs": (
             "Lebensunterhalt aus Vermögen oder geliehen"
         ),
+        "cashflow.change_bav_payout": (
+            "Lebensunterhalt aus der bAV-Auszahlung"
+        ),
         "cashflow.change_depot_payout": (
             "Lebensunterhalt aus dem Altersvorsorgedepot"
+        ),
+        "cashflow.change_uninvested_payout": (
+            "bAV-Auszahlung, nicht angelegt"
         ),
         "cashflow.change_purchases": "Anschaffungen (voller Preis)",
         "cashflow.change_taxes_on_assets": (
@@ -855,13 +915,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "aufgebraucht sein. Die erste Antwort nutzt deine eingegebene "
             "Entnahme, die zweite dein eingegebenes Renteneintrittsalter, in "
             "heutigem Geld und auf 10 abgerundet. Eingezahlt wird bis zum "
-            "geprüften Alter. Alles andere bleibt gleich, auch das "
+            "geprüften Alter, in eine bAV höchstens bis zur Auszahlung. "
+            "Alles andere bleibt gleich, auch das "
             "Startalter von Renten. Schulden aus einer Anschaffung zählen "
             "nur, wenn zu wenig zum Leben bleibt. Der Pufferbetrag eines "
             "Notgroschens bleibt unberührt. Das ist kein Versprechen: Renditen schwanken, und "
             "frühe Verluste schaden am meisten. Ändert ein Schieberegler "
             "einen Satz, zeigt jede Antwort nach einem Schrägstrich auch das "
-            "Szenario, blass und mit dem Unterschied zu deinen Eingaben."
+            "Szenario mit dem Unterschied."
         ),
         # Forecast table columns
         "table.year": "Jahr",

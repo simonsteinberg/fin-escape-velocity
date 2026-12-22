@@ -226,10 +226,9 @@ def test_refill_moves_the_contribution_and_stops_at_the_amount() -> None:
     assets = [
         _asset(AssetType.ETF, 50_000),
         _asset(AssetType.CASH, 50_000),
-        _asset(AssetType.BAV, 50_000, bav_retirement_age=50),
+        _asset(AssetType.BAV, 50_000, bav_retirement_age=90),
         _buffer(9_000, 10_000, 400),
     ]
-    assets[2] = replace(assets[2], bav_strategy="income")
 
     result = _run(assets)
 
@@ -365,10 +364,10 @@ def test_random_plans_never_draw_below_the_amount(
 ) -> None:
     before_growth: list[float] = []
 
-    def spy(params: Any, state: Any, frozen: set[int]) -> None:
+    def spy(params: Any, state: Any) -> None:
         ((index, _),) = params.notgroschen_indices
         before_growth.append(state.balances[index])
-        _apply_growth(params, state, frozen)
+        _apply_growth(params, state)
 
     monkeypatch.setattr("finev.forecast._apply_growth", spy)
     rng = random.Random(3)

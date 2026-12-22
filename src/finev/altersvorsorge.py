@@ -332,6 +332,35 @@ def monthly_payout(balance: float, remaining_months: int) -> float:
     return balance / remaining_months
 
 
+def plan_instalment(
+    balance: float,
+    age_months: int,
+    start: int,
+    end: int,
+    fixed: float | None,
+) -> tuple[float, float]:
+    """Return one month of a payout plan that uses up a balance.
+
+    The instalment is fixed at the start and reviewed every twelve months. The
+    last one pays out whatever is left, so the plan ends at exactly zero. An
+    Altersvorsorgedepot and a bAV with monthly payouts share this plan.
+
+    Args:
+        balance: Capital left before this payout.
+        age_months: Age in months, from ``start`` to the month before ``end``.
+        start: Age in months of the first payout.
+        end: Age in months at which the plan is used up.
+        fixed: The instalment fixed at the last review, if any.
+
+    Returns:
+        The instalment that is fixed now, and the gross payout of this month.
+    """
+    remaining_months = end - age_months
+    if fixed is None or (age_months - start) % 12 == 0:
+        fixed = monthly_payout(balance, remaining_months)
+    return fixed, balance if remaining_months == 1 else min(fixed, balance)
+
+
 @dataclass
 class DepotLedger:
     """What the depot must remember between months besides its balance.

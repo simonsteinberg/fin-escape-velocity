@@ -29,6 +29,9 @@ A Cash row marked as a Notgroschen that was saved before the buffer amount exist
 loads with its current balance as the amount
 ([notgroschen.md](notgroschen.md#inputs-and-defaults)).
 
+A bAV row saved with one of the old strategies loads with the matching payout option, in
+the autosaved state and in profiles ([bav.md](bav.md#rules)).
+
 A state without any asset is valid: the inputs load and the forecast says that it
 needs at least one asset. Values too large to calculate with give an error
 message.

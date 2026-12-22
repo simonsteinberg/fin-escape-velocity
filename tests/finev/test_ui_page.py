@@ -229,7 +229,7 @@ def test_toggle_vbl_still_working_rerenders(page: _WealthPage) -> None:
 
 def test_invalid_enum_value_is_coerced(page: _WealthPage) -> None:
     page.update_asset_row(0, "bav_strategy", "bogus")
-    assert page.asset_rows[0]["bav_strategy"] == BAVStrategy.TRANSFER.value
+    assert page.asset_rows[0]["bav_strategy"] == BAVStrategy.LUMP_SUM.value
     assert _calls(page) == ["render", "immediate"]
 
 
