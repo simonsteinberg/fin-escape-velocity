@@ -13,13 +13,20 @@ version is retired.
 ### Added
 
 - A Notgroschen has a buffer amount, and exactly this amount is protected: 0 keeps nothing, and 25,000 keeps 25,000. What the account holds above it is spent like other Cash. In retirement a shortfall is refilled from the ETFs at the last monthly contribution. The amount is fixed or grows at a yearly rate from today on.
+- "Who pays for my living costs?": a chart with one bar per year of retirement shows how much comes from the state pension, VBLklassik, bAV, part-time income, inheritance, Altersvorsorgedepot, ETF, Cash and borrowed money, after tax. A switch shows it in today's money. A click on a bar or the select box shows the calculation of that year.
+- A yearly check explains how the total changes from the start to the end of a year (contributions, growth, living costs, taxes and so on) and shows any difference.
+- A pop-up warning when income has no ETF or Cash asset to go to. The CSV export then has the column `uninvested_income`.
 
 ### Changed
 
 - **Breaking:** a Notgroschen no longer protects the whole account. Saved states and profiles without a buffer amount load with the current Cash balance as the amount, so contributions and interest above it become spendable. The example scenario protects 15,000 and now spends the interest above it, which changes its results slightly. The inflation switch now raises the buffer amount; it no longer tops up the whole balance from the other assets. In Python, an `Asset` with `notgroschen=True` protects nothing until `notgroschen_target` is set.
+- Income that a retirement month does not need, monthly or one-time, now repays debt and is then invested in the ETFs, or in Cash without an ETF. An inheritance and the one-time payment of an Altersvorsorgedepot in retirement first pay the living costs of that month.
+- The yearly table shows net cashflow and taxes as sums over the year ("p.a."), not as the values of the birthday month. A one-time purchase no longer looks like a monthly payment.
 
 ### Fixed
 
+- The income of a bAV with the income strategy was taxed but never reached the plan. It now pays for the living costs, and the rest is invested. Plans with such a bAV end with more wealth.
+- A state or VBLklassik pension above the monthly withdrawal was lost. The surplus is now invested.
 - A button in an asset row, such as "Include in forecast" or "Delete asset", no longer makes the inputs panel jump up to the profile.
 
 ## [0.11.0] - 2026-12-21

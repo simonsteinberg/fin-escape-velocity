@@ -80,7 +80,7 @@ def test_golden_bav_income_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=2000.0)
     )
-    assert _signature(result) == ("6a9778de42582e5f", 721)
+    assert _signature(result) == ("03fa6ece68a121c4", 721)
 
 
 def test_golden_inheritance_and_pension_scenario() -> None:
@@ -106,7 +106,7 @@ def test_golden_inheritance_and_pension_scenario() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("a588bf14e9c7846a", 721)
+    assert _signature(result) == ("16b31220bc7bf8f0", 721)
 
 
 def test_golden_inactive_asset_and_fractional_start_age() -> None:

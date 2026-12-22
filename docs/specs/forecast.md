@@ -83,9 +83,10 @@ persisted cache, so it can be re-activated to compare scenarios.
 |---|---|
 | `month_index` | 0-based month from forecast start. |
 | `age_years`, `age_months` | User age at that row. |
-| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. Of a part-time income in retirement only the part beyond the living costs appears ([part-time-income.md](part-time-income.md#rules)). |
+| `net_cashflow` | Net received (−)/contributed (+) that month, after taxes. Of the payouts of an Altersvorsorgedepot only the part spent on the withdrawal need appears, since the rest moves between the user's own assets. Of the pensions, a bAV income, a part-time income and an inheritance in retirement, only the part beyond the living costs appears ([withdrawals.md](withdrawals.md#surplus-income)). |
 | `taxes` | Total tax deducted that month (ETF + bAV + inheritance + Altersvorsorgedepot payouts). VBL/state pension tax is reflected via the reduced net withdrawal, not this column. |
 | `depot_subsidy` | Allowances and tax refund of an Altersvorsorgedepot in the month they are credited ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). Only present while such a depot is active, so other scenarios keep their columns. |
+| `uninvested_income` | Surplus income of the month that no ETF or regular Cash asset could receive ([withdrawals.md](withdrawals.md#surplus-income)). Only present if there is any. |
 | *per-asset* | Balance for each balance-holding asset (column = asset name); inheritance, VBLklassik, investments and part-time income hold no balance and have no column. |
 | `total` | Sum of all balance-holding asset balances, minus any outstanding debt and any unpaid investment loan ([investments.md](investments.md#rules)). The debt part is floored at the Privatinsolvenz threshold ([debt.md](debt.md#rules)); a running investment loan can take the reported total below it. |
 
@@ -100,14 +101,20 @@ output:
   by age rather than by month offset keeps each row's value at exactly the age
   it is labelled with when the forecast starts mid-year (e.g. at 25y1m the
   next row is age 26, eleven months later, not 26y1m). `year_index` counts
-  age-years since the first row. `depot_subsidy` arrives in one month of the year
-  that depends on the forecast start, so its column holds the sum over the twelve
-  months up to the row ("State subsidy p.a."). When the contributions stop, the
+  age-years since the first row. The balances are those of the sampled month.
+  `net_cashflow`, `taxes` and `depot_subsidy` hold the **sum over the twelve months up
+  to the row** ("Net Cashflow p.a.", "Taxes p.a.", "State subsidy p.a."), or over fewer
+  months at the start. The sampled month alone would show the full price of a one-time
+  purchase as a monthly value, because a purchase falls on a birthday month. The subsidy
+  arrives in one month of the year that depends on the forecast start. When the contributions stop, the
   short last contribution year can fall into the same twelve months as the full one
   before it and adds to it. The column is not plotted.
 - `cli.summarize_yearly` groups by `age_years` and takes the **last** month of
   each age-year, so its rows are end-of-age-year balances. Net cashflow, taxes
   and `depot_subsidy` (if present) are summed over the age-year.
+
+`explain_forecast()` returns the same frame together with the cashflows behind it
+([cashflow.md](cashflow.md)).
 
 ## Requirements
 
@@ -124,3 +131,6 @@ output:
   precedence.
 - **FCST-07** Deactivating an asset excludes it from contributions/allocation/transfers
   while preserving its row and persisted config; reactivation restores it.
+- **FCST-08** In the yearly table, net cashflow and taxes are the sums of the twelve
+  months up to the row and are labelled "p.a.", in English and German. The CSV export
+  stays monthly.

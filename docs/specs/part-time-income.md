@@ -30,11 +30,13 @@ overlap.
 
 **In retirement** (`_apply_withdrawal`):
 
-1. The net pensions lower the withdrawal need.
-2. The part-time income covers what the pensions leave open.
-3. The payout of an Altersvorsorgedepot covers what the income leaves open.
-4. What is left of the income and of the payout repays debt. The rest goes to the ETF
-   assets by balance weight, or to Cash if there is no ETF (`_credit_to_portfolio`).
+1. The net pensions and the net bAV income lower the withdrawal need.
+2. The part-time income covers what they leave open.
+3. An inheritance, then the payout of an Altersvorsorgedepot, cover what the income
+   leaves open.
+4. What is left of any income ([withdrawals.md](withdrawals.md#surplus-income))
+   repays debt. The rest goes to the ETF assets by balance weight, or to Cash if there
+   is no ETF (`_credit_to_portfolio`).
 
 **Before retirement** the whole amount is invested like a pension that starts before
 retirement ([contributions.md](contributions.md#rules)): in the ETF with the highest gain
@@ -79,9 +81,10 @@ Example without growth, inflation and tax: living costs of 2,000 EUR, a net pens
 - **JOB-02** The amount is in today's money and rises with the average inflation rate
   like the withdrawal target. In the scenario of the total, it follows the
   scenario inflation rate ([uncertainty.md](uncertainty.md#calculation)).
-- **JOB-03** In retirement the income covers the living costs that the net pensions leave
-  open, before an Altersvorsorgedepot payout and the assets do. What is left repays debt,
-  then goes to the ETF assets by balance weight, or to Cash if there is no ETF.
+- **JOB-03** In retirement the income covers the living costs that the net pensions and
+  the net bAV income leave open, before an Altersvorsorgedepot payout and the assets do.
+  What is left repays debt, then goes to the ETF assets by balance weight, or to Cash if
+  there is no ETF.
 - **JOB-04** Before retirement the whole income goes to the asset that also receives a
   pension starting before retirement.
 - **JOB-05** Several incomes add up, also when they overlap. An inactive income has no

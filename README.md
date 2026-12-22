@@ -64,6 +64,11 @@ Above the chart, "When can I retire?" shows the earliest retirement age and the
 highest monthly withdrawal at which you never borrow money for living costs. The
 rule is in [docs/specs/retirement-finder.md](docs/specs/retirement-finder.md).
 
+Below the chart, "Who pays for my living costs?" shows for each year of retirement how
+much comes from the state pension, other income, ETF, Cash, bAV or borrowed money. Choose
+a year to see its calculation, and a check that explains how the total changed in that
+year. The rules are in [docs/specs/cashflow.md](docs/specs/cashflow.md).
+
 To customize the console defaults, edit `src/finev/cli.py`.
 
 ## Disclaimer
@@ -120,11 +125,13 @@ mise run setup-repo -- workflow_engine
 ## Code layout
 - `cli.py`: Console entrypoint and default scenario.
 - `forecast.py`: Forecast engine and validation logic.
+- `cashflow.py`: Who pays for the living costs, and the yearly check of the total.
 - `pension.py`: Pure DRV state-pension estimate helpers (display-only).
 - `models.py`: Domain models and defaults.
 - `config.py`: Loads and validates `config.json` tax parameters.
 - `ui_state.py`: Pure UI state — defaults, persistence, coercion, row→Asset.
 - `ui_view.py`: Pure UI presentation helpers (formatting, chart, display frame).
+- `ui_cashflow.py`: Pure presentation helpers for the living costs and the check.
 - `ui.py`: NiceGUI page composition.
 - `app.py`: NiceGUI server entrypoint.
 

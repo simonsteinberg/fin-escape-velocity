@@ -128,7 +128,85 @@ def test_yearly_subsidy_does_not_depend_on_the_start_month(
     assert yearly.loc[42:66, "depot_subsidy"].tolist() == pytest.approx(
         [540 + 496.854] * 25
     )
-    assert set(yearly.loc[42:66, "net_cashflow"]) == {150.0}
+    assert set(yearly.loc[42:66, "net_cashflow"]) == {12 * 150.0}
+
+
+@pytest.mark.spec("FCST-08")
+def test_yearly_cashflow_and_taxes_are_sums_up_to_the_row() -> None:
+    # Start at 60 years 9 months: 61 has the sum of three months. The car is
+    # bought in the month of the 62nd birthday, the estate is taxed at 63.
+    df = forecast_wealth(
+        UserProfile(
+            current_age_years=60,
+            current_age_months=9,
+            retirement_age=65,
+            end_age=65,
+        ),
+        [
+            Asset(
+                "Cash",
+                AssetType.CASH,
+                50_000,
+                annual_gain_rate=0.0,
+                monthly_contribution=100,
+            ),
+            Asset(
+                "Car",
+                AssetType.INVESTMENT,
+                0,
+                investment_amount=20_000,
+                investment_age=62,
+            ),
+            Asset(
+                "Estate",
+                AssetType.INHERITANCE,
+                0,
+                inheritance_gross_amount=500_000,
+                inheritance_age=63,
+            ),
+        ],
+    )
+    yearly = yearly_display_frame(df).set_index("age_years")
+
+    assert yearly["net_cashflow"].tolist() == pytest.approx(
+        [0, 300, 1_200 - 20_000, 1_200 + 489_000, 1_200, 1_100]
+    )
+    assert yearly["taxes"].tolist() == pytest.approx([0, 0, 0, 11_000, 0, 0])
+    # The balances stay those of the birthday month.
+    assert yearly.loc[62, "Cash"] == pytest.approx(31_500)
+    # The export keeps the monthly values.
+    month = forecast_csv(df).splitlines()[1 + 3 + 12].split(",")
+    assert month[:4] == ["15", "62", "0", "-19900"]
+
+
+@pytest.mark.spec("FCST-08")
+def test_yearly_taxes_include_the_months_between_the_birthdays() -> None:
+    df = pd.DataFrame(
+        {
+            "month_index": range(25),
+            "age_years": [60 + month // 12 for month in range(25)],
+            "age_months": [month % 12 for month in range(25)],
+            "net_cashflow": 0.0,
+            "taxes": [0.0] + [10.0] * 11 + [1.0] + [20.0] * 11 + [2.0],
+            "total": 0.0,
+        }
+    )
+    assert yearly_display_frame(df)["taxes"].tolist() == [0, 111, 222]
+
+
+@pytest.mark.parametrize(
+    ("language", "labels"),
+    [
+        ("en", ["Net Cashflow p.a.", "Taxes p.a."]),
+        ("de", ["Netto-Cashflow p. a.", "Steuern p. a."]),
+    ],
+)
+@pytest.mark.spec("FCST-08")
+def test_yearly_sums_are_labelled_per_year(
+    language: str, labels: list[str]
+) -> None:
+    columns = forecast_table_columns(["total"], make_translator(language))
+    assert [c["label"] for c in columns[2:4]] == labels
 
 
 def test_forecast_table_columns_translates_fixed_labels() -> None:
@@ -138,7 +216,7 @@ def test_forecast_table_columns_translates_fixed_labels() -> None:
     labels = {c["name"]: c["label"] for c in columns}
     # Fixed columns are localized; per-asset value columns keep their names.
     assert labels["year_index"] == "Jahr"
-    assert labels["net_cashflow"] == "Netto-Cashflow mtl."
+    assert labels["net_cashflow"] == "Netto-Cashflow p. a."
     assert labels["ETF"] == "ETF"
     assert labels["total"] == "total"
 

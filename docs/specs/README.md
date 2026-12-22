@@ -12,6 +12,7 @@ files start from the [spec template](../templates/spec.md).
 | [Contributions](contributions.md) | `CONT` | Monthly contributions before retirement and their annual adaption. |
 | [ETF and capital-gains tax](etf-and-tax.md) | `TAX` | Capital-gains tax on ETF withdrawals and the cost basis. |
 | [Withdrawals](withdrawals.md) | `WDR` | The monthly withdrawal target in retirement and how the assets pay for it. |
+| [Living costs and yearly check](cashflow.md) | `FLOW` | Who pays for the living costs in each year, and what changes the wealth of a year. |
 | [State pension](state-pension.md) | `PENS` | The statutory state pension (DRV). |
 | [bAV (occupational pension)](bav.md) | `BAV` | Transfer and payout of an occupational pension. |
 | [VBLklassik pension](vblklassik.md) | `VBL` | The VBLklassik occupational pension of the public sector. |

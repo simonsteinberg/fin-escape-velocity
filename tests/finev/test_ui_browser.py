@@ -788,10 +788,10 @@ def test_tooltip_names_the_scenario_with_the_total(
     )
     page.set_viewport_size({"width": width, "height": 900})
     page.wait_for_timeout(300)
-    box = page.locator(".fev-chart").bounding_box()
+    box = page.locator(".fev-chart").first.bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + 250)
-    tooltip = page.locator(".fev-chart > div").last
+    tooltip = page.locator(".fev-chart").first.locator("> div").last
     expect(tooltip).to_contain_text(joint)
 
     text = tooltip.inner_text()
@@ -1259,3 +1259,123 @@ def test_buttons_in_the_inputs_keep_the_scroll_position(
     assert page.evaluate("window.jumps") == []
     assert page.evaluate(_INPUTS_TOP_JS) == before
     page.close()
+
+
+#: Reads the colors of the living-costs chart next to the active tokens.
+_SOURCE_COLORS_JS = """() => {
+  const element = document.querySelectorAll(".fev-chart")[1];
+  const { series, legend } = getElement(element).chart.getOption();
+  const style = getComputedStyle(document.body);
+  const token = (name) => style.getPropertyValue(name).trim();
+  return {
+    names: series.map((one) => one.name),
+    actual: series.map((one) => one.itemStyle.color),
+    expected: series.map((one) => token(one.colorToken)),
+    selected: legend[0].selected,
+  };
+}"""
+
+_COSTS_STATE: dict[str, Any] = {
+    "assets": [
+        new_asset_row()
+        | {"name": "Savings", "type": "Cash", "current_value": 60_000.0}
+    ],
+    "profile": {"current_age_years": 60, "retirement_age": 62, "end_age": 80},
+    "withdrawal": {
+        "monthly_withdrawal": 1_000.0,
+        "state_pension_current_monthly_amount": 500.0,
+    },
+}
+
+
+@pytest.mark.spec("FLOW-04", "FLOW-10")
+def test_living_costs_chart_keeps_the_colors_of_its_sources(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open_state(browser, app_url, tmp_path / "state.json", _COSTS_STATE)
+
+    def check(dark: bool) -> dict[str, Any]:
+        _assert_chart_matches_scheme(page, dark=dark)
+        colors: dict[str, Any] = page.evaluate(_SOURCE_COLORS_JS)
+        assert colors["actual"] == colors["expected"]
+        assert all(colors["expected"])
+        return colors
+
+    dark = check(dark=True)
+    assert dark["names"] == [
+        "State pension",
+        "Cash",
+        "Borrowed",
+        "Monthly withdrawal",
+    ]
+    page.emulate_media(color_scheme="light")
+    light = check(dark=False)
+    assert light["actual"] != dark["actual"]
+
+    # Another set of sources replaces the chart options; the colors stay.
+    withdrawal = page.get_by_label("Monthly withdrawal", exact=True)
+    withdrawal.fill("600")
+    withdrawal.press("Enter")
+    page.wait_for_timeout(500)
+    fewer = check(dark=False)
+    assert "Borrowed" not in fewer["names"]
+    colors = dict(zip(light["names"], light["actual"], strict=True))
+    for name, color in zip(fewer["names"], fewer["actual"], strict=True):
+        assert color == colors[name]
+
+
+@pytest.mark.parametrize("width", [390, 1600])
+@pytest.mark.spec("FLOW-07")
+def test_a_click_on_a_bar_shows_its_year(
+    browser: Browser, app_url: str, tmp_path: Path, width: int
+) -> None:
+    (tmp_path / "state.json").write_text(json.dumps(_COSTS_STATE))
+    page = _open(browser, app_url, width)
+    chart = page.locator(".fev-chart").nth(1)
+    chart.scroll_into_view_if_needed()
+    page.wait_for_timeout(1200)  # the entry animation of the bars
+    x, y = page.evaluate("""() => {
+      const chart = getElement(document.querySelectorAll(".fev-chart")[1])
+        .chart;
+      return chart.convertToPixel("grid", ["70", 200]);
+    }""")
+    chart.click(position={"x": x, "y": y})
+    expect(page.get_by_text("Total at 70 years, 11 months")).to_be_visible()
+    expect(page.locator(".fev-tip")).to_contain_text("Age 70")
+    expect(page.locator(".fev-tip")).to_contain_text("State pension")
+
+    # The select box does the same with the keyboard.
+    page.get_by_role("combobox", name="Year in detail").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Total at 71 years, 11 months")).to_be_visible()
+    overflow = page.evaluate(
+        "document.documentElement.scrollWidth - innerWidth"
+    )
+    assert overflow <= 0
+
+
+@pytest.mark.spec("FLOW-06")
+def test_a_hidden_chart_appears_when_there_is_something_to_show(
+    browser: Browser, app_url: str, tmp_path: Path
+) -> None:
+    page = _open_state(
+        browser,
+        app_url,
+        tmp_path / "state.json",
+        _COSTS_STATE | {"withdrawal": {"monthly_withdrawal": 0.0}},
+    )
+    chart = page.locator(".fev-chart").nth(1)
+    expect(page.get_by_text("the monthly withdrawal is 0.")).to_be_visible()
+    expect(chart).to_be_hidden()
+
+    withdrawal = page.get_by_label("Monthly withdrawal", exact=True)
+    withdrawal.fill("600")
+    withdrawal.press("Enter")
+    expect(chart).to_be_visible()
+    page.wait_for_timeout(500)
+    size = chart.locator("canvas").bounding_box()
+    assert size is not None and size["width"] > 300 and size["height"] > 300
+    colors = page.evaluate(_SOURCE_COLORS_JS)
+    assert colors["actual"] == colors["expected"]

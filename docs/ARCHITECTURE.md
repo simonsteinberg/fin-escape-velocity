@@ -9,11 +9,14 @@ table is in [CLAUDE.md](../CLAUDE.md#modules).
 with an immutable `_EngineParams`. The order matters: a step sees what the earlier ones
 left. Check it against `forecast_wealth` before you change it.
 
-1. `_apply_inheritance`: credit net inheritance proceeds due this month.
+1. `_receive_inheritance`: tax an inheritance due this month. Before retirement its net
+   proceeds are credited here; in retirement step 2 uses them.
 2. `_apply_contributions` and `_apply_pre_retirement_income` (pensions and part-time
    income) *(before retirement)*; `_settle_depot_year` and `_apply_depot_payout` for an
-   Altersvorsorgedepot (both phases); `_apply_withdrawal` *(in retirement)*, which uses
-   the pensions, part-time income and depot payout first. An Altersvorsorgedepot
+   Altersvorsorgedepot (both phases); `_apply_bav_income` *(in retirement)*: the monthly
+   gains of an INCOME bAV (freezes its principal); `_apply_withdrawal` *(in retirement)*,
+   which uses all income of the month first and credits the surplus
+   ([withdrawals.md](specs/withdrawals.md#surplus-income)). An Altersvorsorgedepot
    contribution after retirement and its year settlement run after step 5 instead
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
 3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash,
@@ -26,9 +29,8 @@ left. Check it against `forecast_wealth` before you change it.
    investment loan. Debt caused here is repaid from the next month on.
 6. `_apply_bav_transfer`: move an in-window slice of each TRANSFER bAV to ETF/Cash. The
    money arrives after step 3, so it repays debt one month later.
-7. `_apply_bav_income`: pay out monthly gains from INCOME bAV (freezes its principal).
-8. `_apply_growth`: compound each balance by its monthly rate (frozen assets skipped).
-9. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
+7. `_apply_growth`: compound each balance by its monthly rate (frozen assets skipped).
+8. `_apply_debt_interest`, then `_apply_insolvency_floor`: compound the remaining debt
    and cap it ([debt.md](specs/debt.md#rules)). Capping the carried state, not only
    the output row, is what stops a capped debt from compounding.
 
@@ -45,7 +47,20 @@ left. Check it against `forecast_wealth` before you change it.
 - `_repay_debt` and the depot contribution after retirement never borrow. They use
   `_move_out_of_etf_and_cash`, which sells through `_sell_assets` and books the sale as
   an internal transfer (no `net_cashflow`, only the tax lowers wealth).
-- `_credit_to_portfolio` invests income that comes from outside the portfolio.
+- `_credit_to_portfolio` is the one place that hands money to the user: it repays debt
+  and invests the rest. It returns what it could not place, so that the caller reports
+  it as uninvested instead of losing it.
+- Every step books what it moves into `state.flows` (`cashflow.MonthFlows`). A new step
+  or a new kind of payment needs its booking there, or the check of
+  [cashflow.md](specs/cashflow.md#rules) fails. Book the amount where the money moves
+  and never derive it from the change of the total.
+
+### Two ways to run it
+
+`forecast_wealth()` returns the wealth frame. `explain_forecast()` returns the same
+frame plus the monthly cashflows, both from one simulation. The retirement search and
+`forecast_wealth()` run without the records (`records_flows=False`), which keeps them
+almost as fast as before (5 to 8% slower, about 20 ms per search).
 
 ## Extension rules
 

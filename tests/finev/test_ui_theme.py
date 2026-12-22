@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from finev.ui_cashflow import SOURCE_COLOR_TOKENS
 from finev.ui_view import SERIES_COLOR_COUNT, frame_js, theme_css
 
 #: The petrol the app has always used for its light-mode brand surfaces.
@@ -121,6 +122,7 @@ def test_every_token_is_defined_and_used() -> None:
     used = set(re.findall(r"var\((--[\w-]+)\)", css))
     script = frame_js()
     used |= set(re.findall(r'token\("(--[\w-]+)"\)', script))
+    used |= set(SOURCE_COLOR_TOKENS.values())
     assert "--series-${n}" in script
     used |= {f"--series-{n}" for n in range(1, SERIES_COLOR_COUNT + 1)}
 
