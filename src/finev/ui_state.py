@@ -584,7 +584,10 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
     # States saved before the buffer amount existed protected the whole
     # account, so its balance becomes the amount. A saved 0 or an emptied
     # input keeps nothing.
-    notgroschen_target_raw = row.get("notgroschen_target", current_value)
+    protected = asset_type == AssetType.CASH and notgroschen
+    notgroschen_target_raw = row.get(
+        "notgroschen_target", current_value if protected else 0.0
+    )
     if notgroschen_target_raw in (None, ""):
         notgroschen_target = 0.0
     else:

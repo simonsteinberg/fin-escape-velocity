@@ -25,8 +25,8 @@ If the file cannot be read (for example no permission) or cannot be renamed, the
 app leaves it in place and turns autosave off for that page. Reset then keeps the
 file, and the language cannot be switched, because that needs a reload.
 
-A Cash row saved before the buffer amount of a Notgroschen existed loads with its
-current balance as the amount
+A Cash row marked as a Notgroschen that was saved before the buffer amount existed
+loads with its current balance as the amount
 ([notgroschen.md](notgroschen.md#inputs-and-defaults)).
 
 A state without any asset is valid: the inputs load and the forecast says that it

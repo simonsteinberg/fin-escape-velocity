@@ -277,7 +277,7 @@ def test_values_are_formatted_with_their_unit(
     assert format_value(field, value, "EUR") == text
 
 
-@pytest.mark.spec("SCEN-06")
+@pytest.mark.spec("SCEN-08")
 def test_the_buffer_amount_slider_reaches_zero() -> None:
     positions = slider_range("notgroschen_target", _ROWS["cash"], {}).positions
 

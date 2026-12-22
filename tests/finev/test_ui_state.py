@@ -266,6 +266,22 @@ def test_rows_saved_before_the_buffer_amount_existed_keep_their_cash() -> None:
     assert asset_from_row(row).notgroschen_target == 8_000.0
 
 
+@pytest.mark.spec("NOTG-08")
+@pytest.mark.parametrize(
+    "changes",
+    [{"notgroschen": False}, {"type": AssetType.ETF.value}],
+)
+def test_an_old_row_without_a_buffer_gets_no_amount(
+    changes: dict[str, object],
+) -> None:
+    old = default_asset_rows()[1] | changes
+    del old["notgroschen_target"]
+
+    (row,) = load_asset_rows({"assets": [old]})
+
+    assert row["notgroschen_target"] == 0.0
+
+
 @pytest.mark.parametrize("saved", [0, 0.0, None, ""])
 @pytest.mark.spec("NOTG-08")
 def test_a_saved_buffer_amount_of_zero_stays_zero(saved: object) -> None:

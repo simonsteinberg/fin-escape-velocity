@@ -30,7 +30,7 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    retirement age is reached. (State and VBLklassik pensions and part-time income are
    not withdrawable balances; a Cash asset marked as a Notgroschen
    counts only above its buffer amount,
-   [notgroschen.md](notgroschen.md#rules), and so is an Altersvorsorgedepot,
+   [notgroschen.md](notgroschen.md#rules), and an Altersvorsorgedepot is excluded,
    [altersvorsorgedepot.md](altersvorsorgedepot.md#rules).)
 4. **Gross up** the net target to cover ETF capital-gains tax on the taxable gains
    portion, accounting for any remaining annual allowance (`_gross_up_withdrawal`).

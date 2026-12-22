@@ -88,8 +88,9 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
   adaption switched on, grows at the configured rate from the forecast start.
 - **NOTG-07** With a buffer amount of 0 nothing is protected: every draw treats
   the account like other Cash, with or without the inflation adaption.
-- **NOTG-08** A saved row without a buffer amount loads with its current balance
-  as the amount. A saved 0 stays 0, and an emptied input counts as 0.
+- **NOTG-08** A saved Cash row marked as a Notgroschen without a buffer amount
+  loads with its current balance as the amount, every other row with 0. A saved
+  0 stays 0, and an emptied input counts as 0.
 
 ## Decisions
 
