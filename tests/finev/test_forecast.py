@@ -20,6 +20,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 
 @pytest.mark.spec("FCST-01", "FCST-02", "FCST-06")
 def test_default_rate_used_for_missing_rate() -> None:
@@ -585,12 +587,10 @@ def test_state_pension_reduces_withdrawal_from_start_age() -> None:
         profile=profile, assets=[asset], withdrawal=withdrawal
     )
 
-    config = get_config()
+    get_config()
     pre_start_month = (67 - 40) * 12 - 1
     start_month = (67 - 40) * 12
-    expected_net_pension = (1_000.0 + 2 * 30.0) * (
-        1 - config.drv.brutto_rente_steuersatz
-    )
+    expected_net_pension = (1_000.0 + 2 * 30.0) * (1.0)
     expected_withdrawal = 3_000.0 - expected_net_pension
 
     assert result.loc[pre_start_month, "net_cashflow"] == pytest.approx(
@@ -635,9 +635,7 @@ def test_state_pension_applies_early_retirement_reduction() -> None:
     reduction_factor = 1 - (
         config.drv.rentenabschlag_pro_jahr * reduction_years
     )
-    expected_net_pension = (
-        1_000.0 * reduction_factor * (1 - config.drv.brutto_rente_steuersatz)
-    )
+    expected_net_pension = 1_000.0 * reduction_factor
     start_month = (65 - 60) * 12
     expected_withdrawal = 3_000.0 - expected_net_pension
 
@@ -682,8 +680,8 @@ def test_state_pension_grows_with_adjustment_rate_not_inflation() -> None:
         profile=profile, assets=[asset], withdrawal=withdrawal
     )
 
-    config = get_config()
-    tax_factor = 1 - config.drv.brutto_rente_steuersatz
+    get_config()
+    tax_factor = 1.0
     start_month = (67 - 40) * 12
     inflation_multiplier = ((1 + 0.02) ** (1 / 12)) ** start_month
     adjustment_multiplier = ((1 + 0.01) ** (1 / 12)) ** start_month
@@ -744,9 +742,7 @@ def test_pre_retirement_state_pension_invested_in_highest_rate_etf() -> None:
     reduction_factor = 1 - (
         config.drv.rentenabschlag_pro_jahr * reduction_years
     )
-    net_pension = (
-        1_000.0 * reduction_factor * (1 - config.drv.brutto_rente_steuersatz)
-    )
+    net_pension = 1_000.0 * reduction_factor
     pre_pension_month = (63 - 60) * 12 - 1
     gap_month = (63 - 60) * 12 + 1
 
@@ -800,9 +796,7 @@ def test_pre_retirement_state_pension_falls_back_to_cash_without_etf() -> None:
     reduction_factor = 1 - (
         config.drv.rentenabschlag_pro_jahr * reduction_years
     )
-    net_pension = (
-        1_000.0 * reduction_factor * (1 - config.drv.brutto_rente_steuersatz)
-    )
+    net_pension = 1_000.0 * reduction_factor
     gap_month = (63 - 60) * 12 + 1
 
     assert result.loc[gap_month, "net_cashflow"] == pytest.approx(net_pension)
@@ -850,7 +844,7 @@ def test_pre_retirement_state_pension_accrues_working_years_progressively() -> (
 
     config = get_config()
     reduction_factor = 1 - config.drv.rentenabschlag_pro_jahr * (67 - 63)
-    tax_factor = 1 - config.drv.brutto_rente_steuersatz
+    tax_factor = 1.0
 
     def expected(worked_years: int) -> float:
         accrued = 1_500.0 + worked_years * 30.0
@@ -1054,7 +1048,6 @@ def _vbl_setup(
     vbl_monthly_pension: float = 1_000.0,
     vbl_monthly_growth_per_working_year: float = 0.0,
     vbl_start_age: int = 67,
-    vbl_tax_rate: float | None = None,
     retirement_age: int = 42,
     average_inflation_rate: float = 0.0,
 ) -> tuple[UserProfile, list[Asset], WithdrawalPlan]:
@@ -1079,7 +1072,6 @@ def _vbl_setup(
         vbl_monthly_pension=vbl_monthly_pension,
         vbl_monthly_growth_per_working_year=vbl_monthly_growth_per_working_year,
         vbl_start_age=vbl_start_age,
-        vbl_tax_rate=vbl_tax_rate,
     )
     return profile, [cash, vbl], WithdrawalPlan(monthly_withdrawal=3_000.0)
 
@@ -1096,16 +1088,16 @@ def test_vbl_holds_no_balance_column() -> None:
 
 
 @pytest.mark.spec("VBL-01", "VBL-02")
-def test_vbl_reduces_withdrawal_from_start_age_income_taxed() -> None:
-    """VBL pays from its start age, income-taxed, offsetting withdrawals."""
+def test_vbl_pays_for_the_withdrawal_from_its_start_age() -> None:
+    """VBL pays from its start age on and offsets the withdrawal."""
     profile, assets, withdrawal = _vbl_setup(vbl_monthly_pension=1_000.0)
     result = forecast_wealth(
         profile=profile, assets=assets, withdrawal=withdrawal
     )
-    config = get_config()
+    get_config()
     pre_start = (67 - 40) * 12 - 1
     start = (67 - 40) * 12
-    net_pension = 1_000.0 * (1 - config.vbl.brutto_rente_steuersatz)
+    net_pension = 1_000.0
     assert result.loc[pre_start, "net_cashflow"] == pytest.approx(-3_000.0)
     assert result.loc[start, "net_cashflow"] == pytest.approx(
         -(3_000.0 - net_pension)
@@ -1124,10 +1116,10 @@ def test_vbl_still_working_growth_accrues_over_working_years() -> None:
     result = forecast_wealth(
         profile=profile, assets=assets, withdrawal=withdrawal
     )
-    config = get_config()
+    get_config()
     start = (67 - 40) * 12
     accrued_gross = 1_000.0 + 2 * 4.0
-    net_pension = accrued_gross * (1 - config.vbl.brutto_rente_steuersatz)
+    net_pension = accrued_gross
     assert result.loc[start, "net_cashflow"] == pytest.approx(
         -(3_000.0 - net_pension)
     )
@@ -1142,12 +1134,12 @@ def test_vbl_is_not_inflation_compensated() -> None:
     result = forecast_wealth(
         profile=profile, assets=assets, withdrawal=withdrawal
     )
-    config = get_config()
+    get_config()
     start = (67 - 40) * 12
     monthly_rate = (1 + 0.02) ** (1 / 12) - 1
     inflation_multiplier = (1 + monthly_rate) ** start
     # The withdrawal target inflates; the VBL pension does not.
-    net_pension = 1_000.0 * (1 - config.vbl.brutto_rente_steuersatz)
+    net_pension = 1_000.0
     expected = 3_000.0 * inflation_multiplier - net_pension
     assert result.loc[start, "net_cashflow"] == pytest.approx(-expected)
 
@@ -1164,19 +1156,6 @@ def test_vbl_does_not_offset_before_start_age() -> None:
     assert result.loc[just_before_vbl, "net_cashflow"] == pytest.approx(
         -3_000.0
     )
-
-
-def test_vbl_per_asset_tax_rate_override() -> None:
-    """A VBL asset's own tax rate overrides the configured default."""
-    profile, assets, withdrawal = _vbl_setup(
-        vbl_monthly_pension=1_000.0, vbl_tax_rate=0.0
-    )
-    result = forecast_wealth(
-        profile=profile, assets=assets, withdrawal=withdrawal
-    )
-    start = (67 - 40) * 12
-    # Tax rate 0 -> full €1 000 gross offsets the €3 000 target.
-    assert result.loc[start, "net_cashflow"] == pytest.approx(-2_000.0)
 
 
 def test_pre_retirement_vbl_pension_invested_in_highest_rate_etf() -> None:
@@ -1207,7 +1186,6 @@ def test_pre_retirement_vbl_pension_invested_in_highest_rate_etf() -> None:
         current_value=0.0,
         vbl_monthly_pension=1_000.0,
         vbl_start_age=63,
-        vbl_tax_rate=0.0,
     )
     withdrawal = WithdrawalPlan(monthly_withdrawal=3_000.0)
 
@@ -1220,7 +1198,7 @@ def test_pre_retirement_vbl_pension_invested_in_highest_rate_etf() -> None:
     pre_pension_month = (63 - 60) * 12 - 1
     gap_month = (63 - 60) * 12 + 1
 
-    # Tax rate 0 -> the full €1 000 gross VBL pension is invested each gap month.
+    # The full €1 000 gross VBL pension is invested each gap month.
     assert result.loc[pre_pension_month, "net_cashflow"] == pytest.approx(0.0)
     assert result.loc[gap_month, "net_cashflow"] == pytest.approx(1_000.0)
     assert result.loc[gap_month, "ETF_high"] > 0.0
@@ -1663,7 +1641,7 @@ def test_notgroschen_receives_no_bav_payout() -> None:
 
     assert (result["Notgroschen"] == 5_000.0).all()
     assert result.loc[12, "bAV"] == 0.0
-    assert result.loc[12, "uninvested_income"] == pytest.approx(7_000.0)
+    assert result.loc[12, "uninvested_income"] == pytest.approx(10_000.0)
 
 
 @pytest.mark.spec("NOTG-03")
@@ -1903,7 +1881,6 @@ def test_salary_growth_raises_the_accrued_state_pension() -> None:
             current_monthly_amount=350.0,
             monthly_growth_per_working_year=30.0,
             start_age=67,
-            tax_rate=0.0,
             adjustment_rate=0.0,
             salary_growth_rate=salary_growth_rate,
         )
@@ -1943,7 +1920,6 @@ def test_salary_growth_accrues_progressively_over_working_years() -> None:
         # Drawn while still working, so the invested amount exposes the
         # accrual month by month.
         start_age=63,
-        tax_rate=0.0,
         adjustment_rate=0.0,
         salary_growth_rate=0.10,
     )

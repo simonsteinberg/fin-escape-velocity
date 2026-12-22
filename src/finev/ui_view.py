@@ -17,13 +17,14 @@ from typing import Any
 import pandas as pd
 
 from finev.altersvorsorge import (
+    TaxSaving,
     child_benefit_runs,
     contribution_stop,
     first_capped_year,
     first_year_support,
     retires_before_payout,
 )
-from finev.cashflow import UNINVESTED_INCOME_COLUMN
+from finev.cashflow import SOCIAL_INSURANCE_COLUMN, UNINVESTED_INCOME_COLUMN
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN
 from finev.greet import get_version
@@ -136,19 +137,6 @@ def format_currency(value: float, currency: str) -> str:
     return f"{value:,.0f} {currency}".strip()
 
 
-def bav_text_values() -> dict[str, str]:
-    """Return the configured tax rates that the bAV texts name.
-
-    Returns:
-        Formatted percentages by placeholder name.
-    """
-    rates = get_config().bav
-    return {
-        "payout_tax": f"{rates.auszahlung_steuersatz * 100:.0f}",
-        "lump_tax": f"{rates.einmalzahlung_steuersatz * 100:.0f}",
-    }
-
-
 def bav_payout_note(
     asset: Asset, start_age_months: int, translate: Callable[[str], str]
 ) -> str:
@@ -197,8 +185,6 @@ def depot_text_values() -> dict[str, str]:
         "start_min": f"{rules.auszahlungsbeginn_min_alter}",
         "start_max": f"{rules.auszahlungsbeginn_max_alter}",
         "end_min": f"{rules.auszahlungsplan_ende_min_alter}",
-        "payout_tax": f"{rules.auszahlung_steuersatz * 100:.0f}",
-        "lump_tax": f"{rules.teilkapitalauszahlung_steuersatz * 100:.0f}",
     }
 
 
@@ -206,17 +192,21 @@ def depot_subsidy_note(
     asset: Asset,
     start_age_months: int,
     retirement_age_months: int,
+    tax_saving: TaxSaving,
     translate: Callable[[str], str],
 ) -> str:
     """Describe the state support an Altersvorsorgedepot row would receive.
 
-    The figures come from the same rules as the forecast, so the note always
-    states what the forecast credits for its first contribution year.
+    The figures come from the same rules as the forecast, so the note states
+    what the forecast credits for its first contribution year. Only the tax
+    refund can differ, if there is other income in that year.
 
     Args:
         asset: The depot asset as built from its row.
         start_age_months: Current age in months.
         retirement_age_months: Retirement age in months.
+        tax_saving: Tax that a deduction saves in the first year (see
+            :func:`finev.forecast.first_year_tax_saving`).
         translate: Translator mapping a catalog key to its localized text.
 
     Returns:
@@ -231,14 +221,14 @@ def depot_subsidy_note(
     if start_age_months + 1 >= contribution_stop(asset, retirement_age_months):
         return translate("asset.avd_note_no_contributions")
     paid, subsidy = first_year_support(
-        asset, start_age_months, retirement_age_months, rules
+        asset, start_age_months, retirement_age_months, tax_saving, rules
     )
     refund = (
         translate("asset.avd_note_refund").format(
             refund=f"{subsidy.tax_refund:,.0f}"
         )
-        if asset.avd_marginal_tax_rate > 0
-        else translate("asset.avd_note_refund_not_counted")
+        if round(subsidy.tax_refund) > 0
+        else translate("asset.avd_note_no_refund")
     )
     sentences = [
         translate("asset.avd_note").format(
@@ -366,6 +356,7 @@ def build_chart_options(log_scale: bool = False) -> dict[str, Any]:
 _YEARLY_SUMS = (
     "net_cashflow",
     "taxes",
+    SOCIAL_INSURANCE_COLUMN,
     DEPOT_SUBSIDY_COLUMN,
     UNINVESTED_INCOME_COLUMN,
 )
@@ -382,8 +373,9 @@ def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     The forecast's first month is always kept so the view shows today's balance
     even when the forecast does not start on a birthday.
 
-    The balances are those of the sampled month. Net cashflow, taxes, the state
-    subsidy of an Altersvorsorgedepot and the uninvested income are sums over
+    The balances are those of the sampled month. Net cashflow, taxes, social
+    insurance, the state subsidy of an Altersvorsorgedepot and the uninvested
+    income are sums over
     the twelve months up to each row. The sampled month alone would show a
     one-time purchase as if it were paid every month, or miss the subsidy.
 
@@ -429,6 +421,7 @@ def forecast_table_columns(
     value_columns: list[str],
     translate: Callable[[str], str] | None = None,
     *,
+    has_social_insurance: bool = False,
     has_depot_subsidy: bool = False,
 ) -> list[dict[str, Any]]:
     """Build NiceGUI table column definitions for the yearly forecast.
@@ -439,6 +432,8 @@ def forecast_table_columns(
             label (see :func:`finev.i18n.make_translator`). When ``None``, the
             fixed columns keep their English labels. Value columns are per-asset
             names and are never translated.
+        has_social_insurance: Whether the forecast has the column with the
+            contributions to social insurance.
         has_depot_subsidy: Whether the forecast has the yearly subsidy column
             of an Altersvorsorgedepot.
 
@@ -450,6 +445,7 @@ def forecast_table_columns(
         "table.age": "Age",
         "table.net_cashflow": "Net Cashflow p.a.",
         "table.taxes": "Taxes p.a.",
+        "table.social_insurance": "Social insurance p.a.",
         "table.depot_subsidy": "State subsidy p.a.",
     }
     if translate is not None:
@@ -480,15 +476,23 @@ def forecast_table_columns(
             "sortable": True,
         },
     ]
-    if has_depot_subsidy:
-        columns.append(
-            {
-                "name": DEPOT_SUBSIDY_COLUMN,
-                "label": labels["table.depot_subsidy"],
-                "field": DEPOT_SUBSIDY_COLUMN,
-                "sortable": True,
-            }
-        )
+    for column, key, shown in (
+        (
+            SOCIAL_INSURANCE_COLUMN,
+            "table.social_insurance",
+            has_social_insurance,
+        ),
+        (DEPOT_SUBSIDY_COLUMN, "table.depot_subsidy", has_depot_subsidy),
+    ):
+        if shown:
+            columns.append(
+                {
+                    "name": column,
+                    "label": labels[key],
+                    "field": column,
+                    "sortable": True,
+                }
+            )
     columns.extend(
         {"name": column, "label": column, "field": column, "sortable": True}
         for column in value_columns
@@ -501,7 +505,7 @@ def forecast_csv(df: pd.DataFrame) -> str:
 
     Exports the detailed engine output (every month, all computed columns:
     ``month_index``, ``age_years``, ``age_months``, ``net_cashflow``,
-    ``taxes``, the monthly ``depot_subsidy`` of an Altersvorsorgedepot, the
+    ``taxes``, ``social_insurance``, the monthly ``depot_subsidy`` of an Altersvorsorgedepot, the
     per-asset balances, and ``total``) rather than the
     yearly-sampled display frame, so the download holds the full backend detail.
 

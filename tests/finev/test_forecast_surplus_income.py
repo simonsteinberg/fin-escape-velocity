@@ -23,6 +23,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 UNINVESTED = "uninvested_income"
 
 
@@ -58,7 +60,6 @@ def _plan(monthly: float, pension: float = 0.0) -> WithdrawalPlan:
             current_monthly_amount=pension,
             start_age=67,
             adjustment_rate=0.0,
-            tax_rate=0.0,
         ),
     )
 
@@ -72,7 +73,6 @@ _INCOMES: dict[str, tuple[list[Asset], WithdrawalPlan]] = {
                 AssetType.VBL_KLASSIK,
                 vbl_monthly_pension=2_300,
                 vbl_start_age=67,
-                vbl_tax_rate=0.0,
             )
         ],
         _plan(2_000),
@@ -81,7 +81,7 @@ _INCOMES: dict[str, tuple[list[Asset], WithdrawalPlan]] = {
         [
             _asset(
                 AssetType.PART_TIME_INCOME,
-                job_monthly_income=2_300,
+                job_gross_monthly_income=2_300,
                 job_start_age=67,
                 job_end_age=70,
             )
@@ -97,7 +97,6 @@ _INCOMES: dict[str, tuple[list[Asset], WithdrawalPlan]] = {
                 215 * 2_300,
                 avd_payout_start_age=67,
                 avd_payout_end_age=85,
-                avd_payout_tax_rate=0.0,
             )
         ],
         _plan(2_000),
@@ -251,8 +250,6 @@ def test_one_time_payment_in_retirement_first_pays_that_month(
         100_000,
         avd_payout_option=DepotPayoutOption.LUMP_SUM,
         avd_lump_sum_ratio=0.3,
-        avd_lump_sum_tax_rate=0.0,
-        avd_payout_tax_rate=0.0,
         avd_payout_start_age=67,
         avd_payout_end_age=85,
     )

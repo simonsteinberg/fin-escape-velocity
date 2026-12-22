@@ -36,7 +36,6 @@ class DrvConfig:
     rente_pro_rentenpunkt_euro: float
     durchschnitts_jahresentgelt_euro: float
     maximale_rentenpunkte_pro_jahr: float
-    brutto_rente_steuersatz: float
 
 
 @dataclass(frozen=True)
@@ -46,14 +45,9 @@ class VblConfig:
     Attributes:
         rente_pro_punkt_euro: Gross monthly pension per Versorgungspunkt, for
             life (the VBL point value, e.g. ``4.0`` €/point).
-        brutto_rente_steuersatz: Default flat tax rate applied to the gross VBL
-            pension. Used when an asset does not override it. By law only the
-            part from untaxed contributions is taxed in full, see
-            ``docs/specs/income-tax.md``.
     """
 
     rente_pro_punkt_euro: float
-    brutto_rente_steuersatz: float
 
 
 @dataclass(frozen=True)
@@ -61,8 +55,7 @@ class AvdConfig:
     """Statutory parameters of the Altersvorsorgedepot (from 2027).
 
     The sources (with verbatim excerpts) are collected in
-    ``docs/sources/altersvorsorgedepot.md``. The two tax rates at the end are
-    planning assumptions, not statutory figures.
+    ``docs/sources/altersvorsorgedepot.md``.
 
     Attributes:
         grundzulage_stufe_1_satz: Allowance rate on the first tier of own
@@ -93,9 +86,6 @@ class AvdConfig:
             § 20 Abs. 1 Nr. 6 Satz 2 EStG).
         ungefoerdert_mindestlaufzeit_jahre: Contract years needed for that
             reduced taxable share.
-        auszahlung_steuersatz: Default flat tax rate on monthly payouts.
-        teilkapitalauszahlung_steuersatz: Default flat tax rate on the
-            one-time payment.
     """
 
     grundzulage_stufe_1_satz: float
@@ -114,8 +104,6 @@ class AvdConfig:
     teilkapitalauszahlung_max_anteil: float
     ungefoerdert_steuerpflichtiger_ertragsanteil: float
     ungefoerdert_mindestlaufzeit_jahre: int
-    auszahlung_steuersatz: float
-    teilkapitalauszahlung_steuersatz: float
 
 
 @dataclass(frozen=True)
@@ -206,6 +194,8 @@ class EstConfig:
             pension by the year it starts (§ 22 Nr. 1 EStG).
         ertragsanteil_ab_rentenbeginn_alter: Taxable share of a pension from
             taxed contributions by the age at its start (§ 22 Nr. 1 EStG).
+        altersentlastung_ab_alter: Completed age before the first year of the
+            relief for older people.
         altersentlastung_satz_ab_jahr: Relief for people above 64 as a share of
             wages and fully taxed payouts, by the calendar year after the 64th
             birthday (§ 24a EStG).
@@ -235,6 +225,7 @@ class EstConfig:
     krankengeld_kuerzung: float
     besteuerungsanteil_ab_rentenbeginn_jahr: StepTable
     ertragsanteil_ab_rentenbeginn_alter: StepTable
+    altersentlastung_ab_alter: int
     altersentlastung_satz_ab_jahr: StepTable
     altersentlastung_hoechstbetrag_euro_ab_jahr: StepTable
 
@@ -270,6 +261,12 @@ class SvConfig:
         versorgungsbezuege_freibetrag_monat_euro: Occupational pensions up to
             this are free of contributions; above it, it is an allowance for
             health insurance only (§ 226 Abs. 2 SGB V, § 57 Abs. 1 SGB XI).
+        kapitalleistung_monate: Months over which a one-time payment counts
+            as an occupational pension (§ 229 Abs. 1 Satz 3 SGB V).
+        freiwillig_mindestbasis_monat_euro: Lowest monthly base of a voluntary
+            member (§ 240 Abs. 4 SGB V).
+        kapitalertrag_werbungskosten_euro: Yearly deduction from the capital
+            income of a voluntary member.
     """
 
     rente_beitragssatz: float
@@ -287,6 +284,9 @@ class SvConfig:
     uebergangsbereich_bis_monat_euro: float
     uebergangsbereich_faktor: float
     versorgungsbezuege_freibetrag_monat_euro: float
+    kapitalleistung_monate: int
+    freiwillig_mindestbasis_monat_euro: float
+    kapitalertrag_werbungskosten_euro: float
 
 
 @dataclass(frozen=True)
@@ -418,28 +418,11 @@ class InheritanceTaxConfig:
 
 
 @dataclass(frozen=True)
-class BavConfig:
-    """Tax rates on the payout of a bAV.
-
-    Both are planning assumptions, not legal rates (``docs/specs/bav.md``).
-
-    Attributes:
-        auszahlung_steuersatz: Flat rate on the monthly payouts.
-        einmalzahlung_steuersatz: Flat rate on a payout of the whole balance
-            at once.
-    """
-
-    auszahlung_steuersatz: float
-    einmalzahlung_steuersatz: float
-
-
-@dataclass(frozen=True)
 class FinevConfig:
     """Typed configuration values used across the forecast."""
 
     drv: DrvConfig
     vbl: VblConfig
-    bav: BavConfig
     avd: AvdConfig
     etf: EtfTaxConfig
     inheritance_tax: InheritanceTaxConfig
@@ -543,10 +526,6 @@ def _parse_avd(raw: dict[str, Any]) -> AvdConfig:
         ungefoerdert_mindestlaufzeit_jahre=_require_int(
             raw, "AVD_UNGEFOERDERT_MINDESTLAUFZEIT_JAHRE"
         ),
-        auszahlung_steuersatz=_require_float(raw, "AVD_AUSZAHLUNG_STEUERSATZ"),
-        teilkapitalauszahlung_steuersatz=_require_float(
-            raw, "AVD_TEILKAPITALAUSZAHLUNG_STEUERSATZ"
-        ),
     )
 
 
@@ -586,6 +565,9 @@ def _parse_est(raw: dict[str, Any]) -> EstConfig:
         ),
         ertragsanteil_ab_rentenbeginn_alter=_require_step_table(
             raw, "EST_ERTRAGSANTEIL_AB_RENTENBEGINN_ALTER"
+        ),
+        altersentlastung_ab_alter=_require_int(
+            raw, "EST_ALTERSENTLASTUNG_AB_ALTER"
         ),
         altersentlastung_satz_ab_jahr=_require_step_table(
             raw, "EST_ALTERSENTLASTUNG_SATZ_AB_JAHR"
@@ -640,6 +622,13 @@ def _parse_sv(raw: dict[str, Any]) -> SvConfig:
         versorgungsbezuege_freibetrag_monat_euro=_require_float(
             raw, "SV_VERSORGUNGSBEZUEGE_FREIBETRAG_MONAT_EURO"
         ),
+        kapitalleistung_monate=_require_int(raw, "SV_KAPITALLEISTUNG_MONATE"),
+        freiwillig_mindestbasis_monat_euro=_require_float(
+            raw, "SV_FREIWILLIG_MINDESTBASIS_MONAT_EURO"
+        ),
+        kapitalertrag_werbungskosten_euro=_require_float(
+            raw, "SV_KAPITALERTRAG_WERBUNGSKOSTEN_EURO"
+        ),
     )
 
 
@@ -657,21 +646,9 @@ def _parse_config(raw: dict[str, Any]) -> FinevConfig:
         maximale_rentenpunkte_pro_jahr=_require_float(
             raw, "DRV_MAXIMALE_RENTENPUNKTE_PRO_JAHR"
         ),
-        brutto_rente_steuersatz=_require_float(
-            raw, "DRV_BRUTTO_RENTE_STEUERSATZ"
-        ),
     )
     vbl = VblConfig(
         rente_pro_punkt_euro=_require_float(raw, "VBL_RENTE_PRO_PUNKT_EURO"),
-        brutto_rente_steuersatz=_require_float(
-            raw, "VBL_BRUTTO_RENTE_STEUERSATZ"
-        ),
-    )
-    bav = BavConfig(
-        auszahlung_steuersatz=_require_float(raw, "BAV_AUSZAHLUNG_STEUERSATZ"),
-        einmalzahlung_steuersatz=_require_float(
-            raw, "BAV_EINMALZAHLUNG_STEUERSATZ"
-        ),
     )
     etf = EtfTaxConfig(
         abgeltungssteuer=_require_float(raw, "ETF_ABGELTUNGSSTEUER"),
@@ -727,7 +704,6 @@ def _parse_config(raw: dict[str, Any]) -> FinevConfig:
     return FinevConfig(
         drv=drv,
         vbl=vbl,
-        bav=bav,
         avd=_parse_avd(raw),
         etf=etf,
         inheritance_tax=inheritance_tax,
@@ -787,8 +763,6 @@ def _validate_avd(avd: AvdConfig) -> None:
         "kinderzulage_satz",
         "teilkapitalauszahlung_max_anteil",
         "ungefoerdert_steuerpflichtiger_ertragsanteil",
-        "auszahlung_steuersatz",
-        "teilkapitalauszahlung_steuersatz",
     ):
         _require_fraction(getattr(avd, name), f"AVD_{name.upper()}")
     for name in (
@@ -891,8 +865,22 @@ def _validate_sv(sv: SvConfig) -> None:
         "minijob_rente_mindestbasis_monat_euro",
         "uebergangsbereich_bis_monat_euro",
         "versorgungsbezuege_freibetrag_monat_euro",
+        "kapitalleistung_monate",
+        "freiwillig_mindestbasis_monat_euro",
     ):
         _require_positive(getattr(sv, name), f"SV_{name.upper()}")
+    _require_non_negative(
+        sv.kapitalertrag_werbungskosten_euro,
+        "SV_KAPITALERTRAG_WERBUNGSKOSTEN_EURO",
+    )
+    if (
+        sv.freiwillig_mindestbasis_monat_euro
+        > sv.bemessungsgrenze_kranken_monat_euro
+    ):
+        raise ValueError(
+            "SV_FREIWILLIG_MINDESTBASIS_MONAT_EURO must not exceed the health "
+            "ceiling."
+        )
     if not (
         sv.minijob_rente_mindestbasis_monat_euro
         < sv.minijob_grenze_monat_euro
@@ -921,22 +909,9 @@ def _validate_config(config: FinevConfig) -> None:
         config.drv.maximale_rentenpunkte_pro_jahr,
         "DRV_MAXIMALE_RENTENPUNKTE_PRO_JAHR",
     )
-    _require_fraction(
-        config.drv.brutto_rente_steuersatz, "DRV_BRUTTO_RENTE_STEUERSATZ"
-    )
 
     _require_positive(
         config.vbl.rente_pro_punkt_euro, "VBL_RENTE_PRO_PUNKT_EURO"
-    )
-    _require_fraction(
-        config.vbl.brutto_rente_steuersatz, "VBL_BRUTTO_RENTE_STEUERSATZ"
-    )
-
-    _require_fraction(
-        config.bav.auszahlung_steuersatz, "BAV_AUSZAHLUNG_STEUERSATZ"
-    )
-    _require_fraction(
-        config.bav.einmalzahlung_steuersatz, "BAV_EINMALZAHLUNG_STEUERSATZ"
     )
 
     _validate_avd(config.avd)

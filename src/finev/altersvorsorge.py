@@ -9,10 +9,14 @@ the state adds, and what a payout costs in tax.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from finev.config import AvdConfig
 from finev.models import Asset
+
+#: Returns the income tax that an extra deduction from the income saves.
+type TaxSaving = Callable[[float], float]
 
 
 @dataclass(frozen=True)
@@ -84,7 +88,7 @@ def kinderzulage(
 def tax_refund(
     contribution: float,
     allowance: float,
-    marginal_tax_rate: float,
+    tax_saving: TaxSaving,
     rules: AvdConfig,
 ) -> float:
     """Return the tax relief beyond the allowance (§ 10a, Günstigerprüfung).
@@ -97,8 +101,7 @@ def tax_refund(
         contribution: Own contributions paid in the contribution year.
         allowance: Basic plus child allowance for that year. The one-time
             bonus must be left out (§ 10a Abs. 1 Satz 6).
-        marginal_tax_rate: Marginal income-tax rate as a decimal fraction,
-            including Soli if it applies.
+        tax_saving: Tax that a deduction from the income of the year saves.
         rules: Statutory parameters.
 
     Returns:
@@ -107,7 +110,7 @@ def tax_refund(
     deductible = (
         min(contribution, rules.gefoerderter_hoechstbeitrag_euro) + allowance
     )
-    return max(marginal_tax_rate * deductible - allowance, 0.0)
+    return max(tax_saving(deductible) - allowance, 0.0)
 
 
 def yearly_subsidy(
@@ -115,7 +118,7 @@ def yearly_subsidy(
     *,
     children: int,
     bonus_due: bool,
-    marginal_tax_rate: float,
+    tax_saving: TaxSaving,
     rules: AvdConfig,
 ) -> YearlySubsidy:
     """Return the complete state support for one contribution year.
@@ -125,7 +128,7 @@ def yearly_subsidy(
         children: Number of children with Kindergeld in that year.
         bonus_due: Whether the one-time bonus for young savers is still open
             and the age condition is met.
-        marginal_tax_rate: Marginal income-tax rate as a decimal fraction.
+        tax_saving: Tax that a deduction from the income of the year saves.
         rules: Statutory parameters.
 
     Returns:
@@ -141,9 +144,7 @@ def yearly_subsidy(
         bonus=(
             rules.berufseinsteigerbonus_euro if bonus_due and basic > 0 else 0
         ),
-        tax_refund=tax_refund(
-            contribution, basic + child, marginal_tax_rate, rules
-        ),
+        tax_refund=tax_refund(contribution, basic + child, tax_saving, rules),
     )
 
 
@@ -153,6 +154,7 @@ def support_for_year(
     year_start_age_months: int,
     *,
     bonus_open: bool,
+    tax_saving: TaxSaving,
     rules: AvdConfig,
 ) -> YearlySubsidy:
     """Return the state support for one contribution year of a depot.
@@ -166,6 +168,7 @@ def support_for_year(
         paid: Own contributions actually paid in the year.
         year_start_age_months: Age in months when the year starts.
         bonus_open: Whether the one-time bonus has not been granted yet.
+        tax_saving: Tax that a deduction from the income of the year saves.
         rules: Statutory parameters.
 
     Returns:
@@ -181,7 +184,7 @@ def support_for_year(
         bonus_due=bonus_open
         and year_start_age_months
         < rules.berufseinsteigerbonus_unter_alter * 12,
-        marginal_tax_rate=asset.avd_marginal_tax_rate,
+        tax_saving=tax_saving,
         rules=rules,
     )
 
@@ -261,6 +264,7 @@ def first_year_support(
     asset: Asset,
     start_age_months: int,
     retirement_age_months: int,
+    tax_saving: TaxSaving,
     rules: AvdConfig,
 ) -> tuple[float, YearlySubsidy]:
     """Return what the first contribution year of a forecast brings.
@@ -269,6 +273,7 @@ def first_year_support(
         asset: The depot asset.
         start_age_months: Age in months at the forecast start.
         retirement_age_months: Retirement age in months.
+        tax_saving: Tax that a deduction from the income of the year saves.
         rules: Statutory parameters.
 
     Returns:
@@ -282,6 +287,7 @@ def first_year_support(
         paid,
         start_age_months,
         bonus_open=DepotLedger.open_for(asset).bonus_open,
+        tax_saving=tax_saving,
         rules=rules,
     )
 
@@ -437,6 +443,7 @@ class DepotLedger:
         asset: Asset,
         balance: float,
         year_start_age_months: int,
+        tax_saving: TaxSaving,
         rules: AvdConfig,
     ) -> YearlySubsidy:
         """Close the contribution year and return its state support.
@@ -445,6 +452,8 @@ class DepotLedger:
             asset: The depot asset.
             balance: Depot balance before the allowances are credited.
             year_start_age_months: Age in months when the year started.
+            tax_saving: Tax that a deduction from the income of the year
+                saves.
             rules: Statutory parameters.
 
         Returns:
@@ -458,6 +467,7 @@ class DepotLedger:
             paid,
             year_start_age_months,
             bonus_open=self.bonus_open,
+            tax_saving=tax_saving,
             rules=rules,
         )
         if subsidy.bonus > 0:

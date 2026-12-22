@@ -40,8 +40,11 @@ system, with petrol in place of its indigo accent:
   sub-headings "State subsidy" and "Payout phase", each with its own help icon,
   smaller than the panel titles and set apart by a hairline. A bAV has the sub-heading
   "Payout phase" ([bav.md](bav.md#rules)). A part-time income has only
-  its start age, end age and monthly income
-  ([part-time-income.md](part-time-income.md#inputs-and-defaults)).
+  its start age, end age and gross monthly income
+  ([part-time-income.md](part-time-income.md#inputs-and-defaults)). The profile card has the
+  inputs for the tax ([income-tax.md](income-tax.md#inputs-and-defaults)): single or married,
+  for a couple the yearly taxable income of the partner, and "I have children". There is no
+  input for a tax rate anywhere.
 
 The inputs and the outputs fill the height below the top bar and **scroll
 independently**: each is its own scroll frame (`.fev-frame`), so a tall input
@@ -170,7 +173,7 @@ The navbar's **Export** action recomputes the forecast for the current inputs
 and downloads the **detailed** result as a CSV via the browser's download folder.
 Unlike the on-screen table (a rounded, yearly-sampled view), the export is the
 full engine output: one row per month and every computed column (`month_index`,
-`age_years`, `age_months`, `net_cashflow`, `taxes`, the monthly `depot_subsidy` of
+`age_years`, `age_months`, `net_cashflow`, `taxes`, `social_insurance`, the monthly `depot_subsidy` of
 an Altersvorsorgedepot, the per-asset balances, and
 `total`). The inputs are assembled once by `_WealthPage._build_forecast_inputs`
 (shared with the live forecast), serialized by `ui_view.forecast_csv`, and named
@@ -219,3 +222,7 @@ inputs surface as a negative notification and emit no download.
 - **UI-08** If a port is in use, on `127.0.0.1` or on all addresses, the app takes the
   next free one, and the printed and opened URL is the one of the new instance. After 50
   ports in use it stops with an error.
+- **UI-09** The profile card has the inputs for the tax. The partner's income is shown and
+  used only for a couple. The labels of the withdrawal, in the profile and in the answers
+  above the chart, say that it is a net amount, in English and German. No label or input is
+  cut off at 390px. The estimate of the state pension says that it is gross.

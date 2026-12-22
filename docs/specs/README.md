@@ -18,7 +18,7 @@ files start from the [spec template](../templates/spec.md).
 | [VBLklassik pension](vblklassik.md) | `VBL` | The VBLklassik occupational pension of the public sector. |
 | [Part-time income](part-time-income.md) | `JOB` | Income from part-time work during a chosen period. |
 | [Altersvorsorgedepot](altersvorsorgedepot.md) | `AVD` | The state-subsidised Altersvorsorgedepot: contributions, state support, payout and tax. |
-| [Income tax and social contributions](income-tax.md) | `INC` | Calculator for income tax, social contributions and the gross pay of a job. Not used by the forecast yet. |
+| [Income tax and social contributions](income-tax.md) | `INC` | Income tax and health, care and social insurance of every year of the forecast, and the calculators behind them. |
 | [Inheritance](inheritance.md) | `INH` | Inheritance events and Erbschaftsteuer. |
 | [Investments (planned purchases)](investments.md) | `INV` | Planned purchases, paid at once or financed by a loan. |
 | [Notgroschen (protected emergency buffer)](notgroschen.md) | `NOTG` | A Cash asset that is kept as an emergency buffer. |

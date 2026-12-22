@@ -3,6 +3,10 @@
 These tests hash the full monthly forecast frame for representative scenarios so
 that refactors of the engine can be proven behavior-preserving. If the engine's
 numbers change intentionally, regenerate the expected signatures below.
+
+They run without income tax and contributions. The signatures come from the
+engine of version 0.11 with its tax rates on pensions and payouts set to zero, so
+they prove that the calculated charges changed nothing else.
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 
 def _signature(df: pd.DataFrame) -> tuple[str, int]:
     """Return a stable (hash, row-count) signature of a forecast frame.
@@ -30,7 +36,8 @@ def _signature(df: pd.DataFrame) -> tuple[str, int]:
     Floats are rounded to cents before hashing so the signature is robust to
     sub-cent floating-point noise but sensitive to any real change.
     """
-    rounded = df.copy()
+    # Its definition changed: pensions and payouts now count before tax.
+    rounded = df.drop(columns="net_cashflow")
     for column in rounded.select_dtypes("float").columns:
         rounded[column] = rounded[column].round(2)
     digest = hashlib.sha256(rounded.to_csv(index=False).encode()).hexdigest()
@@ -60,7 +67,7 @@ def test_golden_default_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=3000.0)
     )
-    assert _signature(result) == ("6fa29d57f1f15d74", 721)
+    assert _signature(result) == ("250cab8503c2ad29", 721)
 
 
 def test_golden_bav_monthly_scenario() -> None:
@@ -79,7 +86,7 @@ def test_golden_bav_monthly_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=2000.0)
     )
-    assert _signature(result) == ("d56b76c23da6ace2", 721)
+    assert _signature(result) == ("6888cf6d11e2b30c", 721)
 
 
 def test_golden_inheritance_and_pension_scenario() -> None:
@@ -105,7 +112,7 @@ def test_golden_inheritance_and_pension_scenario() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("16b31220bc7bf8f0", 721)
+    assert _signature(result) == ("fb4302f6029c146c", 721)
 
 
 def test_golden_inactive_asset_and_fractional_start_age() -> None:
@@ -131,4 +138,4 @@ def test_golden_inactive_asset_and_fractional_start_age() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=1500.0)
     )
-    assert _signature(result) == ("bcdcac20c4f35abc", 657)
+    assert _signature(result) == ("4d0f76eaef71cc85", 657)

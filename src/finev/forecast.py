@@ -4,19 +4,26 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from finev.altersvorsorge import (
     DepotLedger,
+    TaxSaving,
     contribution_stop,
     contribution_year,
     plan_instalment,
 )
-from finev.cashflow import UNINVESTED_INCOME_COLUMN, MonthFlows
+from finev.cashflow import (
+    SOCIAL_INSURANCE_COLUMN,
+    UNINVESTED_INCOME_COLUMN,
+    MonthFlows,
+)
 from finev.config import get_config
+from finev.income_tax import state_pension_tax_free
 from finev.models import (
     NON_BALANCE_ASSET_TYPES,
     AllocationStrategy,
@@ -24,6 +31,7 @@ from finev.models import (
     AssetType,
     BAVStrategy,
     DepotPayoutOption,
+    FilingStatus,
     InheritanceRelationship,
     InvestmentKind,
     StatePension,
@@ -32,7 +40,14 @@ from finev.models import (
     WithScenario,
     with_scenario,
 )
-from finev.pension import accrued_pension_growth
+from finev.pension import FULL_PENSION_AGE, accrued_pension_growth
+from finev.tax_year import (
+    MonthIncome,
+    Person,
+    YearCharges,
+    split_jobs,
+    year_charges,
+)
 
 if TYPE_CHECKING:
     from finev.config import FinevConfig
@@ -85,6 +100,7 @@ STATE_PENSION_MIN_START_AGE = 63
 STATE_PENSION_MAX_START_AGE = 67
 
 
+@lru_cache(maxsize=256)
 def annual_to_monthly_rate(annual_rate: float) -> float:
     """Convert an annual rate to an effective monthly rate.
 
@@ -143,6 +159,15 @@ def _validate_profile(profile: UserProfile) -> ForecastMetadata:
         raise ValueError("Average inflation rate must be greater than -100%")
     if profile.debt_interest_rate < 0:
         raise ValueError("Debt interest rate must be non-negative")
+    if not profile.partner_income >= 0:
+        raise ValueError("Partner income must be non-negative")
+    try:
+        FilingStatus(profile.filing_status)
+    except ValueError as exc:
+        valid = ", ".join(status.value for status in FilingStatus)
+        raise ValueError(f"Filing status must be one of: {valid}") from exc
+    if profile.start_year <= 0:
+        raise ValueError("Start year must be positive")
 
     start_age_months = (
         profile.current_age_years * 12 + profile.current_age_months
@@ -221,9 +246,9 @@ def _validate_part_time_income(asset: Asset) -> None:
             negative, or the end age does not come after the start age.
     """
     label = f"Asset '{asset.name}'"
-    if not math.isfinite(asset.job_monthly_income):
+    if not math.isfinite(asset.job_gross_monthly_income):
         raise ValueError(f"{label} monthly income must be a finite number")
-    if asset.job_monthly_income < 0:
+    if asset.job_gross_monthly_income < 0:
         raise ValueError(f"{label} monthly income must be non-negative")
     if asset.job_start_age < 0:
         raise ValueError(f"{label} income start age must be non-negative")
@@ -283,13 +308,6 @@ def _validate_depot(asset: Asset) -> None:
             f"{label} payout plan must not end before age "
             f"{rules.auszahlungsplan_ende_min_alter}"
         )
-    for name, rate in (
-        ("marginal tax rate", asset.avd_marginal_tax_rate),
-        ("payout tax rate", asset.avd_payout_tax_rate),
-        ("one-time payment tax rate", asset.avd_lump_sum_tax_rate),
-    ):
-        if rate is not None and not 0 <= rate < 1:
-            raise ValueError(f"{label} {name} must be between 0% and 100%")
 
 
 def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
@@ -351,12 +369,6 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
             if asset.vbl_start_age < 0:
                 raise ValueError(
                     f"Asset '{asset.name}' VBL start age must be non-negative"
-                )
-            if asset.vbl_tax_rate is not None and not (
-                0 <= asset.vbl_tax_rate < 1
-            ):
-                raise ValueError(
-                    f"Asset '{asset.name}' VBL tax rate must be between 0 and 1"
                 )
             continue
 
@@ -474,11 +486,8 @@ def _validate_withdrawal(withdrawal: WithdrawalPlan) -> None:
         raise ValueError("State pension adjustment rate must be above -100%")
     if state_pension.salary_growth_rate <= -1:
         raise ValueError("Salary growth rate must be greater than -100%")
-    if (
-        state_pension.tax_rate is not None
-        and not 0 <= state_pension.tax_rate < 1
-    ):
-        raise ValueError("State pension tax rate must be between 0 and 1")
+    if state_pension.annual_income < 0:
+        raise ValueError("Annual income must be non-negative")
 
 
 def _check_scenario_values(item: WithScenario, label: str) -> None:
@@ -580,13 +589,13 @@ def _working_years_so_far(
     return max(worked_months, 0) / 12
 
 
-def _net_state_pension_for_month(
+def _state_pension_for_month(
     metadata: ForecastMetadata,
     state_pension: StatePension | None,
     age_months: int,
     config: FinevConfig,
 ) -> float:
-    """Return net monthly state pension for the given month."""
+    """Return the gross monthly state pension for the given month."""
     if state_pension is None:
         return 0.0
     if age_months < state_pension.start_age * 12:
@@ -609,56 +618,40 @@ def _net_state_pension_for_month(
     reduction_factor = 1 - (
         config.drv.rentenabschlag_pro_jahr * reduction_years
     )
-    gross_monthly_pension = (
-        accrued_monthly_pension * adjustment_multiplier * reduction_factor
-    )
-    tax_rate = (
-        state_pension.tax_rate
-        if state_pension.tax_rate is not None
-        else config.drv.brutto_rente_steuersatz
-    )
-    return gross_monthly_pension * (1 - tax_rate)
+    return accrued_monthly_pension * adjustment_multiplier * reduction_factor
 
 
-def _net_vbl_pension_for_month(
+def _vbl_pension_for_month(
     metadata: ForecastMetadata,
     vbl_assets: list[Asset],
     age_months: int,
-    config: FinevConfig,
 ) -> float:
-    """Return the combined net monthly VBLklassik pension for the given month.
+    """Return the combined gross monthly VBLklassik pension for the given month.
 
     Each active VBLklassik asset pays a lifelong gross monthly pension once its
     start age is reached, plus any pension accrued from additional working years
     in public service. Unlike the DRV state pension, the VBL pension is **not
     inflation-compensated**: it stays nominal at its today's-euro value, so its
     real value erodes against the inflation-indexed withdrawal target. No
-    early-retirement reduction is applied. The pension is fully income-taxed.
+    early-retirement reduction is applied.
 
     Args:
         metadata: Derived timeline boundaries.
         vbl_assets: Active VBLklassik assets contributing pension income.
         age_months: Age in months for the current forecast month.
-        config: Loaded configuration providing the default VBL tax rate.
 
     Returns:
-        Combined net monthly VBL pension in (nominal) euros.
+        Combined gross monthly VBL pension in (nominal) euros.
     """
     working_years = _working_years_so_far(metadata, age_months)
-    total_net = 0.0
+    total = 0.0
     for asset in vbl_assets:
         if age_months < asset.vbl_start_age * 12:
             continue
-        gross_monthly_pension = asset.vbl_monthly_pension + (
+        total += asset.vbl_monthly_pension + (
             working_years * asset.vbl_monthly_growth_per_working_year
         )
-        tax_rate = (
-            asset.vbl_tax_rate
-            if asset.vbl_tax_rate is not None
-            else config.vbl.brutto_rente_steuersatz
-        )
-        total_net += gross_monthly_pension * (1 - tax_rate)
-    return total_net
+    return total
 
 
 @dataclass(frozen=True)
@@ -694,8 +687,6 @@ class _DepotPlan:
             payout falls in the month before.
         lump_sum_ratio: Share paid out at once at ``payout_start``; zero for
             the monthly option or when the payout began in the past.
-        payout_tax_rate: Tax rate on the monthly payouts.
-        lump_sum_tax_rate: Tax rate on the one-time payment.
     """
 
     index: int
@@ -704,8 +695,6 @@ class _DepotPlan:
     payout_start: int
     payout_end: int
     lump_sum_ratio: float
-    payout_tax_rate: float
-    lump_sum_tax_rate: float
 
 
 @dataclass(frozen=True)
@@ -718,7 +707,8 @@ class _BavPlan:
         payout_start: Age in months of the first payout in this forecast.
         payout_end: Age in months at which the balance is used up. A payout
             at once is a plan of one month.
-        kind: Kind of the payout, which decides about its tax.
+        kind: Whether it is a monthly payout or the whole balance at once,
+            which decides how its contributions are spread.
     """
 
     index: int
@@ -768,6 +758,38 @@ class _EngineParams:
     etf_annual_allowance: float
     debt_monthly_rate: float
     insolvency_floor: float
+    # Tax-free part of the state pension of a month, fixed for life.
+    pension_tax_free: float
+    # Calendar year that fixes the relief for people above 64.
+    relief_year: int
+
+
+@dataclass(slots=True)
+class _MonthPlan:
+    """The income and the charges of one month, fixed for a tax year.
+
+    Attributes:
+        price_level: Price level relative to the forecast start.
+        state_pension: Gross state pension.
+        vbl_pension: Gross VBLklassik pensions.
+        wages: Gross wage of each part-time income.
+        bav_payouts: Gross payout of each bAV that pays, by asset index.
+        depot_payouts: Gross payouts of the Altersvorsorgedepot, one after
+            the other: a one-time payment and the instalment.
+        depot_taxable: Taxable part of the depot payouts.
+        income_tax: Income tax withheld in the month.
+        insurance: Contributions to social insurance of the month.
+    """
+
+    price_level: float = 1.0
+    state_pension: float = 0.0
+    vbl_pension: float = 0.0
+    wages: tuple[float, ...] = ()
+    bav_payouts: dict[int, float] = field(default_factory=dict)
+    depot_payouts: list[float] = field(default_factory=list)
+    depot_taxable: float = 0.0
+    income_tax: float = 0.0
+    insurance: float = 0.0
 
 
 @dataclass
@@ -775,9 +797,9 @@ class _MonthlyState:
     """Mutable state evolving across the monthly timeline.
 
     ``balances``, ``cost_bases``, ``remaining_etf_allowance`` and ``debt`` carry
-    over from month to month. ``taxes``, ``net_cashflow``, ``depot_subsidy``
-    and ``uninvested_income`` accumulate within a single month and are reset by
-    the caller at the start of each month.
+    over from month to month. ``taxes``, ``net_cashflow``, ``depot_subsidy``,
+    ``insurance`` and ``uninvested_income`` accumulate within a single month and
+    are reset by the caller at the start of each month.
 
     ``flows`` explains the month (:class:`~finev.cashflow.MonthFlows`). The
     steps always book into it, but only a run with ``records_flows`` starts a
@@ -786,8 +808,14 @@ class _MonthlyState:
     ``debt`` is the outstanding borrowed amount (a non-negative number) that
     accrues once withdrawals exhaust the assets; total wealth is the asset sum
     minus this debt, so it may be negative. ``borrowed_living_costs`` adds up
-    the part of it that paid for living costs. It only ever grows: neither a
-    repayment nor the insolvency floor undoes that the money was borrowed.
+    the part of it that paid for living costs, with their tax and insurance.
+    It only ever grows: neither a repayment nor the insolvency floor undoes
+    that the money was borrowed.
+
+    ``month_plans`` holds the income and the charges of the running tax year
+    by age in months, ``years`` the charges of every tax year so far by age.
+    ``capital_gains`` adds up the taxable gains of the ETF sales of the
+    running tax year and ``last_capital_gains`` holds those of the year before.
     """
 
     balances: list[float]
@@ -807,6 +835,14 @@ class _MonthlyState:
     net_cashflow: float = 0.0
     depot_subsidy: float = 0.0
     uninvested_income: float = 0.0
+    insurance: float = 0.0
+    month_plans: dict[int, _MonthPlan] = field(default_factory=dict)
+    years: dict[int, tuple[Person, YearCharges]] = field(default_factory=dict)
+    # One-time payments as (age in months, amount), for their contributions.
+    bav_lump_sums: list[tuple[int, float]] = field(default_factory=list)
+    depot_lump_sums: list[tuple[int, float]] = field(default_factory=list)
+    capital_gains: float = 0.0
+    last_capital_gains: float = 0.0
     flows: MonthFlows = field(default_factory=MonthFlows)
     records_flows: bool = False
 
@@ -814,7 +850,6 @@ class _MonthlyState:
 def _build_depot_plan(
     metadata: ForecastMetadata,
     assets_list: list[Asset],
-    config: FinevConfig,
     *,
     has_credit_target: bool,
 ) -> _DepotPlan | None:
@@ -823,7 +858,6 @@ def _build_depot_plan(
     Args:
         metadata: Derived timeline boundaries.
         assets_list: All assets of the run.
-        config: Loaded configuration.
         has_credit_target: Whether an ETF or regular Cash asset can receive
             money leaving the depot.
 
@@ -869,7 +903,6 @@ def _build_depot_plan(
         == DepotPayoutOption.LUMP_SUM
         and planned_start >= start_age
     )
-    rules = config.avd
     return _DepotPlan(
         index=index,
         asset=asset,
@@ -880,16 +913,6 @@ def _build_depot_plan(
         payout_start=max(planned_start, start_age + 1),
         payout_end=payout_end,
         lump_sum_ratio=asset.avd_lump_sum_ratio if takes_lump_sum else 0.0,
-        payout_tax_rate=(
-            asset.avd_payout_tax_rate
-            if asset.avd_payout_tax_rate is not None
-            else rules.auszahlung_steuersatz
-        ),
-        lump_sum_tax_rate=(
-            asset.avd_lump_sum_tax_rate
-            if asset.avd_lump_sum_tax_rate is not None
-            else rules.teilkapitalauszahlung_steuersatz
-        ),
     )
 
 
@@ -954,7 +977,7 @@ def _part_time_incomes(
         for asset in assets_list
         if asset.asset_type == AssetType.PART_TIME_INCOME
         and asset.active
-        and asset.job_monthly_income > 0
+        and asset.job_gross_monthly_income > 0
         and asset.job_end_age * 12 > first_month
         and asset.job_start_age * 12 <= metadata.end_age_months
     ]
@@ -1073,7 +1096,6 @@ def _build_engine_params(
         depot=_build_depot_plan(
             metadata,
             assets_list,
-            config,
             has_credit_target=bool(etf_indices or cash_indices),
         ),
         bav_plans=_build_bav_plans(metadata, assets_list),
@@ -1082,7 +1104,47 @@ def _build_engine_params(
         etf_annual_allowance=config.etf.steuerfreibetrag_euro,
         debt_monthly_rate=annual_to_monthly_rate(profile.debt_interest_rate),
         insolvency_floor=config.insolvency.schwelle_euro,
+        pension_tax_free=_monthly_pension_tax_free(
+            profile, metadata, withdrawal.state_pension, config
+        ),
+        relief_year=_calendar_year(
+            profile, metadata, config.est.altersentlastung_ab_alter * 12
+        )
+        + 1,
     )
+
+
+def _calendar_year(
+    profile: UserProfile, metadata: ForecastMetadata, age_months: int
+) -> int:
+    """Return the calendar year of an age, counted from the start year.
+
+    Every full year since the forecast start is one more calendar year. The
+    month of the start is unknown, so the result can be one year too early.
+    """
+    return profile.start_year + (age_months - metadata.start_age_months) // 12
+
+
+def _monthly_pension_tax_free(
+    profile: UserProfile,
+    metadata: ForecastMetadata,
+    state_pension: StatePension | None,
+    config: FinevConfig,
+) -> float:
+    """Return the tax-free part of a month of state pension.
+
+    It is fixed from the first twelve months of the pension. For a pension
+    that already runs, they are calculated back with its adjustment rate.
+    """
+    if state_pension is None:
+        return 0.0
+    start = state_pension.start_age * 12
+    first_year = sum(
+        _state_pension_for_month(metadata, state_pension, month, config)
+        for month in range(start, start + 12)
+    )
+    year = _calendar_year(profile, metadata, start)
+    return state_pension_tax_free(first_year, year, config) / 12
 
 
 def _initial_state(
@@ -1145,17 +1207,18 @@ def _credit_to_portfolio(
 def _credit_income(
     params: _EngineParams, state: _MonthlyState, amount: float
 ) -> None:
-    """Credit income from outside the portfolio before retirement.
+    """Credit an inheritance before retirement.
 
     What no asset can receive is only reported, never added to the wealth
     (``docs/specs/withdrawals.md``).
     """
     if amount <= 0:
         return
-    credited = sum(_credit_to_portfolio(params, state, amount))
-    state.net_cashflow += credited
-    state.flows.income_added += credited
-    state.uninvested_income += amount - credited
+    repaid, invested = _credit_to_portfolio(params, state, amount)
+    state.net_cashflow += repaid + invested
+    state.flows.surplus_repaid += repaid
+    state.flows.surplus_invested += invested
+    state.uninvested_income += amount - repaid - invested
 
 
 def _receive_inheritance(
@@ -1176,7 +1239,7 @@ def _receive_inheritance(
             gross_amount, relationship
         )
         state.taxes += inh_tax
-        state.flows.tax_on_income += inh_tax
+        state.flows.tax_on_inheritance += inh_tax
         net_proceeds += gross_amount - inh_tax
     state.flows.income_received += net_proceeds
     return net_proceeds
@@ -1248,65 +1311,282 @@ def _inflation_multiplier(params: _EngineParams, age_months: int) -> float:
     )
 
 
-def _part_time_income_for_month(
-    params: _EngineParams, age_months: int
-) -> float:
-    """Return the combined part-time income for the given month.
+def _wages_for_month(
+    params: _EngineParams, age_months: int, price_level: float
+) -> tuple[float, ...]:
+    """Return the gross wage of each part-time income in the given month.
 
-    The entered amounts are after taxes and in today's money, so they rise
-    with inflation like the withdrawal target.
+    The entered amounts are in today's money, so they rise with inflation
+    like the withdrawal target.
     """
-    income = sum(
-        asset.job_monthly_income
+    return tuple(
+        asset.job_gross_monthly_income * price_level
         for asset in params.part_time_incomes
         if asset.job_start_age * 12 <= age_months < asset.job_end_age * 12
     )
-    return income * _inflation_multiplier(params, age_months)
 
 
-def _apply_pre_retirement_income(
+def _plan_tax_year(
+    params: _EngineParams, state: _MonthlyState, first_month: int
+) -> None:
+    """Fix the income and the charges of the tax year that starts now.
+
+    All income of a tax year is known when it begins: the pensions and wages
+    follow from the inputs, and the payouts of a bAV or a depot from their
+    balance, which nothing else changes during the payout. So the tax of the
+    whole year can be withheld evenly, without a payment at its end.
+
+    Runs after the contributions and the allowances of its first month, which
+    are the last ones to reach a balance before its payout.
+    """
+    metadata = params.metadata
+    last_month = min(first_month // 12 * 12 + 11, metadata.end_age_months)
+    plans = {}
+    for age in range(first_month, last_month + 1):
+        price_level = _inflation_multiplier(params, age)
+        plans[age] = _MonthPlan(
+            price_level=price_level,
+            state_pension=_state_pension_for_month(
+                metadata,
+                params.withdrawal.state_pension,
+                age,
+                params.config,
+            ),
+            vbl_pension=_vbl_pension_for_month(
+                metadata, params.vbl_assets, age
+            ),
+            wages=_wages_for_month(params, age, price_level),
+        )
+    _plan_bav_payouts(params, state, plans)
+    _plan_depot_payouts(params, state, plans)
+    person = _person_of_year(params, state, first_month, plans)
+    charges = year_charges(
+        tuple(
+            _month_income(params, state, age, plan)
+            for age, plan in plans.items()
+        ),
+        person,
+    )
+    for plan, tax, insurance in zip(
+        plans.values(), charges.tax, charges.insurance, strict=True
+    ):
+        plan.income_tax = tax
+        plan.insurance = insurance
+    state.month_plans = plans
+    state.years[first_month // 12] = person, charges
+
+
+def _plan_bav_payouts(
+    params: _EngineParams, state: _MonthlyState, plans: dict[int, _MonthPlan]
+) -> None:
+    """Fix the payouts of every bAV in a tax year."""
+    for bav in params.bav_plans:
+        balance = state.balances[bav.index]
+        for age, plan in plans.items():
+            if not bav.payout_start <= age < bav.payout_end:
+                continue
+            state.bav_instalments[bav.index], gross = plan_instalment(
+                balance,
+                age,
+                bav.payout_start,
+                bav.payout_end,
+                state.bav_instalments.get(bav.index),
+            )
+            if gross <= 0:
+                continue
+            plan.bav_payouts[bav.index] = gross
+            if bav.kind == BAVStrategy.LUMP_SUM:
+                state.bav_lump_sums.append((age, gross))
+            # The balance changes as in the monthly steps.
+            balance = (balance - gross) * (1 + params.monthly_rates[bav.index])
+
+
+def _plan_depot_payouts(
+    params: _EngineParams, state: _MonthlyState, plans: dict[int, _MonthPlan]
+) -> None:
+    """Fix the payouts of the Altersvorsorgedepot in a tax year.
+
+    The optional one-time payment comes at the payout start. The monthly
+    instalment is fixed then and reviewed every twelve months; the last one
+    pays out whatever is left, so the plan ends at zero.
+    """
+    depot = params.depot
+    if depot is None:
+        return
+    ledger = state.depot_ledger
+    balance = state.balances[depot.index]
+    for age, plan in plans.items():
+        if not depot.payout_start <= age < depot.payout_end:
+            continue
+        # The forecast start stands in for the signing date, which is unknown.
+        contract_years = (age - params.metadata.start_age_months) / 12
+        lump_sum = 0.0
+        if age == depot.payout_start:
+            lump_sum = balance * depot.lump_sum_ratio
+        if lump_sum > 0:
+            plan.depot_payouts.append(lump_sum)
+            state.depot_lump_sums.append((age, lump_sum))
+            plan.depot_taxable += ledger.taxable_part(
+                lump_sum, balance, contract_years, params.config.avd
+            )
+            balance -= lump_sum
+        ledger.instalment, gross = plan_instalment(
+            balance,
+            age,
+            depot.payout_start,
+            depot.payout_end,
+            ledger.instalment,
+        )
+        if gross > 0:
+            plan.depot_payouts.append(gross)
+            plan.depot_taxable += ledger.taxable_part(
+                gross, balance, contract_years, params.config.avd
+            )
+            balance -= gross
+        balance *= 1 + params.monthly_rates[depot.index]
+
+
+def _person_of_year(
+    params: _EngineParams,
+    state: _MonthlyState,
+    first_month: int,
+    plans: dict[int, _MonthPlan],
+) -> Person:
+    """Return the circumstances of the tax year that starts now."""
+    profile, metadata = params.profile, params.metadata
+    pension = params.withdrawal.state_pension
+    age = first_month // 12
+    retired = first_month >= metadata.retirement_age_months
+    salary = 0.0
+    if pension is not None and not retired:
+        salary = pension.annual_income * (1 + pension.salary_growth_rate) ** (
+            age - metadata.start_age_months // 12
+        )
+    partner_income = 0.0
+    if profile.filing_status == FilingStatus.MARRIED:
+        price_level = sum(plan.price_level for plan in plans.values()) / len(
+            plans
+        )
+        partner_income = profile.partner_income * price_level
+    return Person(
+        config=params.config,
+        retired=retired,
+        salary=salary,
+        status=FilingStatus(profile.filing_status),
+        partner_income=partner_income,
+        childless=profile.childless,
+        full_pensioner=age >= FULL_PENSION_AGE
+        and plans[first_month].state_pension > 0,
+        relief_year=(
+            params.relief_year
+            if age > params.config.est.altersentlastung_ab_alter
+            else None
+        ),
+        # Only voluntary members pay on them.
+        capital_gains=(
+            state.last_capital_gains
+            if retired and plans[first_month].state_pension <= 0
+            else 0.0
+        ),
+    )
+
+
+def first_year_tax_saving(
+    profile: UserProfile, state_pension: StatePension | None
+) -> TaxSaving:
+    """Return what a deduction saves in the first year of a forecast.
+
+    It is based on the salary and the income of the partner only, without
+    any other income of that year. The forecast itself counts everything.
+
+    Args:
+        profile: User profile.
+        state_pension: State pension with the salary, if there is one.
+
+    Returns:
+        A function from the deduction to the income tax it saves.
+    """
+    config = get_config()
+    retired = profile.retirement_age <= profile.current_age_years
+    salary = 0.0
+    if state_pension is not None and not retired:
+        salary = state_pension.annual_income
+    person = Person(
+        config=config,
+        retired=retired,
+        salary=salary,
+        status=FilingStatus(profile.filing_status),
+        partner_income=(
+            profile.partner_income
+            if profile.filing_status == FilingStatus.MARRIED
+            else 0.0
+        ),
+        childless=profile.childless,
+    )
+    return year_charges((MonthIncome(),), person).saving(person)
+
+
+def _month_income(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
-) -> None:
-    """Invest pension and part-time income before retirement.
-
-    When the state (DRV) or VBLklassik pension starts before retirement, the
-    user is still working yet already receiving that pension. The combined net
-    monthly pension, plus any part-time income, is invested in the
-    pre-retirement target (highest-gain-rate ETF, or Cash fallback),
-    increasing both its balance and cost basis, and booked as positive net
-    cashflow. With no eligible target a pension can only repay debt (a
-    part-time income is refused at the start, see :func:`_part_time_incomes`).
-    This runs only in pre-retirement months; from retirement onward the income
-    instead offsets the withdrawal target (see :func:`_apply_withdrawal`).
-    """
-    net_income = (
-        _net_state_pension_for_month(
-            metadata=params.metadata,
-            state_pension=params.withdrawal.state_pension,
-            age_months=age_months,
-            config=params.config,
-        )
-        + _net_vbl_pension_for_month(
-            metadata=params.metadata,
-            vbl_assets=params.vbl_assets,
-            age_months=age_months,
-            config=params.config,
-        )
-        + _part_time_income_for_month(params, age_months)
+    plan: _MonthPlan,
+) -> MonthIncome:
+    """Return the income of a month as the tax and the insurance see it."""
+    base = MonthIncome(
+        index=plan.price_level,
+        state_pension=plan.state_pension,
+        state_pension_tax_free=(
+            params.pension_tax_free if plan.state_pension > 0 else 0.0
+        ),
+        occupational=plan.vbl_pension,
+        occupational_base=plan.vbl_pension,
     )
-    if net_income <= 0:
-        return
-    state.flows.income_received += net_income
-    target = params.pension_target_index
-    if target is None:
-        _credit_income(params, state, net_income)
-        return
-    state.balances[target] += net_income
-    state.cost_bases[target] += net_income
-    state.net_cashflow += net_income
-    state.flows.income_added += net_income
+    if not (plan.wages or params.bav_plans or params.depot):
+        return base
+    wage, mini_jobs = split_jobs(
+        plan.wages, plan.price_level, params.config.sv
+    )
+    bav = sum(plan.bav_payouts.values())
+    depot = sum(plan.depot_payouts)
+    return replace(
+        base,
+        occupational=plan.vbl_pension + bav,
+        occupational_base=plan.vbl_pension
+        + _contribution_base(params, state.bav_lump_sums, age_months, bav),
+        wage=wage,
+        mini_jobs=mini_jobs,
+        depot_taxable=plan.depot_taxable,
+        depot_base=_contribution_base(
+            params, state.depot_lump_sums, age_months, depot
+        ),
+    )
+
+
+def _contribution_base(
+    params: _EngineParams,
+    lump_sums: list[tuple[int, float]],
+    age_months: int,
+    payout: float,
+) -> float:
+    """Return what the payouts of a month count for in the insurance.
+
+    A one-time payment does not count in its own month, but with 1/120 in
+    each of the following 120 months (§ 229 Abs. 1 Satz 3 SGB V).
+
+    Args:
+        params: Immutable per-run context.
+        lump_sums: The one-time payments so far as (age in months, amount).
+        age_months: Age in months for the current forecast month.
+        payout: All payouts of the month, with a one-time payment.
+    """
+    spread = params.config.sv.kapitalleistung_monate
+    for paid_at, amount in lump_sums:
+        if paid_at == age_months:
+            payout -= amount
+        elif age_months <= paid_at + spread:
+            payout += amount / spread
+    return max(payout, 0.0)
 
 
 def _pays_into_depot_in_retirement(
@@ -1368,10 +1648,13 @@ def _settle_depot_year(
     year_start_age = (
         params.metadata.start_age_months + contribution_year(months_run) * 12
     )
+    # The refund belongs to the tax year of the first payment.
+    person, charges = state.years[(year_start_age + 1) // 12]
     subsidy = state.depot_ledger.settle_year(
         depot.asset,
         state.balances[depot.index],
         year_start_age,
+        charges.saving(person),
         params.config.avd,
     )
     state.balances[depot.index] += subsidy.paid_into_depot
@@ -1382,91 +1665,27 @@ def _settle_depot_year(
     state.flows.depot_subsidy += credited
 
 
-def _pay_out_of_depot(
-    params: _EngineParams,
-    state: _MonthlyState,
-    age_months: int,
-    gross: float,
-    tax_rate: float,
-) -> float:
-    """Take a gross amount out of the depot and return it net of tax."""
-    depot = params.depot
-    if depot is None or gross <= 0:
-        return 0.0
-    balance = state.balances[depot.index]
-    # The forecast start stands in for the signing date, which is unknown.
-    contract_years = (age_months - params.metadata.start_age_months) / 12
-    tax = tax_rate * state.depot_ledger.taxable_part(
-        gross, balance, contract_years, params.config.avd
-    )
-    state.balances[depot.index] = balance - gross
-    state.cost_bases[depot.index] *= 1 - gross / balance
-    state.taxes += tax
-    return gross - tax
+def _take_payout(state: _MonthlyState, index: int, gross: float) -> None:
+    """Take a gross payout out of the balance of a bAV or a depot."""
+    balance = state.balances[index]
+    state.balances[index] = balance - gross
+    state.cost_bases[index] *= 1 - gross / balance
+    state.flows.payout_received += gross
 
 
 def _apply_depot_payout(
-    params: _EngineParams,
-    state: _MonthlyState,
-    age_months: int,
+    params: _EngineParams, state: _MonthlyState, age_months: int
 ) -> float:
-    """Run this month's step of the Altersvorsorgedepot payout plan.
-
-    The optional one-time payment comes at the payout start. The monthly
-    instalment is fixed then and reviewed every twelve months; the last one
-    pays out whatever is left, so the plan ends at zero.
+    """Take this month's payout out of the Altersvorsorgedepot.
 
     Returns:
-        The net payout of the month, which the caller must pass on: towards
-        the withdrawal need in retirement, otherwise to the other assets.
+        The gross payout of the month, which the caller must pass on.
     """
-    depot = params.depot
-    if depot is None or not (
-        depot.payout_start <= age_months < depot.payout_end
-    ):
-        return 0.0
-    net_lump_sum = 0.0
-    if age_months == depot.payout_start and depot.lump_sum_ratio > 0:
-        net_lump_sum = _pay_out_of_depot(
-            params,
-            state,
-            age_months,
-            state.balances[depot.index] * depot.lump_sum_ratio,
-            depot.lump_sum_tax_rate,
-        )
-    balance = state.balances[depot.index]
-    ledger = state.depot_ledger
-    ledger.instalment, gross = plan_instalment(
-        balance,
-        age_months,
-        depot.payout_start,
-        depot.payout_end,
-        ledger.instalment,
-    )
-    return net_lump_sum + _pay_out_of_depot(
-        params, state, age_months, gross, depot.payout_tax_rate
-    )
-
-
-def _bav_payout_tax(gross: float, kind: BAVStrategy) -> float:
-    """Return the tax on a bAV payout.
-
-    The whole payout is taxable, not only its gains. The flat rates of
-    ``config.json`` are planning assumptions (``docs/specs/bav.md``).
-
-    Args:
-        gross: The gross payout.
-        kind: Whether it is a monthly payout or the whole balance at once.
-
-    Returns:
-        The tax that is withheld from the payout.
-    """
-    rates = get_config().bav
-    return gross * (
-        rates.auszahlung_steuersatz
-        if kind == BAVStrategy.MONTHLY
-        else rates.einmalzahlung_steuersatz
-    )
+    payouts = state.month_plans[age_months].depot_payouts
+    if params.depot is not None:
+        for gross in payouts:
+            _take_payout(state, params.depot.index, gross)
+    return sum(payouts)
 
 
 def _apply_bav_payout(
@@ -1475,43 +1694,26 @@ def _apply_bav_payout(
     """Take this month's payout out of every bAV that is due.
 
     Returns:
-        The net payout, which the caller must pass on: towards the withdrawal
-        need in retirement, otherwise to the other assets.
+        The gross payout, which the caller must pass on.
     """
-    net_payout = 0.0
-    for plan in params.bav_plans:
-        if not plan.payout_start <= age_months < plan.payout_end:
-            continue
-        balance = state.balances[plan.index]
-        state.bav_instalments[plan.index], gross = plan_instalment(
-            balance,
-            age_months,
-            plan.payout_start,
-            plan.payout_end,
-            state.bav_instalments.get(plan.index),
-        )
-        if gross <= 0:
-            continue
-        tax = _bav_payout_tax(gross, plan.kind)
-        state.balances[plan.index] = balance - gross
-        state.cost_bases[plan.index] *= 1 - gross / balance
-        state.taxes += tax
-        net_payout += gross - tax
-    return net_payout
+    payouts = state.month_plans[age_months].bav_payouts
+    for index, gross in payouts.items():
+        _take_payout(state, index, gross)
+    return sum(payouts.values())
 
 
-def _credit_payout(
-    params: _EngineParams, state: _MonthlyState, amount: float
-) -> None:
-    """Credit a net depot or bAV payout before retirement.
+def _apply_charges(state: _MonthlyState, age_months: int) -> float:
+    """Book the income tax and the insurance of a month.
 
-    Moving it to another asset is no cashflow. What no asset can receive
-    leaves the wealth, so it is booked as paid out to the user.
+    Returns:
+        Their sum, which the caller must pay from the income or the assets.
     """
-    uninvested = amount - sum(_credit_to_portfolio(params, state, amount))
-    state.uninvested_income += uninvested
-    state.net_cashflow -= uninvested
-    state.flows.uninvested_payout += uninvested
+    plan = state.month_plans[age_months]
+    state.taxes += plan.income_tax
+    state.insurance += plan.insurance
+    state.flows.income_tax += plan.income_tax
+    state.flows.social_insurance += plan.insurance
+    return plan.income_tax + plan.insurance
 
 
 def _buffer_amount(
@@ -1623,7 +1825,7 @@ def _gross_up_withdrawal(
     return gross_target
 
 
-def _apply_withdrawal(
+def _apply_income(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
@@ -1632,82 +1834,84 @@ def _apply_withdrawal(
     inheritance: float,
     depot_payout: float,
 ) -> None:
-    """Pay the inflated net target from income first, then from the assets.
+    """Pay the need of the month from its income, then from the assets.
 
-    The month's income is used in the order of ``docs/specs/withdrawals.md``.
-    What the target leaves over is credited to the portfolio; whatever remains
-    open is drawn from the withdrawable assets by :func:`_draw_from_assets`.
+    The need is the income tax and the insurance of the month and, in
+    retirement, the withdrawal that the user has left after them. The gross
+    income pays for it in the order of ``docs/specs/withdrawals.md``. What is
+    left over is credited to the portfolio; whatever remains open is drawn
+    from the withdrawable assets by :func:`_draw_from_assets`.
 
-    Income from outside the portfolio (everything but the bAV and the depot
-    payout) that is spent here never touches it, so only the credited rest
-    appears in ``net_cashflow``. The two payouts come out of the portfolio:
-    there the spent part appears, and what no asset can receive.
+    ``net_cashflow`` gets the income from outside less the withdrawal and
+    less what no asset can receive. The tax and the insurance are in columns
+    of their own.
 
     Args:
         params: Immutable per-run context.
         state: Mutable monthly state.
         age_months: Age in months for the current forecast month.
-        bav_payout: Net payout of all bAVs this month.
-        inheritance: Net proceeds of the inheritances due this month.
-        depot_payout: Net payout of an Altersvorsorgedepot this month.
+        bav_payout: Gross payout of all bAVs this month.
+        inheritance: Inheritances due this month after their tax, if they are
+            not credited yet.
+        depot_payout: Gross payout of an Altersvorsorgedepot this month.
     """
-    target = float(
-        params.withdrawal.monthly_withdrawal
-    ) * _inflation_multiplier(params, age_months)
-    state_pension = _net_state_pension_for_month(
-        metadata=params.metadata,
-        state_pension=params.withdrawal.state_pension,
-        age_months=age_months,
-        config=params.config,
+    plan = state.month_plans[age_months]
+    retired = age_months >= params.metadata.retirement_age_months
+    target = (
+        float(params.withdrawal.monthly_withdrawal) * plan.price_level
+        if retired
+        else 0.0
     )
-    vbl_pension = _net_vbl_pension_for_month(
-        metadata=params.metadata,
-        vbl_assets=params.vbl_assets,
-        age_months=age_months,
-        config=params.config,
-    )
-    part_time_income = _part_time_income_for_month(params, age_months)
-    state.flows.income_received += (
-        state_pension + vbl_pension + part_time_income
-    )
+    wages = sum(plan.wages)
+    earned = plan.state_pension + plan.vbl_pension + wages
+    state.flows.income_received += earned
+    state.flows.gross_income = earned + bav_payout + depot_payout
 
-    income = (
-        state_pension
-        + vbl_pension
-        + bav_payout
-        + part_time_income
-        + inheritance
+    need = target + _apply_charges(state, age_months)
+    if need == 0 and earned + bav_payout + inheritance + depot_payout == 0:
+        return
+    amounts = (
+        plan.state_pension,
+        plan.vbl_pension,
+        bav_payout,
+        wages,
+        inheritance,
+        depot_payout,
     )
-    income_spent = min(income, target)
-    surplus_income = income - income_spent
-    need = target - income_spent
-    depot_spent = min(depot_payout, need)
-    need -= depot_spent
-    bav_spent = min(bav_payout, max(target - state_pension - vbl_pension, 0.0))
-    state.net_cashflow -= bav_spent + depot_spent
-
+    used = _spend_in_order(need, amounts)
+    left = [
+        amount - spent for amount, spent in zip(amounts, used, strict=True)
+    ]
+    payout_left = left[2] + left[5]
+    earned_left = sum(left) - payout_left
+    cashflow_before = state.net_cashflow
     repaid = invested = 0.0
-    surplus = surplus_income + depot_payout - depot_spent
+    if not retired and params.pension_target_index is not None:
+        # Pensions and wages next to a salary go to a single asset.
+        state.balances[params.pension_target_index] += earned_left
+        state.cost_bases[params.pension_target_index] += earned_left
+        invested, earned_left = earned_left, 0.0
+    surplus = earned_left + payout_left
+    uninvested = 0.0
     if surplus > 0:
-        repaid, invested = _credit_to_portfolio(params, state, surplus)
-        uninvested = surplus - repaid - invested
-        # Income from outside is credited first, so a payout is the first to
-        # stay without an asset.
-        bav_left = bav_payout - bav_spent
-        payout_left = bav_left + depot_payout - depot_spent
-        uninvested_payout = min(uninvested, payout_left)
-        income_added = (
-            surplus_income - bav_left - (uninvested - uninvested_payout)
-        )
+        repaid, credited = _credit_to_portfolio(params, state, surplus)
+        invested += credited
+        uninvested = surplus - repaid - credited
         state.uninvested_income += uninvested
-        state.net_cashflow += income_added - uninvested_payout
-        state.flows.income_added += income_added
-        state.flows.uninvested_payout += uninvested_payout
+    still_open = need - sum(used)
     balances_before, taxes_before = state.balances, state.taxes
     borrowed = (
-        _draw_from_assets(params, state, need, age_months) if need > 0 else 0.0
+        _draw_from_assets(params, state, still_open, age_months)
+        if still_open > 0
+        else 0.0
     )
-    state.borrowed_living_costs += borrowed
+    if retired:
+        state.borrowed_living_costs += borrowed
+    # A sale books its proceeds as spent, but part of them only pays the tax
+    # and the insurance, so the cashflow of the month is set as a whole.
+    state.net_cashflow = (
+        cashflow_before + earned + inheritance - target - uninvested
+    )
     if not state.records_flows:
         return
 
@@ -1719,19 +1923,10 @@ def _apply_withdrawal(
         flows.bav_payout,
         flows.part_time_income,
         flows.inheritance,
-    ) = _spend_in_order(
-        target,
-        (
-            state_pension,
-            vbl_pension,
-            bav_payout,
-            part_time_income,
-            inheritance,
-        ),
-    )
-    flows.depot_payout = depot_spent
-    flows.surplus_repaid = repaid
-    flows.surplus_invested = invested
+        flows.depot_payout,
+    ) = used
+    flows.surplus_repaid += repaid
+    flows.surplus_invested += invested
     flows.borrowed = borrowed
     flows.sale_tax = state.taxes - taxes_before
     # A sale replaces the list of balances, so the old one is still intact.
@@ -1904,6 +2099,7 @@ def _sell_assets(
         taxable_after_allowance = etf_taxable_gains - allowance_used
         draw_taxes = taxable_after_allowance * params.etf_tax_rate
         state.remaining_etf_allowance -= allowance_used
+        state.capital_gains += etf_taxable_gains
         state.taxes += draw_taxes
         net_from_assets = drawn - draw_taxes
         state.net_cashflow += -drawn + draw_taxes
@@ -2087,6 +2283,7 @@ def _build_row(
     }
     if params.depot is not None:
         row[DEPOT_SUBSIDY_COLUMN] = float(state.depot_subsidy)
+    row[SOCIAL_INSURANCE_COLUMN] = float(state.insurance)
     row[UNINVESTED_INCOME_COLUMN] = float(state.uninvested_income)
     # INHERITANCE assets always hold a zero balance — exclude from columns.
     for asset, balance in zip(params.assets_list, state.balances, strict=True):
@@ -2162,35 +2359,35 @@ def _simulate(
         state.net_cashflow = 0.0
         state.depot_subsidy = 0.0
         state.uninvested_income = 0.0
+        state.insurance = 0.0
         if records_flows:
             state.flows = MonthFlows()
         if month_index > 0:
             retired = age_months >= metadata.retirement_age_months
             inheritance = _receive_inheritance(params, state, age_months)
             if not retired:
-                if inheritance > 0:
-                    _credit_income(params, state, inheritance)
+                # There is no need yet that the inheritance could pay.
+                _credit_income(params, state, inheritance)
+                inheritance = 0.0
                 _apply_contributions(params, state, age_months)
-                _apply_pre_retirement_income(params, state, age_months)
             # A contribution paid in retirement comes last, from what the month
             # leaves over, and its year is settled after it. No payout can fall
             # in such a month, because the contributions stop before it.
             pays_in_late = _pays_into_depot_in_retirement(params, age_months)
             if not pays_in_late:
                 _settle_depot_year(params, state, age_months)
-            depot_payout = _apply_depot_payout(params, state, age_months)
-            bav_payout = _apply_bav_payout(params, state, age_months)
-            if retired:
-                _apply_withdrawal(
-                    params,
-                    state,
-                    age_months,
-                    bav_payout=bav_payout,
-                    inheritance=inheritance,
-                    depot_payout=depot_payout,
-                )
-            else:
-                _credit_payout(params, state, bav_payout + depot_payout)
+            if month_index == 1 or age_months % 12 == 0:
+                state.last_capital_gains = state.capital_gains
+                state.capital_gains = 0.0
+                _plan_tax_year(params, state, age_months)
+            _apply_income(
+                params,
+                state,
+                age_months,
+                bav_payout=_apply_bav_payout(params, state, age_months),
+                inheritance=inheritance,
+                depot_payout=_apply_depot_payout(params, state, age_months),
+            )
             # Debt costs interest, so it goes before the voluntary refill. Debt
             # caused by a purchase below is repaid from the next month on.
             _repay_debt(params, state, age_months)
@@ -2222,7 +2419,8 @@ def forecast_wealth(
     Returns:
         DataFrame with monthly balances, net cashflow, taxes, and totals, plus
         :data:`DEPOT_SUBSIDY_COLUMN` when an Altersvorsorgedepot is active and
-        :data:`UNINVESTED_INCOME_COLUMN` when income could not be invested.
+        :data:`UNINVESTED_INCOME_COLUMN` when income could not be invested and
+        :data:`SOCIAL_INSURANCE_COLUMN` when contributions are due.
 
     Raises:
         ValueError: If inputs are invalid.
@@ -2245,9 +2443,12 @@ def _wealth_frame(rows: list[dict[str, float | int]]) -> pd.DataFrame:
     forecast = pd.DataFrame(rows)
     if not forecast.map(math.isfinite).all(axis=None):
         raise OverflowError("The forecast exceeds the largest number")
-    if forecast[UNINVESTED_INCOME_COLUMN].sum() < _SMALLEST_PAYMENT:
-        return forecast.drop(columns=UNINVESTED_INCOME_COLUMN)
-    return forecast
+    empty = [
+        column
+        for column in (SOCIAL_INSURANCE_COLUMN, UNINVESTED_INCOME_COLUMN)
+        if forecast[column].sum() < _SMALLEST_PAYMENT
+    ]
+    return forecast.drop(columns=empty)
 
 
 @dataclass(frozen=True)
@@ -2323,7 +2524,8 @@ def borrows_for_living_costs(
     """Return whether the plan borrows for living costs in any month.
 
     That is the case when the pensions, the other income and the withdrawable
-    assets of a retirement month do not cover its withdrawal. Debt from a
+    assets of a retirement month do not cover its withdrawal together with
+    the income tax and the insurance of the month. Debt from a
     purchase or a loan payment does not count by itself. It counts as soon as
     it leaves too little for the living costs.
 

@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from nicegui import Client, ui
 
-from finev.i18n import make_translator
+from finev.i18n import TRANSLATIONS, make_translator
 from finev.models import AssetType, BAVStrategy
 from finev.ui import _render_asset_row, _WealthPage, build_wealth_page
 from finev.ui_scenario import asset_fields
@@ -28,6 +28,11 @@ from finev.ui_state import new_asset_row, normalize_asset_row
 def _ages() -> tuple[int, int]:
     """Current age and retirement age, in months, of the rendered rows."""
     return 40 * 12, 67 * 12
+
+
+def _no_saving(_deduction: float) -> float:
+    """Tax saving of a person without taxable income."""
+    return 0.0
 
 
 def _rendered_labels(**row_overrides: Any) -> list[str]:
@@ -52,6 +57,7 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
             lambda *_args: None,
             make_translator("en"),
             _ages,
+            lambda: _no_saving,
         )
 
     async def build() -> None:
@@ -89,7 +95,7 @@ def _rendered_labels(**row_overrides: Any) -> list[str]:
         (AssetType.INVESTMENT, ["Purchase price", "Age at purchase"]),
         pytest.param(
             AssetType.PART_TIME_INCOME,
-            ["Start age", "End age", "Monthly income after taxes"],
+            ["Start age", "End age", "Monthly gross income"],
             marks=pytest.mark.spec("JOB-08"),
         ),
         (
@@ -141,12 +147,9 @@ def test_depot_shows_lump_sum_fields_only_for_that_option() -> None:
     monthly = _rendered_labels(type=depot)
     lump_sum = _rendered_labels(type=depot, avd_payout_option="lump_sum")
 
-    for label in (
-        "One-time payment (%, max. 30)",
-        "One-time payment tax (%)",
-    ):
-        assert label not in monthly
-        assert label in lump_sum
+    assert "One-time payment (%, max. 30)" not in monthly
+    assert "One-time payment (%, max. 30)" in lump_sum
+    assert not any("tax rate" in label.lower() for label in lump_sum)
 
 
 @pytest.mark.spec("BAV-11")
@@ -245,12 +248,11 @@ def test_depot_row_states_the_subsidy() -> None:
     labels = _rendered_labels(
         type=AssetType.ALTERSVORSORGEDEPOT.value,
         monthly_contribution=150,
-        avd_marginal_tax_rate_pct=44.31,
     )
 
     assert (
         "First year: 1,800 EUR paid in, 540 EUR allowance into the depot, "
-        "497 EUR tax refund to you."
+        "no tax refund on top of the allowance."
     ) in labels
 
 
@@ -325,7 +327,9 @@ def test_yearly_table_shows_the_subsidy_apart_from_the_cashflow(
         labels = {c["name"]: c["label"] for c in page.table.columns}
         assert labels["depot_subsidy"] == "State subsidy p.a."
         row = page.table.rows[2]
-        assert row["depot_subsidy"] == 540 + 497
+        # The allowance, and the refund for a salary of 40,000 EUR: 28.1% of
+        # 2,340 EUR less the allowance. The rate falls with inflation.
+        assert 540 + 100 < row["depot_subsidy"] < 540 + 118
         # Only the twelve contributions, not the yearly settlement.
         first = page.table.rows[1]
         assert first["net_cashflow"] == cashflow["without"] + 12 * 150
@@ -339,8 +343,43 @@ def test_yearly_table_shows_the_subsidy_apart_from_the_cashflow(
         tmp_path / "b",
         with_depot,
         monthly_contribution=150,
-        avd_marginal_tax_rate_pct=44.31,
     )
+
+
+@pytest.mark.spec("UI-09")
+def test_partner_income_is_shown_only_for_a_couple(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def check(page: _WealthPage, _client: Client) -> None:
+        assert not page._partner_inputs.visible
+        single = page.table.rows[-1]["total"]
+        page.partner_income.value = 60_000
+        page.filing_status.value = "married"
+        assert page._partner_inputs.visible
+        assert page.table.rows[-1]["total"] != single
+        page.filing_status.value = "single"
+        assert not page._partner_inputs.visible
+        assert page.table.rows[-1]["total"] == single
+        # The amount is kept for the next change to "married".
+        saved = json.loads((tmp_path / "state.json").read_text())
+        assert saved["profile"]["partner_income"] == 60_000
+
+    _run_on_page(monkeypatch, tmp_path, check)
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("UI-09")
+def test_labels_say_that_the_withdrawal_is_net(language: str) -> None:
+    texts = TRANSLATIONS[language]
+    for key in (
+        "profile.monthly_withdrawal",
+        "retire.withdrawal",
+        "retire.withdrawal_at",
+        "cashflow.target",
+    ):
+        assert "net" in texts[key].lower(), key
+    gross = {"en": "gross", "de": "brutto"}[language]
+    assert gross in texts["asset.job_gross_monthly_income"].lower()
 
 
 def test_notgroschen_box_is_cash_only() -> None:
@@ -444,6 +483,7 @@ def test_row_number_inputs_store_the_value_they_display(
             lambda *_args: None,
             make_translator("en"),
             _ages,
+            lambda: _no_saving,
         )
     )
 
@@ -519,6 +559,7 @@ def _build_row(
                 lambda *_args: None,
                 make_translator("en"),
                 _ages,
+                lambda: _no_saving,
                 tiles=tiles,
             )
         check(list(client.elements.values()), tiles[0])
@@ -974,6 +1015,7 @@ def test_the_bav_option_names_the_entered_end_age(
                 lambda *_args: None,
                 make_translator(language),
                 _ages,
+                lambda: _no_saving,
             )
             (select,) = [
                 element

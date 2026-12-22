@@ -8,13 +8,14 @@ with the widget-bound refresh methods stubbed out.
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 import finev.ui as ui_module
-from finev.models import Asset, AssetType, BAVStrategy
+from finev.models import Asset, AssetType, BAVStrategy, FilingStatus
 from finev.ui import _WealthPage
 from finev.ui_config import ColorScheme
 from finev.ui_state import default_gain_pct
@@ -307,6 +308,10 @@ def test_reset_state_restores_defaults_and_clears_cache(
         "state_pension_achieved_display",
         "state_pension_start_age",
         "state_pension_adjustment_rate",
+        "filing_status",
+        "partner_income",
+        "_partner_inputs",
+        "has_children",
     ):
         setattr(page, name, _FakeWidget())
     page.profile_tile = page.pension_tile = _FakeTile()  # type: ignore[assignment]
@@ -347,6 +352,10 @@ _WIDGET_NAMES = (
     "state_pension_achieved_display",
     "state_pension_start_age",
     "state_pension_adjustment_rate",
+    "filing_status",
+    "partner_income",
+    "_partner_inputs",
+    "has_children",
 )
 
 
@@ -541,6 +550,7 @@ def _wire_valid_profile(page: _WealthPage) -> None:
     page.annual_salary_growth.value = 0.5
     page.state_pension_current_monthly_amount.value = 0
     page.state_pension_start_age.value = 67
+    page.filing_status.value = "single"
 
 
 def test_export_forecast_csv_downloads_detailed_csv(
@@ -719,6 +729,28 @@ def test_annual_income_drives_the_first_working_year(
 
     assert withdrawal.state_pension is not None
     assert withdrawal.state_pension.monthly_growth_per_working_year > 0
+
+
+@pytest.mark.spec("INC-18", "UI-09")
+def test_the_tax_inputs_of_the_profile_reach_the_engine(
+    page: _WealthPage,
+) -> None:
+    _wire_valid_profile(page)
+    page.has_children.value = True
+    single, _, _ = page._build_forecast_inputs()
+    assert single.filing_status is FilingStatus.SINGLE
+    assert not single.childless
+    assert single.start_year == date.today().year
+
+    page.partner_income.value = 30_000
+    # A partner income that is left over from "married" has no effect.
+    assert page._build_forecast_inputs()[0].partner_income == 0
+    page.filing_status.value = "married"
+    page.has_children.value = False
+    married, _, _ = page._build_forecast_inputs()
+    assert married.filing_status is FilingStatus.MARRIED
+    assert married.partner_income == 30_000
+    assert married.childless
 
 
 def test_depot_payout_option_rerenders_its_fields(page: _WealthPage) -> None:

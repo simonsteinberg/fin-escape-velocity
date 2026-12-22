@@ -6,7 +6,7 @@ and the rules in [`income_tax.py`](../../src/finev/income_tax.py),
 [`net_pay.py`](../../src/finev/net_pay.py). The rules themselves are described in
 [specs/income-tax.md](../specs/income-tax.md).
 
-All pages were retrieved on **2026-12-20**. All values are those of **2026**. Statutes
+All pages were retrieved on **2026-12-20**, except where another date is given. All values are those of **2026**. Statutes
 are quoted from <https://www.gesetze-im-internet.de>, where one page holds one section,
 for example <https://www.gesetze-im-internet.de/estg/__32a.html>.
 
@@ -242,6 +242,65 @@ reduced base ([§ 70 Abs. 1a SGB VI](https://www.gesetze-im-internet.de/sgb_6/__
 
 **Not modelled: the health ceiling rises once more in 2027** than by its yearly
 adjustment ([§ 223 SGB V](https://www.gesetze-im-internet.de/sgb_5/__223.html)).
+
+### Used by the forecast (retrieved on 2026-12-22)
+
+**One-time payments, [§ 229 Abs. 1 Satz 3 SGB V](https://www.gesetze-im-internet.de/sgb_5/__229.html)**
+
+> gilt ein Einhundertzwanzigstel der Leistung als monatlicher Zahlbetrag der
+> Versorgungsbezüge, längstens jedoch für einhundertzwanzig Monate.
+
+**Pensions next to a job, [§ 230 SGB V](https://www.gesetze-im-internet.de/sgb_5/__230.html)**
+
+> Erreicht das Arbeitsentgelt nicht die Beitragsbemessungsgrenze, werden nacheinander der
+> Zahlbetrag der Versorgungsbezüge und das Arbeitseinkommen des Mitglieds bis zur
+> Beitragsbemessungsgrenze berücksichtigt.
+
+> wird getrennt von den übrigen Einnahmearten bis zur Beitragsbemessungsgrenze
+> berücksichtigt.
+
+The second sentence is about the state pension, so it has a ceiling of its own.
+
+**Several mini-jobs, [§ 8 Abs. 2 SGB IV](https://www.gesetze-im-internet.de/sgb_4/__8.html)**
+
+> sind mehrere geringfügige Beschäftigungen nach Nummer 1 oder Nummer 2 sowie geringfügige
+> Beschäftigungen nach Nummer 1 mit Ausnahme einer geringfügigen Beschäftigung nach Nummer 1
+> und nicht geringfügige Beschäftigungen zusammenzurechnen.
+
+**Voluntary members** pay on their whole income. The rules follow from
+[§ 240 SGB V](https://www.gesetze-im-internet.de/sgb_5/__240.html), which sets the minimum in Abs. 4 Satz 1:
+
+> gilt für den Kalendertag mindestens der neunzigste Teil der monatlichen Bezugsgröße.
+
+They pay the whole contribution
+([§ 250 Abs. 2 SGB V](https://www.gesetze-im-internet.de/sgb_5/__250.html)): "tragen den Beitrag allein".
+
+The [uniform principles of the GKV-Spitzenverband for self-paying
+members](https://www.gkv-spitzenverband.de/media/dokumente/krankenversicherung/grundprinzipien/finanzierung/beitragsbemessung/2025-01-01-einheitliche-grundsaetze-zur-beitragsbemessung-freiwilliger-mitglieder-stand-01-01-2025.pdf)
+(as of 01.01.2025) add:
+
+- § 3 Abs. 1b: "Als Werbungskosten ist bei Einnahmen aus Kapitalvermögen ein Betrag von 51
+  Euro pro Kalenderjahr zu berücksichtigen".
+- § 3 Abs. 4: "§ 226 Absatz 2 SGB V gilt nicht". So occupational pensions have no allowance.
+- § 5 Abs. 2 Satz 4: capital income counts with "der innerhalb des zuletzt nachgewiesenen
+  Kalenderjahres zugeflossene Betrag, geteilt durch die Zahl der Kalendermonate".
+- § 5 Abs. 4: 1/120 of a one-time payment counts "vom Zeitpunkt des auf die Auszahlung
+  folgenden Monats".
+- Occupational pensions are charged at the general health rate (14.6% plus the additional
+  rate), other income without a claim to sick pay at the reduced rate (14.0% plus the
+  additional rate).
+
+The [catalog of income for § 240
+SGB V](https://www.gkv-spitzenverband.de/media/dokumente/krankenversicherung/grundprinzipien/finanzierung/beitragsbemessung/2026-05-26-katalog-einnahmen-beitragsrechtliche-bewertung-240-sgb-v-bf.pdf)
+(26.05.2026) lists a mini-job as "zur Krankenversicherung: nein" and "zur Pflegeversicherung:
+ja", fund income as "ja, unter Berücksichtigung der §§ 20 und 56 Abs. 6 InvStG", and pensions
+and one-time payments of a Riester pension insurance as "ja". An Altersvorsorgedepot is not in
+the list; the forecast treats its payouts like the latter.
+[§ 20 Abs. 1 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__20.html): "Steuerfrei sind bei Aktienfonds 30 Prozent
+der Erträge".
+
+**Compulsory insurance of pensioners** needs nine tenths of the second half of the working
+life as a member (§ 5 Abs. 1 Nr. 11 SGB V). The forecast assumes that this is fulfilled.
 
 ## VBL
 

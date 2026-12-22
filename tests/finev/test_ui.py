@@ -323,13 +323,11 @@ def test_asset_from_row_vbl_euro_mode_and_no_growth_when_not_working() -> None:
             "vbl_monthly_pension": 800.0,
             "vbl_points": 999.0,  # ignored in euro mode
             "vbl_still_working": False,
-            "vbl_tax_rate_pct": 10.0,
         }
     )
 
     assert asset.vbl_monthly_pension == pytest.approx(800.0)
     assert asset.vbl_monthly_growth_per_working_year == pytest.approx(0.0)
-    assert asset.vbl_tax_rate == pytest.approx(0.10)
 
 
 def test_normalize_asset_row_coerces_vbl_fields() -> None:
@@ -341,7 +339,6 @@ def test_normalize_asset_row_coerces_vbl_fields() -> None:
             "vbl_points": "100",
             "vbl_still_working": "true",
             "vbl_start_age": "65",
-            "vbl_tax_rate_pct": "150",
         }
     )
 
@@ -349,7 +346,6 @@ def test_normalize_asset_row_coerces_vbl_fields() -> None:
     assert normalized["vbl_points"] == pytest.approx(100.0)
     assert normalized["vbl_still_working"] is True
     assert normalized["vbl_start_age"] == 65
-    assert normalized["vbl_tax_rate_pct"] == pytest.approx(100.0)
 
 
 def test_normalize_asset_row_clamps_unrealized_gains() -> None:

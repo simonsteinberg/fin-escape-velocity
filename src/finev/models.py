@@ -115,6 +115,9 @@ NON_BALANCE_ASSET_TYPES: frozenset[AssetType] = frozenset(
 #: Age at which the monthly payout of a bAV ends unless another is entered.
 DEFAULT_BAV_PAYOUT_END_AGE = 85
 
+#: Year of the tax and insurance figures in ``config.json``.
+DEFAULT_START_YEAR = 2026
+
 DEFAULT_ANNUAL_GAIN_RATES: dict[AssetType, float] = {
     AssetType.ETF: 0.06,
     AssetType.BAV: 0.02,
@@ -149,6 +152,16 @@ class UserProfile:
         debt_interest_rate: Annual interest rate (as a decimal) charged on
             negative total wealth — the cost of borrowing once assets are
             depleted. Compounds monthly on any outstanding debt.
+        filing_status: Whether the income tax is that of a single person or
+            of a couple assessed together.
+        partner_income: Taxable income of the partner in a year, in today's
+            euros; it rises with the average inflation rate. Only used for
+            ``MARRIED``.
+        childless: Whether the childless surcharge of care insurance is due.
+        start_year: Calendar year of the forecast start. The tables of the
+            tax law for pensions go by calendar years. The callers pass the
+            current year; the default is the year of ``config.json``, so that
+            a forecast never depends on the clock.
         scenario: Scenario values by field name, for the scenario of the
             total only (see :mod:`finev.uncertainty`); the forecast itself
             ignores them.
@@ -161,6 +174,10 @@ class UserProfile:
     currency: str = "EUR"
     average_inflation_rate: float = 0.02
     debt_interest_rate: float = 0.08
+    filing_status: FilingStatus = FilingStatus.SINGLE
+    partner_income: float = 0.0
+    childless: bool = False
+    start_year: int = DEFAULT_START_YEAR
     scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 
 
@@ -209,8 +226,6 @@ class Asset:
             per additional working year in public service until retirement, in
             today's euros (VBL_KLASSIK only; one Versorgungspunkt per year).
         vbl_start_age: Age (years) at which the VBL pension begins (VBL_KLASSIK only).
-        vbl_tax_rate: Optional flat tax rate on the gross VBL pension; the
-            configured default is used when omitted (VBL_KLASSIK only).
         investment_kind: Whether the purchase is paid at once or financed
             (INVESTMENT only).
         investment_amount: Purchase price, i.e. the amount paid in one go for a
@@ -230,9 +245,6 @@ class Asset:
         avd_child_benefit_end_age: The *user's* age when the Kindergeld ends;
             no Kinderzulage is granted for contribution years starting later.
             ``None`` grants it for as long as contributions are paid.
-        avd_marginal_tax_rate: Marginal income-tax rate while working,
-            including Soli if it applies. Drives the § 10a tax refund; 0 means
-            the refund is not counted.
         avd_contribute_after_retirement: Whether contributions continue after
             a retirement before ``avd_payout_start_age``, paid from the ETF
             and Cash assets until the payout begins.
@@ -243,13 +255,9 @@ class Asset:
         avd_payout_start_age: Age (years) at which the payout begins.
         avd_payout_end_age: Age (years) at which the payout plan has used up
             the capital.
-        avd_payout_tax_rate: Optional flat tax rate on the monthly payouts;
-            the configured default is used when omitted.
-        avd_lump_sum_tax_rate: Optional flat tax rate on the one-time payment;
-            the configured default is used when omitted.
-        job_monthly_income: Monthly income after taxes, in today's euros; it
-            rises with the average inflation rate (PART_TIME_INCOME only,
-            like all ``job_*`` fields).
+        job_gross_monthly_income: Gross monthly income, before tax and social
+            insurance, in today's euros; it rises with the average inflation
+            rate (PART_TIME_INCOME only, like all ``job_*`` fields).
         job_start_age: Age (years) at which the income begins. An age at or
             below the current age means that it is already running.
         job_end_age: Age (years) at which the income ends; the last payment
@@ -281,7 +289,6 @@ class Asset:
     vbl_monthly_pension: float = 0.0
     vbl_monthly_growth_per_working_year: float = 0.0
     vbl_start_age: int = 67
-    vbl_tax_rate: float | None = None
     investment_kind: InvestmentKind = InvestmentKind.ONE_TIME
     investment_amount: float = 0.0
     investment_age: int = 67
@@ -289,15 +296,12 @@ class Asset:
     investment_monthly_payment: float = 0.0
     avd_children: int = 0
     avd_child_benefit_end_age: int | None = None
-    avd_marginal_tax_rate: float = 0.0
     avd_contribute_after_retirement: bool = False
     avd_payout_option: DepotPayoutOption = DepotPayoutOption.MONTHLY
     avd_lump_sum_ratio: float = 0.3
     avd_payout_start_age: int = 67
     avd_payout_end_age: int = 85
-    avd_payout_tax_rate: float | None = None
-    avd_lump_sum_tax_rate: float | None = None
-    job_monthly_income: float = 0.0
+    job_gross_monthly_income: float = 0.0
     job_start_age: int = 60
     job_end_age: int = 67
     scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
@@ -359,8 +363,6 @@ class StatePension:
         monthly_growth_per_working_year: Additional gross monthly pension earned
             in the *first* year the user keeps working until retirement.
         start_age: Age (years) when state pension starts, between 63 and 67.
-        tax_rate: Optional flat tax rate applied to monthly state pension. When
-            omitted, the configured default is used.
         adjustment_rate: Annual statutory pension adjustment ("Rentenanpassung")
             as a decimal fraction. The accrued pension grows at this rate over
             time, independently of price inflation. When it is below
@@ -370,6 +372,9 @@ class StatePension:
             year's salary, so a growing salary earns progressively more; 0
             (the default) keeps every working year worth the same. Must be
             greater than -100%.
+        annual_income: Gross salary of a year in today's euros, before a
+            retirement. The salary itself is not part of the forecast; it
+            decides how much tax other income on top of it costs.
         scenario: Scenario values by field name. Only the scenario of the
             total uses them (see :mod:`finev.uncertainty`).
     """
@@ -377,9 +382,9 @@ class StatePension:
     current_monthly_amount: float = 0.0
     monthly_growth_per_working_year: float = 0.0
     start_age: int = 67
-    tax_rate: float | None = None
     adjustment_rate: float = 0.01
     salary_growth_rate: float = 0.0
+    annual_income: float = 0.0
     scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 
 
@@ -388,7 +393,8 @@ class WithdrawalPlan:
     """Withdrawal configuration for retirement.
 
     Attributes:
-        monthly_withdrawal: Amount withdrawn each month after retirement.
+        monthly_withdrawal: What the user has left each month in retirement,
+            after tax and after health and care insurance.
         allocation_strategy: Strategy for allocating withdrawals.
         state_pension: Optional state pension inputs.
         scenario: Scenario values by field name, such as

@@ -47,9 +47,9 @@ type Check = Callable[[_WealthPage], Awaitable[None]]
 
 @pytest.fixture
 def run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, no_charges: None
 ) -> Callable[[Check], None]:
-    """Return a function that runs a check on the built page."""
+    """Return a function that runs a check on the page, without charges."""
     path = tmp_path / "state.json"
     path.write_text(json.dumps(STATE))
     monkeypatch.setenv("WEALTH_APP_STATE_PATH", str(path))

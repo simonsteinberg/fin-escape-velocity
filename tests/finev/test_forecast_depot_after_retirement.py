@@ -19,6 +19,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 NAME = "AVD"
 
 
@@ -29,8 +31,6 @@ def _depot(**overrides: Any) -> Asset:
         "current_value": 0.0,
         "annual_gain_rate": 0.0,
         "monthly_contribution": 150.0,
-        "avd_payout_tax_rate": 0.0,
-        "avd_lump_sum_tax_rate": 0.0,
         "avd_contribute_after_retirement": True,
     }
     return Asset(**(fields | overrides))
@@ -77,9 +77,8 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
 
 @pytest.mark.spec("AVD-07")
 def test_switch_off_gives_the_result_from_before_the_feature() -> None:
-    # The figures up to age 66 were computed with the engine before the switch
-    # existed. Since then only the payout start changed: the one-time payment
-    # first pays the living costs of that month (AVD-09), so nothing is sold.
+    # The figures were computed with the engine of version 0.11 and the depot
+    # tax rates at zero, so without income tax nothing else has changed.
     df = forecast_wealth(
         _profile(
             56,
@@ -94,7 +93,6 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
                 current_value=20_000,
                 monthly_contribution=200,
                 monthly_contribution_growth_rate=0.02,
-                avd_marginal_tax_rate=0.42,
                 avd_payout_option=DepotPayoutOption.LUMP_SUM,
             ),
             Asset(
@@ -113,15 +111,13 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
 
     columns = [NAME, "ETF", "Cash", "total", "taxes"]
     expected = {
-        60: [36460.41993748, 516635.03266439, 50756.93812965, 603852.3907, 0],
-        67: [38198.42637206, 605394.83382368, 40285.8391024, 683879.0992981],
-        90: [0, 1006690.5817586, 19669.5411188, 1026360.1228774, 267.7677672],
+        60: [36460.4199, 514870.4989, 50756.4881, 602087.4069, 0.0],
+        67: [38198.4264, 607531.3951, 40243.7, 685973.5214, 0.0],
+        90: [0.0, 1040434.539, 20236.1764, 1060670.7155, 267.0125],
     }
-    expected[67].append(4762.4028062)
     for age, values in expected.items():
         assert list(_at(df, age)[columns]) == pytest.approx(values, abs=1e-3)
-    assert df["taxes"].sum() == pytest.approx(128452.4624161)
-    assert df["net_cashflow"].sum() == pytest.approx(-764383.2101488)
+    assert df["taxes"].sum() == pytest.approx(111207.1747)
 
 
 @pytest.mark.parametrize("retirement_age", [65, 67])
@@ -177,14 +173,14 @@ def test_contributions_follow_the_chosen_payout_start(
 @pytest.mark.spec("AVD-08")
 def test_retirement_inside_a_contribution_year_keeps_the_year_whole() -> None:
     # Retirement comes in month 7, so the year has six payments from income
-    # and six from Cash. Allowance, refund and adaption see one year.
+    # and six from Cash. Allowance and adaption see one year.
+    # It ends in retirement without any income, so there is no tax to refund.
     df = forecast_wealth(
         _profile(59, current_age_months=5),
         [
             _depot(
                 monthly_contribution_growth_rate=0.1,
                 avd_children=1,
-                avd_marginal_tax_rate=0.4,
             ),
             _cash(50_000),
         ],
@@ -194,10 +190,9 @@ def test_retirement_inside_a_contribution_year_keeps_the_year_whole() -> None:
     assert df["Cash"].iloc[7] == pytest.approx(50_000 - 150)
     assert df["depot_subsidy"].iloc[:12].sum() == 0
     allowance = 540 + 300
-    refund = 0.4 * (1_800 + allowance) - allowance
-    assert df["depot_subsidy"].iloc[12] == pytest.approx(allowance + refund)
+    assert df["depot_subsidy"].iloc[12] == pytest.approx(allowance)
     assert df[NAME].iloc[12] == pytest.approx(1_800 + allowance)
-    assert df["Cash"].iloc[12] == pytest.approx(50_000 - 6 * 150 + refund)
+    assert df["Cash"].iloc[12] == pytest.approx(50_000 - 6 * 150)
     assert df[NAME].iloc[13] - df[NAME].iloc[12] == pytest.approx(165)
 
 
@@ -411,10 +406,7 @@ def test_money_is_conserved(
                 monthly_contribution=300,
                 monthly_contribution_growth_rate=0.03,
                 avd_children=2,
-                avd_marginal_tax_rate=0.4,
                 avd_payout_option=option,
-                avd_payout_tax_rate=0.2,
-                avd_lump_sum_tax_rate=0.35,
             ),
             _etf(90_000, initial_cost_basis=20_000),
             _cash(30_000, monthly_contribution=100),
@@ -459,7 +451,6 @@ def test_one_time_payment_is_invested_in_the_etf_in_the_same_month(
         current_value=100_000,
         monthly_contribution=0,
         avd_payout_option=DepotPayoutOption.LUMP_SUM,
-        avd_lump_sum_tax_rate=0.3,
     )
     profile = _profile(66, retirement_age=retirement_age)
 
@@ -472,11 +463,10 @@ def test_one_time_payment_is_invested_in_the_etf_in_the_same_month(
     df = run(DepotPayoutOption.LUMP_SUM)
     previous, row = _at(df, 66, 11), _at(df, 67)
     growth = 1.06 ** (1 / 12)
-    net = 0.7 * 30_000
     instalment = 70_000 / 216
     for etf, share in zip(etfs, shares, strict=True):
         assert row[etf.name] == pytest.approx(
-            (previous[etf.name] + share * (net + instalment)) * growth
+            (previous[etf.name] + share * (30_000 + instalment)) * growth
         )
     assert row["Cash"] == previous["Cash"]
 

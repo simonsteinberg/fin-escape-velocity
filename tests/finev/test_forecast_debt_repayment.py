@@ -20,6 +20,8 @@ from finev.models import (
     WithdrawalPlan,
 )
 
+pytestmark = pytest.mark.usefixtures("no_charges")
+
 
 def _profile(**overrides: Any) -> UserProfile:
     fields: dict[str, Any] = {
@@ -57,11 +59,11 @@ def _early_retiree(**overrides: Any) -> UserProfile:
     return _profile(**({"current_age_years": 60, "end_age": 90} | overrides))
 
 
-def _bav(net: float, age: int) -> Asset:
-    """Return a bAV that pays out ``net`` after tax each month at that age."""
+def _bav(payout: float, age: int) -> Asset:
+    """Return a bAV that pays out this amount each month at that age."""
     return _asset(
         AssetType.BAV,
-        12 * net / (1 - get_config().bav.auszahlung_steuersatz),
+        12 * payout,
         bav_strategy=BAVStrategy.MONTHLY,
         bav_retirement_age=age,
         bav_payout_end_age=age + 1,
@@ -243,7 +245,10 @@ def test_sale_for_a_repayment_is_taxed_after_the_allowance() -> None:
 
 
 @pytest.mark.spec("DEBT-03")
-def test_taxed_payout_never_breaks_the_insolvency_floor() -> None:
+def test_taxed_payout_never_breaks_the_insolvency_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engine, "get_config", get_config)
     floor = get_config().insolvency.schwelle_euro
     df = forecast_wealth(
         _profile(debt_interest_rate=0.5),

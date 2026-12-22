@@ -153,11 +153,6 @@ that does not rest on subsidised contributions:
 
 ## Not from a source
 
-These are planning assumptions of this app, not statutory figures:
+This is a planning assumption of this app, not a statutory figure:
 
-- `AVD_AUSZAHLUNG_STEUERSATZ` (16%) matches the default the app already uses for
-  the state pension and VBLklassik.
-- `AVD_TEILKAPITALAUSZAHLUNG_STEUERSATZ` (30%) is higher because the one-time
-  payment adds a large income to a single year. The right value depends on the
-  size of the payment and the other income of that year.
 - The 6% default gain rate is the one the app uses for an ETF.

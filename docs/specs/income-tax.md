@@ -2,9 +2,8 @@
 
 ## Purpose
 
-A calculator for German income tax, solidarity surcharge, social contributions and the
-gross pay of a job. The forecast does not use it yet: it still works with the tax rates
-that the user enters.
+German income tax, solidarity surcharge and social contributions: the calculators, and how
+the forecast uses them for the income of every year. Nobody enters a tax rate.
 
 ## Inputs and defaults
 
@@ -20,6 +19,15 @@ church tax rate are the existing `ETF_SOLIDARITAETSZUSCHLAG` (5.5%) and `ETF_KIR
 | `pension_insured` | The job pays into the pension insurance. Off means a pensioner with a full old-age pension after the regular retirement age. | yes |
 | `relief_year` | Calendar year after the 64th birthday, for the relief for older people | none (no relief) |
 | `index` | Factor on all euro limits | 1 |
+
+The forecast takes them from the profile ([forecast.md](forecast.md#inputs-and-defaults)):
+
+| Field of the profile | Meaning | Default |
+|---|---|---|
+| `filing_status` | Single, or married with joint assessment | single |
+| `partner_income` | Yearly taxable income of the partner in today's money. It rises with inflation. Only used for a couple. | 0 EUR |
+| `childless` (web app: "I have children", the opposite) | Childless surcharge of care insurance | no |
+| `start_year` | Calendar year in which the forecast starts. The web app and the CLI pass the current year. | 2026 |
 
 Tax functions take euros per year, contribution functions euros per month.
 
@@ -72,9 +80,9 @@ For a couple the relief is worked out for each partner. For the net pay of a job
 below the maximum.
 
 **VBLklassik.** The share from untaxed contributions differs from person to person. The VBL
-states it when the pension starts. The forecast taxes the whole pension today
-([vblklassik.md](vblklassik.md#rules)), which is wrong for pensions that come partly from
-taxed contributions and then gives too much tax.
+states it when the pension starts. The forecast taxes the whole pension
+([vblklassik.md](vblklassik.md#rules)). That gives too much tax for pensions that come
+partly from taxed contributions.
 
 **Deductible contributions.** Pension contributions count in full. Health (less 4% for
 employees, for the sick pay part) and care insurance count in full. Unemployment insurance
@@ -105,7 +113,9 @@ rate (8.45% as their half), and the health contribution is deductible without th
 | VBL and bAV together, above | 17.5% of the part above 197.75 EUR | 3.6% of the whole amount |
 | Altersvorsorgedepot payouts | 0 | 0 |
 
-The state pension uses up the ceiling first. How a pension is taxed makes no difference
+Next to an insured job the wage uses up a ceiling before VBL and bAV, and the state pension
+has a ceiling of its own (§ 230 SGB V). Without a job the state pension uses up the ceiling
+first. How a pension is taxed makes no difference
 for the contributions.
 
 **Net to gross.** `gross_monthly_pay` returns the **smallest gross pay that leaves at least
@@ -123,7 +133,89 @@ the relief for people above 64. If income grows by
 the same factor, the tax and contribution rates stay the same. The taxable share of the
 state pension does not depend on it and follows the start year.
 
+### Use in the forecast
+
+**Tax year.** A tax year is a year of age, from N years 0 months to N years 11 months, as in
+[cashflow.md](cashflow.md#years). Pensions, payouts, jobs and retirement all start on a
+birthday or in the first month of the forecast, so all income of a tax year is known when it
+begins. `forecast._plan_tax_year` fixes it once a year, and `tax_year.year_charges` returns
+the tax and the contributions of each month.
+
+**Tax of the year.** All taxable income of the year goes through the calculators above:
+state pension, VBL, bAV and depot payouts, wages above the mini-job limit and the partner's
+income. The tax is **withheld in proportion to the taxed income of each month**, so every
+month has the same rate, the months add up to the tax of the year exactly, and no month
+owes more than it receives. A year in which a bAV is paid out at once is taxed mostly in
+that month.
+
+**Before retirement** the user lives on the salary (`annual_income` of the state pension
+tile, raised by the salary increase), which is not part of the forecast. Pensions, payouts
+and part-time income come on top. They bear the *additional* tax: the tax with them less the
+tax on the salary alone. The same holds for the contributions. The retirement falls on a
+birthday, so a tax year is worked as a whole or not at all. A salary up to the mini-job
+limit counts as none.
+
+**Couples.** The plan bears the tax of the couple less the tax that the partner's income
+alone would cost in joint assessment. So the user gets the whole advantage of the joint
+tariff that is left next to that income. If the contributions of the user lower the tax on
+the partner's income, the tax is negative, never below minus the contributions. The
+contributions and the living costs of the partner are not part of the plan.
+
+**Calendar years** decide about the taxable share of the state pension and the relief for
+people above 64. The year of an age is the start year plus the full years since the forecast
+start. The month of the start is not an input, so the year can be one too early. That makes
+the taxable share up to half a point too low and the relief slightly too high.
+
+- The tax-free amount comes from the first twelve months of the pension and stays the same
+  in euros. For a pension that already runs, these months are calculated back with its yearly
+  adjustment.
+- The relief starts with the year of age 65.
+
+**Limits and inflation.** All euro limits rise with the average inflation rate. The
+contributions use the price level of the month, the tax the mean price level of the year. So
+an income that keeps its real value has the same rate every year. A nominal pension like
+VBLklassik loses real value and is taxed less over time.
+
+**Health and care insurance** is always the statutory one. Which rule applies depends on the
+month:
+
+| Situation | Contributions |
+|---|---|
+| Before retirement | Only the additional ones, on top of those on the salary. Without a salary, only those on pensions and jobs. |
+| In retirement with a state pension or an insured job | Compulsory: the tables above. Capital gains and depot payouts are free. |
+| In retirement with neither (usually before the state pension starts) | **Voluntary member**, see below |
+| Mini-job | The employee's pension share only. Several mini-jobs up to the limit together stay mini-jobs, above it all of them are insured jobs. |
+
+A job is free of pension and unemployment contributions from age 67 on if a state pension is
+drawn.
+
+**Voluntary members** pay the whole contribution on all income up to the ceiling, at least on
+1,318.33 EUR a month. At today's values the minimum is 270.26 EUR a month (16.9% health and
+3.6% care), which is also what somebody pays who lives on savings only. It comes from the
+assets.
+
+- VBL and bAV count at 17.5% without the allowance, everything else at 16.9%.
+- **Gains from ETF sales** count with their taxable part (70%), less 51 EUR a year. What
+  counts is one twelfth of the gains of the tax year **before**, as the health funds do with
+  the last tax assessment. This also solves the circle that the contributions are paid by
+  selling ETF shares, which causes gains.
+- Depot payouts count. A mini-job counts for care insurance only.
+
+**One-time payments** (a bAV at once, the one-time payment of a depot) do not count in their
+own month. Each of the following 120 months counts 1/120 of them. For a pensioner the
+allowance and the limit apply to the sum with the other occupational pensions. Depot
+payments count for voluntary members only. If the payment falls before retirement, these
+contributions come out of the other income or the assets of the plan.
+
+> Single, 67 in 2026, childless, state pension of 1,500 EUR a month, no inflation. Tax-free
+> are 16% of 18,000 EUR, 2,880 EUR. Contributions: 12.95% of 18,000 EUR, 2,331 EUR, all
+> deductible. Taxable: 18,000 less 2,880, 102, 36 and 2,331, which is 12,651 EUR. The tax
+> is 43 EUR a year. Left are 1,302 EUR a month.
+
 ### Simplifications
+
+The last column says in which direction the result is wrong. "Too high" for a tax or a
+contribution means that the forecast is too low.
 
 | Simplification | Effect |
 |---|---|
@@ -133,10 +225,20 @@ state pension does not depend on it and follows the start year.
 | No child discount in care insurance (0.25 points for the 2nd to 5th child under 25) | Contributions too high for these parents |
 | Higher employee share of care insurance in Saxony ignored | Contributions too low there |
 | Average additional health rate instead of the rate of the user's fund | Either way |
-| Everybody has compulsory statutory health insurance | Too low for voluntary members, who also pay on other income. Wrong for private insurance. A mini-job gives no health insurance: somebody who lives on savings with only a mini-job and has no family insurance pays as a voluntary member on at least 1,318.33 EUR, about 270 EUR a month, while the calculator shows 581 EUR net for 603 EUR gross. |
-| Pensioners with a job: ceilings apply to pensions and wage separately | Contributions too high above the ceiling |
+| No private health insurance, and every pensioner is assumed to be in the compulsory insurance of pensioners | Wrong for private insurance. Contributions too low for pensioners who are voluntary members and also pay on other income. |
+| No free family insurance through a partner | Contributions too high for a partner without much own income |
+| Before retirement, everybody is insured through the salary, also if none is entered | Too low for somebody who lives on savings before the retirement age |
 | A full old-age pension before the regular retirement age, with a job, is not a case of its own | Health contribution too high by 0.3% of the wage, because there is no claim to sick pay either |
-| The job lasts all twelve months of the year | Tax too high in a year with fewer months |
+| The first and the last tax year can have fewer months. Only these months count as income, but all yearly amounts apply. | Tax too low in such a year |
+| Gains from ETF sales keep the flat tax. There is no check whether the tariff would be lower (Günstigerprüfung), and the relief for people above 64 does not count them. | Tax too high for people with little other income |
+| One saver's allowance of 1,000 EUR, also for a couple | Tax too high for a couple |
+| The voluntary member's gains are those of the year before, and none in the first year of the forecast | Contributions late by a year, and too low if the plan ends or the state pension starts right after a year with high gains |
+| Interest on Cash is neither taxed nor charged | Too low |
+| Increases of the state pension from more working years after its start count as taxed in full | Tax slightly too high |
+| The pension contributions of a mini-job are not deducted from the taxable income | Tax slightly too high |
+| Several mini-jobs next to a regular job stay free, while the law frees only one | Contributions and tax too low |
+| Income tax is withheld in the month of the income; the tax office may ask for it later | Slightly too low wealth |
+| Limits grow with prices, but by law they mostly follow wages | Tax and contributions too high if wages grow faster |
 | The limit for other contributions (1,900 EUR) applies per person, while the law compares the sums of both partners | Either way: up to about 125 EUR a year too low and 100 EUR too high. Too low if only one partner stays below the limit and the other is far above it, too high if the room one partner leaves would cover the other. |
 | Fixed amounts in the law (102, 1,230, 36, 175 and 1,900 EUR, and the maximum of the relief above 64) scale with `index` | Tax too low if the law is not changed |
 | Extra rise of the health ceiling in 2027 is not included | Contributions too low above today's ceiling |
@@ -156,8 +258,23 @@ state pension does not depend on it and follows the start year.
   person's contributions.
 - **Payouts taxed with the Ertragsanteil are a field of their own**, because they get
   no relief for older people. The caller must split a VBL pension.
-- **Open for the change that uses the calculator:** the default untaxed share of a VBL
-  pension, and whether the limits grow with inflation or with wages.
+- **A year of age is the tax year.** Rejected: calendar years, because they need the month
+  of birth and cut every year of the chart in two.
+- **Tax in proportion to the income of the month.** Rejected: one payment at the end of the
+  year, because the plan may have spent the money by then. Rejected: twelve equal parts,
+  because a year with a payout in its last month would need money it does not have yet.
+- **The whole year is planned at its start.** Rejected: an estimate that is corrected in the
+  last month, because all income is known.
+- **Limits follow the average inflation rate**, because it is the only general rate of the
+  forecast. Without it, inflation alone would raise the tax rate every year.
+- **The user gets the whole advantage of the joint tariff.** Rejected: a split by income,
+  because the partner's income is only an input for the tax.
+- **Capital gains of the year before.** Rejected: solving the gains and the contributions of
+  the same year together. The health funds use the last tax assessment, too.
+- **"I have children" is on by default**, because most people have children. Rejected: the
+  number of children of an Altersvorsorgedepot, which counts only those with Kindergeld.
+- **No tax inputs any more.** Rejected: an optional rate that replaces the calculation,
+  because two sources for one number are hard to explain.
 
 ## Requirements
 
@@ -198,12 +315,35 @@ state pension does not depend on it and follows the start year.
   payouts, with the percentage and maximum of the year after their 64th birthday. The state
   pension and payouts taxed with the Ertragsanteil do not count. Without that year there is
   no relief.
+- **INC-18** The forecast calculates the tax of each year of age from all taxable income of
+  that year. The tax withheld in its months adds up to the tax of the year exactly, also when
+  a pension, a payout or a job starts or ends in that year and in a short first or last
+  year. No month owes more tax than its taxed income.
+- **INC-19** The taxable share of the state pension and the relief for people above 64 follow
+  the calendar years that the start year gives. The tax-free amount of the pension stays the
+  same in euros. The web app and the CLI use the current year.
+- **INC-20** Before retirement, pensions, payouts and part-time income bear only the
+  additional tax and contributions on top of the salary. From the retirement age on no
+  salary counts.
+- **INC-21** For a couple, the plan bears the joint tax less the tax on the partner's income
+  alone. The partner's income rises with inflation and has no effect for a single person.
+- **INC-22** In retirement, contributions are due on the state pension, on VBL and bAV with
+  the allowance, and on jobs. Next to an insured job the wage uses up the ceiling before VBL
+  and bAV, and the state pension has its own. Childless people pay the surcharge.
+- **INC-23** Somebody in retirement without a state pension and without an insured job pays
+  as a voluntary member: at least on the minimum base, on VBL and bAV at the general rate
+  without an allowance, on depot payouts, and on the ETF gains of the year before.
+- **INC-24** A one-time payment counts with 1/120 in each of the 120 months after it, and not
+  in its own month.
+- **INC-25** The limits rise with the average inflation rate. Income that keeps its real
+  value has the same tax and contribution rate every year.
+- **INC-26** Without taxable income and without contributions, a forecast is the same as one
+  without this calculation.
 
 ## Out of scope
 
-Use in the forecast and the web app, child allowances, private health insurance, voluntary
-members of the statutory insurance, and health contributions on bAV lump sums, which
-§ 229 SGB V spreads over 120 months.
+Child allowances, private health insurance, family insurance, the contributions and pensions
+of the partner, and the Günstigerprüfung for capital gains.
 
 ## Sources
 

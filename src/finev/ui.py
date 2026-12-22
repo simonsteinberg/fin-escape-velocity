@@ -7,12 +7,15 @@ import html
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 
 import pandas as pd
 from nicegui import background_tasks, events, ui
 
+from finev.altersvorsorge import TaxSaving
 from finev.cashflow import (
+    SOCIAL_INSURANCE_COLUMN,
     UNINVESTED_INCOME_COLUMN,
 )
 from finev.cashflow import yearly_funding as _yearly_funding
@@ -23,6 +26,7 @@ from finev.forecast import (
     STATE_PENSION_MAX_START_AGE,
     STATE_PENSION_MIN_START_AGE,
     explain_forecast,
+    first_year_tax_saving,
     forecast_wealth,
 )
 from finev.i18n import (
@@ -42,6 +46,7 @@ from finev.models import (
     AssetType,
     BAVStrategy,
     DepotPayoutOption,
+    FilingStatus,
     InheritanceRelationship,
     InvestmentKind,
     UserProfile,
@@ -121,9 +126,6 @@ from finev.ui_scenario import (
     slider_range as _slider_range,
 )
 from finev.ui_state import (
-    MAX_DEPOT_TAX_RATE_PCT as _MAX_DEPOT_TAX_RATE_PCT,
-)
-from finev.ui_state import (
     MIN_ANNUAL_RATE_PCT as _MIN_ANNUAL_RATE_PCT,
 )
 from finev.ui_state import (
@@ -193,7 +195,6 @@ from finev.ui_view import (
     asset_value_columns as _asset_value_columns,
 )
 from finev.ui_view import bav_payout_note as _bav_payout_note
-from finev.ui_view import bav_text_values as _bav_text_values
 from finev.ui_view import (
     build_chart_options as _build_chart_options,
 )
@@ -690,12 +691,14 @@ class _RowInputs:
 def _render_depot_fields(
     inputs: _RowInputs,
     saver_ages: Callable[[], tuple[int, int]],
+    tax_saving: Callable[[], TaxSaving],
 ) -> Callable[[], None]:
     """Render the inputs of an Altersvorsorgedepot row.
 
     Args:
         inputs: Renders the number inputs of the row.
         saver_ages: Returns the current age and the retirement age in months.
+        tax_saving: Returns what a deduction from the income saves.
 
     Returns:
         A callable that recomputes the notes from the row and the ages.
@@ -710,7 +713,7 @@ def _render_depot_fields(
 
     def refresh_notes() -> None:
         asset, ages = _asset_from_row(row), saver_ages()
-        note.text = _depot_subsidy_note(asset, *ages, t)
+        note.text = _depot_subsidy_note(asset, *ages, tax_saving(), t)
         contribution_hint.text = _depot_contribution_hint(asset, *ages, t)
 
     def commit_switch(value: bool) -> None:
@@ -753,14 +756,6 @@ def _render_depot_fields(
             min=0,
             step=1,
         )
-        number(
-            "avd_marginal_tax_rate_pct",
-            text("asset.avd_marginal_tax_rate"),
-            1,
-            min=0,
-            max=_MAX_DEPOT_TAX_RATE_PCT,
-            step=1,
-        )
     note = ui.label().classes("text-xs fev-muted")
     refresh_notes()
     _panel_header(
@@ -801,24 +796,6 @@ def _render_depot_fields(
                 max=rules.teilkapitalauszahlung_max_anteil * 100,
                 step=5,
             )
-            number(
-                "avd_lump_sum_tax_rate_pct",
-                text("asset.avd_lump_sum_tax_rate"),
-                1,
-                placeholder=texts["lump_tax"],
-                min=0,
-                max=_MAX_DEPOT_TAX_RATE_PCT,
-                step=1,
-            )
-        number(
-            "avd_payout_tax_rate_pct",
-            text("asset.avd_payout_tax_rate"),
-            1,
-            placeholder=texts["payout_tax"],
-            min=0,
-            max=_MAX_DEPOT_TAX_RATE_PCT,
-            step=1,
-        )
     return refresh_notes
 
 
@@ -830,14 +807,17 @@ def _render_part_time_income_fields(inputs: _RowInputs) -> None:
     """
     t = inputs.t
     with _params():
-        for field, step in (
-            ("job_start_age", 1),
-            ("job_end_age", 1),
-            ("job_monthly_income", 50),
+        # The income has cents, because one that was saved after taxes loads
+        # as the exact gross amount.
+        for field, decimals, step in (
+            ("job_start_age", 0, 1),
+            ("job_end_age", 0, 1),
+            ("job_gross_monthly_income", 2, 50),
         ):
             inputs.number(
                 field,
                 t(f"asset.{field}"),
+                decimals,
                 show_stored=True,
                 min=0,
                 step=step,
@@ -851,6 +831,7 @@ def _render_asset_row(
     on_remove: Callable[[int], None],
     t: Callable[[str], str],
     saver_ages: Callable[[], tuple[int, int]],
+    tax_saving: Callable[[], TaxSaving],
     currency: Callable[[], str] = lambda: "EUR",
     tiles: list[_ScenarioTile] | None = None,
 ) -> Callable[[], None] | None:
@@ -864,6 +845,7 @@ def _render_asset_row(
         on_remove: Called as ``(index,)`` when the delete button is pressed.
         t: Translator mapping a catalog key to its localized label.
         saver_ages: Returns the current age and the retirement age in months.
+        tax_saving: Returns what a deduction from the income saves.
         currency: Returns the currency of the profile.
         tiles: Gets the scenario sliders of the row, so that the page can
             refresh them in place.
@@ -1022,7 +1004,7 @@ def _render_asset_row(
                         step=50,
                     )
         elif asset_type == AssetType.ALTERSVORSORGEDEPOT:
-            refresh = _render_depot_fields(inputs, saver_ages)
+            refresh = _render_depot_fields(inputs, saver_ages, tax_saving)
         elif asset_type == AssetType.PART_TIME_INCOME:
             _render_part_time_income_fields(inputs)
         elif asset_type == AssetType.VBL_KLASSIK:
@@ -1070,14 +1052,6 @@ def _render_asset_row(
                     "vbl_start_age",
                     t("asset.vbl_start_age"),
                     min=0,
-                    step=1,
-                )
-                number(
-                    "vbl_tax_rate_pct",
-                    t("asset.vbl_tax_rate"),
-                    1,
-                    min=0,
-                    max=100,
                     step=1,
                 )
         else:
@@ -1216,7 +1190,7 @@ def _render_bav_payout_fields(
     inputs.after_commit = refresh
     _panel_header(
         t("asset.bav_payout"),
-        t("asset.bav_payout_help").format(**_bav_text_values()),
+        t("asset.bav_payout_help"),
         level=3,
     )
     select = ui.select(
@@ -1454,6 +1428,10 @@ class _WealthPage:
     average_inflation_rate: ui.number
     debt_interest_rate: ui.number
     withdrawal_input: ui.number
+    filing_status: ui.select
+    partner_income: ui.number
+    _partner_inputs: ui.element
+    has_children: ui.checkbox
     annual_income: ui.number
     annual_salary_growth: ui.number
     state_pension_current_monthly_amount: ui.number
@@ -1671,6 +1649,13 @@ class _WealthPage:
             int(self.retirement_age.value or 0) * 12,
         )
 
+    def _tax_saving(self) -> TaxSaving:
+        """Return what a deduction saves with the entered salary."""
+        profile, _, plan = _forecast_inputs(
+            [], self._profile_values(), self._withdrawal_values()
+        )
+        return first_year_tax_saving(profile, plan.state_pension)
+
     # ── Asset-row handlers ────────────────────
     def update_asset_row(self, index: int, field: str, value: Any) -> None:
         """Update a field on a specific asset row.
@@ -1762,6 +1747,9 @@ class _WealthPage:
         self.average_inflation_rate.update()
         self.debt_interest_rate.value = profile["debt_interest_rate_pct"]
         self.debt_interest_rate.update()
+        self.filing_status.value = profile["filing_status"]
+        self.partner_income.value = profile["partner_income"]
+        self.has_children.value = profile["has_children"]
         self.annual_income.value = profile["annual_income"]
         self.annual_income.update()
         self.annual_salary_growth.value = profile["annual_salary_growth_pct"]
@@ -2157,6 +2145,7 @@ class _WealthPage:
                     self.remove_asset_row,
                     self.t,
                     self._saver_ages,
+                    self._tax_saving,
                     self._currency,
                     self._row_tiles,
                 )
@@ -2297,7 +2286,10 @@ class _WealthPage:
         """
         snapshot = self._state_snapshot()
         return _forecast_inputs(
-            self.asset_rows, snapshot["profile"], snapshot["withdrawal"]
+            self.asset_rows,
+            snapshot["profile"],
+            snapshot["withdrawal"],
+            start_year=date.today().year,
         )
 
     def run_forecast(self) -> None:
@@ -2320,7 +2312,7 @@ class _WealthPage:
             years_remaining = max(
                 0, profile.retirement_age - profile.current_age_years
             )
-            net_pension = estimate_pension_at_start(
+            gross_pension = estimate_pension_at_start(
                 current_monthly_amount=state_pension.current_monthly_amount,
                 monthly_growth_per_working_year=(
                     monthly_growth_per_working_year_computed
@@ -2354,7 +2346,7 @@ class _WealthPage:
                 "pension.achieved"
             ).format(
                 age=pension_start_age,
-                amount=_format_currency(net_pension, profile.currency),
+                amount=_format_currency(gross_pension, profile.currency),
                 years=years_remaining,
                 ret=profile.retirement_age,
             )
@@ -2385,6 +2377,7 @@ class _WealthPage:
         self.table.columns = _forecast_table_columns(
             asset_columns,
             self.t,
+            has_social_insurance=SOCIAL_INSURANCE_COLUMN in display_df,
             has_depot_subsidy=DEPOT_SUBSIDY_COLUMN in display_df,
         )
         self.table.rows = rounded.to_dict(orient="records")
@@ -2522,6 +2515,9 @@ class _WealthPage:
             "debt_interest_rate_pct": float(
                 self.debt_interest_rate.value or 0.0
             ),
+            "filing_status": str(self.filing_status.value),
+            "partner_income": float(self.partner_income.value or 0),
+            "has_children": bool(self.has_children.value),
             "annual_income": float(self.annual_income.value or 0),
             "annual_salary_growth_pct": float(
                 self.annual_salary_growth.value or 0.0
@@ -2660,7 +2656,45 @@ class _WealthPage:
                 ),
                 "profile.debt_interest",
             )
+            self.filing_status = ui.select(
+                {
+                    status.value: t(f"profile.filing_status_{status.value}")
+                    for status in FilingStatus
+                },
+                label=t("profile.filing_status"),
+                value=profile["filing_status"],
+                on_change=lambda _: self._change_filing_status(),
+            ).classes("w-full fev-param-wide")
+            self._partner_inputs = ui.element("div").classes("fev-param-wide")
+            with self._partner_inputs, _params():
+                self.partner_income = slider(
+                    "partner_income",
+                    number(
+                        "profile.partner_income",
+                        profile["partner_income"],
+                        min=0,
+                        step=1000,
+                    ),
+                    "profile.partner_income",
+                )
+            self._show_partner_inputs()
+            self.has_children = ui.checkbox(
+                t("profile.has_children"),
+                value=profile["has_children"],
+                on_change=lambda e: self._commit_profile_edit(e.value),
+            ).classes("fev-param-wide")
         assert tuple(tile.sliders) == _PROFILE_FIELDS
+
+    def _show_partner_inputs(self) -> None:
+        """Show the income of the partner only for a couple."""
+        self._partner_inputs.set_visibility(
+            self.filing_status.value == FilingStatus.MARRIED.value
+        )
+
+    def _change_filing_status(self) -> None:
+        """Switch between a single person and a couple."""
+        self._show_partner_inputs()
+        self._commit_profile_edit(None)
 
     def _build_pension_tile(
         self, profile: dict[str, Any], withdrawal: dict[str, Any]

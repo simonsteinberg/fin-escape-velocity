@@ -4,10 +4,9 @@ These helpers translate user inputs and configured DRV parameters into the
 read-only state-pension figures displayed in the UI. They contain no I/O and no
 UI code, so they can be unit-tested in isolation.
 
-The forecast engine computes the *net* pension actually used to offset
-withdrawals in :func:`finev.forecast._net_state_pension_for_month`; the functions
-here produce the **display-only** estimates that
-``docs/specs/state-pension.md`` calls for.
+The forecast engine computes the pension of each month itself; the functions
+here produce the **display-only** estimates that ``docs/specs/state-pension.md``
+calls for. Both are gross, before income tax and insurance.
 """
 
 from __future__ import annotations
@@ -105,7 +104,7 @@ def estimate_pension_at_start(
     penalty_fraction: float,
     salary_growth_rate: float = 0.0,
 ) -> float:
-    """Estimate the net monthly pension at the chosen start age (display-only).
+    """Estimate the gross monthly pension at the chosen start age (display-only).
 
     Args:
         current_monthly_amount: Today's gross monthly pension if the user stopped
@@ -121,7 +120,7 @@ def estimate_pension_at_start(
             ones (see :func:`accrued_pension_growth`).
 
     Returns:
-        Estimated net monthly pension at the start age, in euros.
+        Estimated gross monthly pension at the start age, in euros.
     """
     base_pension = current_monthly_amount + accrued_pension_growth(
         monthly_growth_per_working_year,

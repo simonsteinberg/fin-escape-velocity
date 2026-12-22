@@ -200,9 +200,13 @@ def _works_with(
 
 
 def _bisect_withdrawal(case: ForecastInputs, *, top_ups: bool) -> _Search[int]:
-    """Return a withdrawal, in steps, that works while one step more fails."""
+    """Return a withdrawal, in steps, that works while one step more fails.
+
+    Zero means that not even one step works.
+    """
     limit = WITHDRAWAL_LIMIT // WITHDRAWAL_STEP
-    # Zero always works: without living costs nothing is borrowed for them.
+    # Zero is never tried. Even it can fail, because insurance can be due
+    # without any income, and then it still means less than one step.
     works, fails = 0, 1
     while fails <= limit and (
         yield from _works_with(case, fails, top_ups=top_ups)

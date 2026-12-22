@@ -14,6 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from conftest import config_without_charges
 from test_uncertainty import _random_case
 
 from finev.forecast import borrows_for_living_costs, forecast_wealth
@@ -31,6 +32,25 @@ from finev.retirement import (
     search_answers,
 )
 from finev.uncertainty import without_scenario
+
+
+@pytest.fixture(autouse=True)
+def _charges(request: pytest.FixtureRequest) -> None:
+    """Leave tax and insurance out, unless a test uses ``real_charges``."""
+    if "real_charges" not in request.fixturenames:
+        request.getfixturevalue("no_charges")
+
+
+@pytest.fixture(params=[False, True], ids=["plain", "charged"])
+def real_charges(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> bool:
+    """Run a test without and with income tax and contributions."""
+    if not request.param:
+        config = config_without_charges()
+        monkeypatch.setattr("finev.forecast.get_config", lambda: config)
+    return bool(request.param)
+
 
 type Inputs = tuple[UserProfile, list[Asset], WithdrawalPlan]
 
@@ -233,8 +253,9 @@ def _etf(value: float) -> Asset:
 
 def _highest_by_trying(inputs: Inputs, limit: int) -> int:
     age = inputs[0].retirement_age
+    # Insurance without any income can be unpayable even at zero.
     return max(
-        amount for amount in range(0, limit, 10) if _works(inputs, age, amount)
+        (a for a in range(0, limit, 10) if _works(inputs, age, a)), default=0
     )
 
 
@@ -314,6 +335,7 @@ def _random_inputs(rng: random.Random) -> Inputs:
 
 
 @pytest.mark.spec("RET-01", "RET-02", "RET-04")
+@pytest.mark.usefixtures("real_charges")
 def test_answers_match_trying_everything_in_random_plans() -> None:
     rng = random.Random(11)
     found = set()
@@ -334,11 +356,7 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
         assert result.age.fails_again_at == min(failing_later, default=None)
 
         highest = result.withdrawal.entered
-        assert highest == max(
-            amount
-            for amount in range(0, highest + 500, 10)
-            if _works(inputs, profile.retirement_age, amount)
-        )
+        assert highest == _highest_by_trying(inputs, highest + 500)
         found.add(earliest)
     assert len(found) > 3
 
@@ -361,6 +379,7 @@ def _with_amount(inputs: Inputs, rng: random.Random) -> Inputs:
 
 
 @pytest.mark.spec("RET-04")
+@pytest.mark.usefixtures("real_charges")
 def test_withdrawal_matches_trying_everything_with_refills() -> None:
     rng = random.Random(5)
     for _ in range(8):
