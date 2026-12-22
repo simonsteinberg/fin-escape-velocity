@@ -265,6 +265,7 @@ _FIELDS: dict[str, _Field] = {
     "notgroschen_inflation_rate_pct": _Field(
         _PERCENT, _NOT_NEGATIVE, unit="%"
     ),
+    "notgroschen_target": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
     "bav_retirement_age": _Field(_AGE, _NOT_NEGATIVE),
     "bav_transfer_etf_ratio_pct": _Field(
         SliderKind.SHARE, _between(0, 100), unit="%"
@@ -396,12 +397,10 @@ def asset_fields(row: Values) -> tuple[str, ...]:
             "avd_payout_tax_rate_pct",
         )
     fields: tuple[str, ...] = _BALANCE_FIELDS
-    if (
-        asset_type == AssetType.CASH.value
-        and row.get("notgroschen")
-        and row.get("notgroschen_keep_inflation")
-    ):
-        fields += ("notgroschen_inflation_rate_pct",)
+    if asset_type == AssetType.CASH.value and row.get("notgroschen"):
+        fields += ("notgroschen_target",)
+        if row.get("notgroschen_keep_inflation"):
+            fields += ("notgroschen_inflation_rate_pct",)
     if asset_type == AssetType.BAV.value:
         fields += ("bav_retirement_age",)
         if str(row.get("bav_strategy")) == "transfer":

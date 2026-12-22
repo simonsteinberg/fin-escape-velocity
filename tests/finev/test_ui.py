@@ -488,12 +488,14 @@ def test_asset_from_row_maps_notgroschen_for_cash() -> None:
             "notgroschen": True,
             "notgroschen_keep_inflation": True,
             "notgroschen_inflation_rate_pct": 2.0,
+            "notgroschen_target": 12_000.0,
         }
     )
 
     assert asset.notgroschen is True
     assert asset.notgroschen_keep_inflation is True
     assert asset.notgroschen_inflation_rate == pytest.approx(0.02)
+    assert asset.notgroschen_target == 12_000.0
 
 
 def test_asset_from_row_drops_notgroschen_for_non_cash() -> None:
@@ -507,9 +509,11 @@ def test_asset_from_row_drops_notgroschen_for_non_cash() -> None:
             "notgroschen": True,
             "notgroschen_keep_inflation": True,
             "notgroschen_inflation_rate_pct": 2.0,
+            "notgroschen_target": 12_000.0,
         }
     )
 
     assert asset.notgroschen is False
     assert asset.notgroschen_keep_inflation is False
     assert asset.notgroschen_inflation_rate == pytest.approx(0.0)
+    assert asset.notgroschen_target == 0.0

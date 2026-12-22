@@ -14,6 +14,7 @@ from finev.models import (
     InheritanceRelationship,
     InvestmentKind,
     UserProfile,
+    with_scenario,
 )
 from finev.ui_config import ColorScheme
 from finev.ui_state import (
@@ -250,6 +251,31 @@ def test_coerce_notgroschen_fields() -> None:
     assert (
         coerce_asset_field(row, "notgroschen_inflation_rate_pct", 2.5) == 2.5
     )
+    assert coerce_asset_field(row, "notgroschen_target", -3) == 0.0
+    assert coerce_asset_field(row, "notgroschen_target", "9000") == 9_000.0
+
+
+def test_rows_saved_before_the_buffer_amount_existed_load_as_zero() -> None:
+    old = default_asset_rows()[1]
+    del old["notgroschen_target"]
+
+    (row,) = load_asset_rows({"assets": [old]})
+
+    assert row["notgroschen_target"] == 0.0
+    assert asset_from_row(row).notgroschen_target == 0.0
+
+
+@pytest.mark.spec("SCEN-02")
+def test_the_buffer_amount_has_a_scenario_value() -> None:
+    row = default_asset_rows()[1] | {
+        "notgroschen_target": 4_000.0,
+        "scenario": {"notgroschen_target": 6_000.0},
+    }
+
+    asset = asset_from_row(normalize_asset_row(row))
+
+    assert asset.notgroschen_target == 4_000.0
+    assert with_scenario(asset).notgroschen_target == 6_000.0
 
 
 @pytest.mark.spec("AVD-06")

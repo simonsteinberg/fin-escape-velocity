@@ -10,6 +10,10 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- A Notgroschen can have a buffer amount. Only that amount is protected; what the account holds above it is spent like other Cash. In retirement a shortfall is refilled from the ETFs at the last monthly contribution. The amount can grow with the inflation adaption. Without an amount (0, the default) nothing changes.
+
 ### Fixed
 
 - A button in an asset row, such as "Include in forecast" or "Delete asset", no longer makes the inputs panel jump up to the profile.

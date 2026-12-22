@@ -16,7 +16,7 @@ means that the scenario uses the entered value.
 | State pension | Pension earned so far, annual income, salary increase, start age, pension adjustment |
 | ETF, Cash, bAV, Altersvorsorgedepot | Current value, annual gain, monthly contribution, contribution adaption |
 | ETF, Cash, bAV | Unrealized gains |
-| Cash (Notgroschen) | Inflation adaption of the buffer |
+| Cash (Notgroschen) | Buffer amount, inflation adaption of the buffer |
 | bAV | bAV retirement age, share transferred to ETFs |
 | Altersvorsorgedepot | Children, Kindergeld end age, marginal tax rate, payout start and end age, one-time payment share, payout and one-time payment tax rates |
 | Inheritance | Gross amount, age at receipt |

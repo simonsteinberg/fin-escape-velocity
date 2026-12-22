@@ -52,6 +52,7 @@ _ROWS = {
         unrealized_gains=100.0,
         monthly_contribution=50.0,
         notgroschen=True,
+        notgroschen_target=4_000.0,
         notgroschen_keep_inflation=True,
     ),
     "spare cash": _row(
