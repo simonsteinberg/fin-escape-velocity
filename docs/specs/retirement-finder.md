@@ -38,7 +38,8 @@ to the end age. All ages are tried in this order, so no earlier one works.
 - The current age means "right away". This is also the answer for someone who has
   already retired and whose plan works.
 - Contributions run until the tested age, or longer for a depot that keeps paying after an
-  early retirement ([altersvorsorgedepot.md](altersvorsorgedepot.md)). All other inputs
+  early retirement ([altersvorsorgedepot.md](altersvorsorgedepot.md)). For a bAV
+  they end at its payout start if that is earlier ([bav.md](bav.md#rules)). All other inputs
   stay as entered, also the start ages of pensions, payouts and part-time income. The
   early-retirement penalty of the state pension depends on its own start age.
 - Retiring at the end age means one month of living costs. If even that does not work,

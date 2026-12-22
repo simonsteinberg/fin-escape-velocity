@@ -402,7 +402,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "then. The first answer uses the withdrawal you entered, the "
             "second the retirement age you entered, in today's money and "
             "rounded down to the nearest 10. Contributions run until the "
-            "tested age. All other inputs stay the same, also the start ages "
+            "tested age, for a bAV at most until its payout starts. All "
+            "other inputs stay the same, also the start ages "
             "of pensions. Debt from a purchase counts only if it leaves too "
             "little to live on. The buffer amount of a "
             "Notgroschen is never spent. This is no "
@@ -914,13 +915,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "aufgebraucht sein. Die erste Antwort nutzt deine eingegebene "
             "Entnahme, die zweite dein eingegebenes Renteneintrittsalter, in "
             "heutigem Geld und auf 10 abgerundet. Eingezahlt wird bis zum "
-            "geprüften Alter. Alles andere bleibt gleich, auch das "
+            "geprüften Alter, in eine bAV höchstens bis zur Auszahlung. "
+            "Alles andere bleibt gleich, auch das "
             "Startalter von Renten. Schulden aus einer Anschaffung zählen "
             "nur, wenn zu wenig zum Leben bleibt. Der Pufferbetrag eines "
             "Notgroschens bleibt unberührt. Das ist kein Versprechen: Renditen schwanken, und "
             "frühe Verluste schaden am meisten. Ändert ein Schieberegler "
             "einen Satz, zeigt jede Antwort nach einem Schrägstrich auch das "
-            "Szenario, blass und mit dem Unterschied zu deinen Eingaben."
+            "Szenario mit dem Unterschied."
         ),
         # Forecast table columns
         "table.year": "Jahr",

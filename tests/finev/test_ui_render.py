@@ -160,9 +160,40 @@ def test_bav_shows_the_end_age_only_for_the_monthly_payout() -> None:
         assert "Payout" in labels
         assert not any("ETF share" in label for label in labels)
         assert not any("nrealized" in label for label in labels)
-        assert not any("ax" in label.split() for label in labels)
+        # The help text may mention the tax, but no input may ask for it.
+        inputs = [label for label in labels if label.endswith("(%)")]
+        assert inputs
+        assert not any("tax" in label.lower() for label in inputs)
     assert "Payout ends at age" in monthly
     assert "Payout ends at age" not in lump_sum
+
+
+@pytest.mark.spec("BAV-09")
+def test_bav_row_shows_a_note_only_when_the_payout_is_due(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def check(page: _WealthPage, client: Client) -> None:
+        def note_is_visible() -> bool:
+            return any(
+                isinstance(element, ui.label)
+                and element.visible
+                and element.text.startswith("The payout starts in the first")
+                for element in client.elements.values()
+            )
+
+        assert not note_is_visible()
+        page.current_age_years.value = 70
+        page._commit_profile_edit(70)
+        assert note_is_visible()
+
+    _run_on_page(
+        monkeypatch,
+        tmp_path,
+        check,
+        name="bAV",
+        type=AssetType.BAV.value,
+        bav_strategy="monthly",
+    )
 
 
 def test_depot_row_says_where_the_one_time_payment_goes() -> None:

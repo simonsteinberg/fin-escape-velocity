@@ -548,6 +548,23 @@ def test_popup_asks_once_for_an_asset(
 
 
 @pytest.mark.spec("WDR-08")
+def test_popup_for_a_bav_payout_without_an_asset(built: _Page) -> None:
+    bav = STATE["assets"][0] | {
+        "type": "bAV",
+        "bav_strategy": "lump_sum",
+        "bav_retirement_age": 64,
+    }
+    built.save(assets=[bav], withdrawal={"monthly_withdrawal": 0.0})
+
+    def check(page: _WealthPage) -> None:
+        (warning,) = [text for text, kind in built.notes if kind == "warning"]
+        assert "From age 64" in warning
+        assert "create an ETF or Cash asset" in warning
+
+    built.run(check)
+
+
+@pytest.mark.spec("WDR-08")
 def test_popup_ignores_the_scenario(built: _Page) -> None:
     buffer = STATE["assets"][0] | {"notgroschen": True}
     built.save(

@@ -393,7 +393,7 @@ def test_several_bavs_pay_out_on_their_own() -> None:
     assets = [
         _bav(216_000, name="A"),
         _bav(50_000, LUMP_SUM, name="B"),
-        _bav(24_000, name="C", bav_retirement_age=68, bav_payout_end_age=70),
+        _bav(48_000, name="C", bav_retirement_age=68, bav_payout_end_age=70),
         _bav(0, name="Empty"),
         _bav(0, LUMP_SUM, name="Empty at once"),
         _bav(9_000, name="Off", active=False),
@@ -402,11 +402,13 @@ def test_several_bavs_pay_out_on_their_own() -> None:
     df = forecast_wealth(_profile(), assets)
     assert df.loc[1, "ETF"] == pytest.approx(840 + 35_000)
     assert df.loc[12, "ETF"] == pytest.approx(12 * 840 + 35_000)
-    assert df.loc[13, "ETF"] == pytest.approx(13 * 840 + 35_000 + 840)
+    assert df.loc[13, "ETF"] == pytest.approx(13 * 840 + 35_000 + 1_680)
+    # Between two reviews each contract keeps its own instalment.
+    assert df.loc[20, "ETF"] == pytest.approx(20 * 840 + 35_000 + 8 * 1_680)
     assert df.loc[37, "C"] == 0
     assert (df["Off"] == 0).all()
     assert df["ETF"].iloc[-1] == pytest.approx(
-        0.84 * (216_000 + 24_000) + 35_000
+        0.84 * (216_000 + 48_000) + 35_000
     )
 
 
