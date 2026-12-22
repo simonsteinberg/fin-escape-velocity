@@ -368,7 +368,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.surplus_repaid": "Surplus income, used to repay debt",
         "cashflow.uninvested_income": "Surplus income, not invested",
         "cashflow.interest_tax": (
-            "Tax on Cash interest, withheld from the interest"
+            "Already deducted from your Cash interest (tax)"
         ),
         "cashflow.one_time": "One-time payments of this year",
         "cashflow.one_time_note": (
@@ -936,7 +936,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Überschüssige Einkünfte, nicht angelegt"
         ),
         "cashflow.interest_tax": (
-            "Steuer auf Cash-Zinsen, von den Zinsen einbehalten"
+            "Bereits von deinen Cash-Zinsen abgezogen (Steuer)"
         ),
         "cashflow.one_time": "Einmalzahlungen dieses Jahres",
         "cashflow.one_time_note": (

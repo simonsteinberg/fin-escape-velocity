@@ -236,7 +236,7 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
     assert breakdown_extras(funding, 67, "EUR", EN) == [
         SumRow("Income tax in % of the gross income", "12.5%"),
         SumRow("Surplus income, used to repay debt", "12 EUR"),
-        SumRow("Tax on Cash interest, withheld from the interest", "8 EUR"),
+        SumRow("Already deducted from your Cash interest (tax)", "8 EUR"),
     ]
     assert breakdown_rows(funding, 60, "EUR", EN) == []
     assert breakdown_extras(funding, 60, "EUR", EN) == []
