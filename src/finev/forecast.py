@@ -463,10 +463,8 @@ def _validate_withdrawal(withdrawal: WithdrawalPlan) -> None:
     """
     if withdrawal.monthly_withdrawal < 0:
         raise ValueError("Monthly withdrawal must be non-negative")
-    if withdrawal.allocation_strategy != AllocationStrategy.PROPORTIONAL:
-        raise ValueError(
-            "Only proportional withdrawal allocation is supported"
-        )
+    if withdrawal.allocation_strategy != AllocationStrategy.CASH_FIRST:
+        raise ValueError("Only Cash-first withdrawal allocation is supported")
     state_pension = withdrawal.state_pension
     if state_pension is None:
         return
@@ -1708,12 +1706,12 @@ def _apply_retirement_depot_contribution(
     state: _MonthlyState,
     age_months: int,
 ) -> None:
-    """Move this month's depot contribution out of the ETF and Cash assets.
+    """Move this month's depot contribution out of the Cash and ETF assets.
 
     Runs after the month's living costs, purchases and loan payments, so it
     only ever uses what they leave over. The contribution is voluntary: it is
-    skipped while there is debt and shrinks to what a taxed sale of all ETF
-    and Cash assets brings, so it never causes borrowing.
+    skipped while there is debt and shrinks to what the Cash and a taxed sale
+    of all ETF assets bring, so it never causes borrowing.
     """
     depot = params.depot
     if depot is None or state.debt > 0:
@@ -1890,21 +1888,20 @@ def _gross_up_withdrawal(
     sources: dict[int, float],
     withdrawal_target: float,
 ) -> float:
-    """Return the gross withdrawal that nets ``withdrawal_target`` after ETF tax.
+    """Return the gross ETF sale that nets ``withdrawal_target`` after tax.
 
     The net target must be grossed up to cover ETF capital-gains tax on the
     taxable gains portion of the withdrawal, accounting for any remaining annual
-    tax-free allowance. ``sources`` holds the available balance of each source
-    asset by its index.
+    tax-free allowance. ``sources`` holds the available balance of each ETF
+    to sell by its index.
     """
     total_balance = float(sum(sources.values()))
     taxable_gains_ratio = 0.0
-    # Only withdrawable ETFs with positive gains contribute taxable gains.
+    # Only ETFs with positive gains contribute taxable gains.
     for i, available in sources.items():
-        asset = params.assets_list[i]
         balance = state.balances[i]
         cost_basis = state.cost_bases[i]
-        if asset.asset_type != AssetType.ETF or balance <= 0:
+        if balance <= 0:
             continue
         gains = balance - cost_basis
         if gains <= 0:
@@ -2166,9 +2163,11 @@ def _sell_assets(
 ) -> float:
     """Raise a net amount from the given assets, after tax.
 
-    The single place where money leaves the portfolio: it grosses the net
-    target up for ETF capital-gains tax, allocates it by available balance
-    across the source assets and reduces their cost bases proportionally.
+    The single place where money leaves the portfolio, and the one that puts
+    Cash before the ETFs (``docs/specs/withdrawals.md``): Cash pays as far as
+    it goes, and only the rest is grossed up for the ETF capital-gains tax and
+    sold. Several assets of one type share by available balance. The cost
+    bases shrink with the balances.
 
     Args:
         params: Immutable per-run context.
@@ -2179,22 +2178,29 @@ def _sell_assets(
     Returns:
         The net amount raised: the target, or less if the assets run out.
     """
-    total_balance = float(sum(sources.values()))
+    cash: dict[int, float] = {}
+    etfs: dict[int, float] = {}
+    for i, available in sources.items():
+        is_etf = params.assets_list[i].asset_type == AssetType.ETF
+        (etfs if is_etf else cash)[i] = available
+    cash_total = float(sum(cash.values()))
+    etf_total = float(sum(etfs.values()))
     net_from_assets = 0.0
-    if total_balance > 0:
-        gross_target = _gross_up_withdrawal(params, state, sources, net_target)
-        drawn = min(gross_target, total_balance)
+    if cash_total + etf_total > 0:
+        cash_drawn = min(net_target, cash_total)
+        still_open = net_target - cash_drawn
+        etf_drawn = 0.0
+        if still_open > 0 and etf_total > 0:
+            etf_drawn = min(
+                _gross_up_withdrawal(params, state, etfs, still_open),
+                etf_total,
+            )
+        drawn = cash_drawn + etf_drawn
         new_balances: list[float] = []
         new_cost_bases: list[float] = []
         etf_taxable_gains = 0.0
-        # Allocate the draw proportionally across the source assets only.
-        for i, (asset, balance, cost_basis) in enumerate(
-            zip(
-                params.assets_list,
-                state.balances,
-                state.cost_bases,
-                strict=True,
-            )
+        for i, (balance, cost_basis) in enumerate(
+            zip(state.balances, state.cost_bases, strict=True)
         ):
             available = sources.get(i, 0.0)
             if available <= 0:
@@ -2203,13 +2209,16 @@ def _sell_assets(
                 new_cost_bases.append(max(cost_basis, 0.0))
                 continue
 
-            asset_draw = drawn * (available / total_balance)
+            if i in etfs:
+                asset_draw = etf_drawn * (available / etf_total)
+            else:
+                asset_draw = cash_drawn * (available / cash_total)
             draw_ratio = asset_draw / balance
             new_balance = max(balance - asset_draw, 0.0)
             cost_basis_reduction = cost_basis * draw_ratio
             new_cost_basis = max(cost_basis - cost_basis_reduction, 0.0)
 
-            if asset.asset_type == AssetType.ETF:
+            if i in etfs:
                 gains = balance - cost_basis
                 if gains > 0:
                     gains_portion = asset_draw * (gains / balance)
@@ -2244,7 +2253,7 @@ def _move_out_of_etf_and_cash(
     net_target: float,
     age_months: int,
 ) -> float:
-    """Raise a net amount from ETF and available Cash as an internal transfer.
+    """Raise a net amount from available Cash and ETF as an internal transfer.
 
     The sale books its proceeds as money leaving the portfolio. The caller only
     moves them within the user's own wealth, as in a Notgroschen refill, so
@@ -2269,7 +2278,7 @@ def _move_out_of_etf_and_cash(
 def _repay_debt(
     params: _EngineParams, state: _MonthlyState, age_months: int
 ) -> None:
-    """Repay debt from earlier months out of the ETF and Cash assets.
+    """Repay debt from earlier months out of the Cash and ETF assets.
 
     Goes as far as the money lasts. Borrowing already counted the spending in
     ``net_cashflow``, so the repayment is an internal transfer.

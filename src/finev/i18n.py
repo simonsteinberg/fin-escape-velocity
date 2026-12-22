@@ -100,7 +100,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.notgroschen_target": "Buffer amount",
         "asset.notgroschen_note": (
             "Exactly this amount is protected. Everything above it is spent "
-            "like other Cash. 0 keeps nothing."
+            "like other Cash, before any ETF. 0 keeps nothing."
         ),
         "asset.bav_payout": "Payout phase",
         "asset.bav_payout_option": "Payout",
@@ -158,17 +158,18 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "asset.avd_contribute_note_off": (
             "Contributions stop when you retire at {retirement}. Turn this on "
-            "to keep paying in from your ETF and Cash until the payout starts "
+            "to keep paying in from your Cash and ETF until the payout starts "
             "at {start}."
         ),
         "asset.avd_contribute_note_off_retired": (
             "Contributions have stopped because you are retired. Turn this on "
-            "to keep paying in from your ETF and Cash until the payout starts "
+            "to keep paying in from your Cash and ETF until the payout starts "
             "at {start}."
         ),
         "asset.avd_contribute_note_on": (
             "From retirement until the payout starts at {start}, the "
-            "contribution comes out of your ETF and Cash. Living costs and "
+            "contribution comes out of your Cash first, then your ETF. "
+            "Living costs and "
             "debt go first, and selling ETF shares costs tax. Nothing is "
             "paid in while you have debt, and less if the money runs short. "
             "The forecast assumes that the state subsidy continues. The "
@@ -311,7 +312,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "the net withdrawal alone. Income is used first, before tax: "
             "state pension, VBLklassik, monthly bAV payout, part-time income "
             "and monthly Altersvorsorgedepot payout. Your assets pay the "
-            "rest, and what they cannot pay is borrowed. An inheritance or "
+            "rest, Cash first and then ETF, and what they cannot pay is "
+            "borrowed. An inheritance or "
             "a payout at once is not in the bars: it repays debt and is "
             "then invested. Only without an ETF or Cash asset does it pay "
             "for a month. The ETF part of a bar is the full amount sold, "
@@ -567,10 +569,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "a year. A Cash asset marked as a "
             "Notgroschen protects exactly its buffer amount: what the "
             "account holds above it is spent like other Cash, and 0 keeps "
-            "nothing. In retirement a shortfall is refilled from your ETFs "
-            "at the last monthly contribution. You choose whether the "
-            "buffer amount stays fixed or grows at a yearly rate from today "
-            "on."
+            "nothing. All payments use Cash first, then your ETFs. In "
+            "retirement a shortfall is refilled from your ETFs at the last "
+            "monthly contribution. You choose whether the buffer amount "
+            "stays fixed or grows at a yearly rate from today on."
         ),
     },
     "de": {
@@ -640,7 +642,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.notgroschen_target": "Pufferbetrag",
         "asset.notgroschen_note": (
             "Genau dieser Betrag ist geschützt. Alles darüber wird wie "
-            "anderes Cash ausgegeben. Bei 0 bleibt nichts erhalten."
+            "anderes Cash ausgegeben, vor jedem ETF. Bei 0 bleibt nichts "
+            "erhalten."
         ),
         "asset.bav_payout": "Auszahlungsphase",
         "asset.bav_payout_option": "Auszahlung",
@@ -704,16 +707,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.avd_contribute_note_off": (
             "Die Beiträge enden mit deinem Ruhestand mit {retirement}. "
             "Schalte dies ein, um bis zum Auszahlungsbeginn mit {start} aus "
-            "ETF und Cash weiter einzuzahlen."
+            "Cash und ETF weiter einzuzahlen."
         ),
         "asset.avd_contribute_note_off_retired": (
             "Die Beiträge haben geendet, weil du im Ruhestand bist. Schalte "
-            "dies ein, um bis zum Auszahlungsbeginn mit {start} aus ETF und "
-            "Cash weiter einzuzahlen."
+            "dies ein, um bis zum Auszahlungsbeginn mit {start} aus Cash und "
+            "ETF weiter einzuzahlen."
         ),
         "asset.avd_contribute_note_on": (
             "Vom Ruhestand bis zum Auszahlungsbeginn mit {start} kommt der "
-            "Beitrag aus deinem ETF und Cash. Lebenshaltungskosten und "
+            "Beitrag zuerst aus deinem Cash, dann aus deinem ETF. "
+            "Lebenshaltungskosten und "
             "Schulden gehen vor, und der Verkauf von ETF-Anteilen kostet "
             "Steuern. Solange du Schulden hast, wird nichts eingezahlt, und "
             "entsprechend weniger, wenn das Geld nicht reicht. Die Prognose "
@@ -865,8 +869,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "gestrichelte Linie ist nur die Netto-Entnahme. Zuerst zählen "
             "Einkünfte, vor Steuern: gesetzliche Rente, VBLklassik, "
             "monatliche bAV-Auszahlung, Teilzeiteinkommen und Monatsrate des "
-            "Altersvorsorgedepots. Den Rest zahlt dein Vermögen, und was es "
-            "nicht zahlen kann, wird geliehen. Eine Erbschaft oder eine "
+            "Altersvorsorgedepots. Den Rest zahlt dein Vermögen, "
+            "erst Cash, dann ETF, und was es nicht zahlen kann, wird "
+            "geliehen. Eine Erbschaft oder eine "
             "einmalige Auszahlung steht nicht in den Balken: Sie tilgt "
             "Schulden und wird dann angelegt. Nur ohne ETF und Cash "
             "bezahlt sie einen Monat mit. Der ETF-Teil eines Balkens ist der "
@@ -1155,7 +1160,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "1.000 EUR im Jahr. Ein als Notgroschen markiertes "
             "Cash-Konto schützt genau seinen Pufferbetrag: Was darüber "
             "liegt, wird wie anderes Cash ausgegeben, und bei 0 bleibt "
-            "nichts erhalten. Im Ruhestand wird eine Lücke jeden Monat mit "
+            "nichts erhalten. Alle Zahlungen nutzen zuerst Cash, dann deine "
+            "ETFs. Im Ruhestand wird eine Lücke jeden Monat mit "
             "dem letzten monatlichen Beitrag aus den ETFs aufgefüllt. Du "
             "entscheidest, ob der Pufferbetrag fest bleibt oder ab heute "
             "jährlich um einen Prozentsatz steigt."

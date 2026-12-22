@@ -229,8 +229,8 @@ def test_breakdown_goes_from_the_target_to_its_parts() -> None:
         SumRow("State pension", "-1,000 EUR"),
         SumRow("bAV payout", "-200 EUR"),
         SumRow("From your assets", "1,300 EUR", "total"),
-        SumRow("ETF", "900 EUR", "part"),
         SumRow("Cash", "300 EUR", "part"),
+        SumRow("ETF", "900 EUR", "part"),
         SumRow("Borrowed", "100 EUR", "part"),
     ]
     assert breakdown_extras(funding, 67, "EUR", EN) == [

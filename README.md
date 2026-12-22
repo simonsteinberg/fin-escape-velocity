@@ -43,6 +43,7 @@ saving into an ETF:
   0.5% average annual salary increase
 - Monthly withdrawal after retirement: 3000 EUR
 
+Withdrawals use Cash first (a Notgroschen only above its buffer amount), then ETFs.
 ETF withdrawals apply taxes at 26.375% on 70% of the gains portion. The
 console output includes yearly taxes, social insurance and net cashflow.
 
@@ -71,7 +72,7 @@ highest monthly withdrawal at which you never borrow money for living costs. The
 rule is in [docs/specs/retirement-finder.md](docs/specs/retirement-finder.md).
 
 Below the chart, "Who pays for my living costs?" shows for each year of retirement how
-much comes from the state pension, other income, ETF, Cash, bAV or borrowed money. Choose
+much comes from the state pension, other income, bAV, Cash, ETF or borrowed money. Choose
 a year to see its calculation, and a check that explains how the total changed in that
 year. The rules are in [docs/specs/cashflow.md](docs/specs/cashflow.md).
 

@@ -35,7 +35,10 @@ _RELATIVE_TOLERANCE = 1e-9
 
 #: Color token of each source (``static/theme.css``). A color belongs to its
 #: source for good, so it never depends on which other sources occur.
-#: Neighbors in the stack have colors that color-blind readers can tell apart.
+#: Neighbors in the stack have colors that color-blind readers can tell apart,
+#: except the depot payout below Cash: ochre and green look alike with a
+#: red-green weakness. The border between the bars and the tooltip, which lists
+#: the sources in the order of the stack, separate these two.
 SOURCE_COLOR_TOKENS = {
     "state_pension": "--series-7",
     "vbl_pension": "--series-8",

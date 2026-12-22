@@ -124,7 +124,7 @@ def test_interest_is_charged_only_on_the_unpaid_rest() -> None:
 
 
 @pytest.mark.spec("DEBT-04", "DEBT-05", "DEBT-06")
-def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
+def test_only_etf_and_regular_cash_repay_cash_first() -> None:
     # The purchase takes the 12 * 500 in ETF and Cash and leaves a debt of
     # 1,200. The bAV is locked. From then on ETF and Cash bring 500 a month.
     df = forecast_wealth(
@@ -148,13 +148,15 @@ def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
     )
 
     assert (df[["A", "B", "Cash"]].iloc[12] < 1e-9).all()
-    # 1,500 are saved by month 15. The 300 left after 1,200 of debt are split
-    # like the last payment: 300 to 100 to 100.
+    # Month 15 saves 300, 100 and 100 and owes the last 200. Cash pays its
+    # 100 first, and the ETFs share the rest by balance, 75 and 25.
     assert df["bAV"].iloc[15] == pytest.approx(750)
     assert df["Buffer"].iloc[15] == 1_000
     assert df["AVD"].iloc[15] - df["AVD"].iloc[12] == pytest.approx(300)
     row = df.iloc[15]
-    assert list(row[["A", "B", "Cash"]]) == pytest.approx([180, 60, 60])
+    assert list(row[["A", "B", "Cash"]]) == pytest.approx(
+        [225, 75, 0], abs=1e-9
+    )
     held = ["A", "B", "Cash", "Off", "bAV", "Buffer", "AVD"]
     assert list(
         (df[held].sum(axis=1) - df["total"]).iloc[12:17]

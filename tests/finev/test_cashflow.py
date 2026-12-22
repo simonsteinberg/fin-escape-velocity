@@ -165,7 +165,8 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             _profile(**_WORKER),
             [
                 _ETF,
-                _CASH,
+                # Enough to outlast the purchase and the loan payments.
+                _cash(90_000, annual_gain_rate=0.005),
                 _bav(50_000, BAVStrategy.MONTHLY, 63),
                 _depot(20_000),
                 _estate(500_000, 65),
@@ -571,15 +572,14 @@ def test_sources_are_used_in_order() -> None:
     """A month worked out by hand.
 
     The target is 3,000 EUR. Pension 800, job 700 and depot 200 leave 1,300.
-    The ETF holds 60,000 EUR, two thirds of it gains, and Cash 40,000 EUR, so
-    60% and 40% of the sale come from them. The allowance covers the taxable
-    gains of month 1.
+    Cash holds 520 EUR of them, and the ETF, two thirds of it gains, pays the
+    other 780. The allowance covers the taxable gains of month 1.
     """
     result = explain_forecast(
         _profile(current_age_years=67, retirement_age=67),
         [
             _etf(60_000, initial_cost_basis=20_000),
-            _cash(40_000),
+            _cash(520),
             _depot(
                 215 * 200,
                 annual_gain_rate=0.0,
@@ -610,8 +610,8 @@ def test_sources_are_used_in_order() -> None:
             "state_pension": 800,
             "part_time_income": 700,
             "depot_payout": 200,
-            "from_etf": 780,
             "from_cash": 520,
+            "from_etf": 780,
         }
     )
     assert month["sale_tax"] == 0
