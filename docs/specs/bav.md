@@ -37,18 +37,21 @@ user retires later.
 
 **Tax and insurance.** The whole payout is taxable income of its year, not only its gains, as
 for a bAV from untaxed contributions ([income-tax.md](income-tax.md#rules)). It is taxed with
-all other income of that year, so a payout at once usually costs more tax. For the health and
+all other income of that year, so a payout at once usually costs more tax. A payout at once
+bears the additional tax that it causes. For the health and
 care insurance a monthly payout counts in its month, and a payout at once with 1/120 in each
 of the following 120 months ([income-tax.md](income-tax.md#use-in-the-forecast)). The tax is too high if contributions were made from
 taxed income.
 
-**Where the money goes.** In retirement the gross payout covers the need of its month (withdrawal,
+**Where the money goes.** In retirement a monthly gross payout covers the need of its month (withdrawal,
 tax and insurance) after the state pension and VBLklassik and before a part-time income
 ([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement everything
 above tax and contributions, repays debt and then goes to the ETF assets by balance weight, or to the regular
-Cash assets without an ETF. Without either, the forecast still runs: the money is paid to
-the user, leaves the total and is reported as `uninvested_income` with the pop-up warning
-([withdrawals.md](withdrawals.md#surplus-income)).
+Cash assets without an ETF. A payout at once does not pay the need: what its tax leaves goes
+there directly ([withdrawals.md](withdrawals.md#one-time-payments)). Without an ETF and
+regular Cash, a payout at once first pays the open need of its month. The forecast still
+runs: the rest is paid to the user, leaves the total and is reported as `uninvested_income`
+with the pop-up warning ([withdrawals.md](withdrawals.md#surplus-income)).
 
 **Bookkeeping.** The payout comes out of the user's own balance, so moving it to another
 asset is no cashflow. `net_cashflow` holds only the withdrawal and the part that no asset can
@@ -105,7 +108,7 @@ gross for 18 years. All at once, the 216,000 EUR are taxed in one year.
   user, and an error would block the whole forecast.
 - **No ETF share.** Surplus money goes where all other surplus income goes, so there is
   one rule.
-- **Income from outside is credited before the payout.** It only decides which money
+- **Surplus regular income from outside is credited before a monthly payout.** It only decides which money
   counts as uninvested, and only without an ETF and regular Cash.
 - **Rejected: inputs for the tax rates.** The tax is calculated from the income of the
   year.
@@ -114,16 +117,16 @@ gross for 18 years. All at once, the 216,000 EUR are taxed in one year.
 
 - **BAV-03** Nothing but its own payout takes money out of a bAV, before and after its
   retirement age. Living costs that nothing else covers before the payout are borrowed.
-- **BAV-04** The gross payout covers the need of its month (withdrawal, tax and
+- **BAV-04** A monthly gross payout covers the need of its month (withdrawal, tax and
   insurance) after the state pension
   and VBLklassik and before a part-time income. The rest repays debt and is then invested
-  (WDR-06). `net_cashflow` holds no payout, except as a loss the part that no asset can receive.
+  (WDR-06). A payout at once does not pay the need (WDR-10, WDR-11). `net_cashflow` holds no payout, except as a loss the part that no asset can receive.
 - **BAV-05** A monthly payout is the remaining balance divided by the remaining months,
   reviewed every twelve months, while the rest earns its gain rate. The balance is exactly
   zero at the end age, for positive, zero and negative gain rates, and with several bAVs.
 - **BAV-06** All at once pays out the whole balance in the first payout month.
 - **BAV-07** The whole payout is taxable income of its year, not only the gains. All at
-  once is taxed in one year and counts with 1/120 a month for the insurance.
+  once is taxed in one year, bears the additional tax that it causes, and counts with 1/120 a month for the insurance.
 - **BAV-08** The payout starts at the bAV retirement age, before or in retirement.
   Before retirement the payout less tax and contributions repays debt and is then invested. Contributions end at
   the payout start or at retirement, whichever comes first.

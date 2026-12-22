@@ -19,17 +19,17 @@ The monthly withdrawal target in retirement and how the assets pay for it.
 
 ## Rules
 
-1. Inflate the base net target to the current month.
+1. Inflate the base net target to the current month. A **one-time payment** of the month
+   is credited before anything else (see [One-time payments](#one-time-payments)).
 2. Add the **income tax** and the **contributions** of the month ([income-tax.md](income-tax.md#use-in-the-forecast)). The sum is the
    **need** of the month. Contributions can be due without any income: a voluntary member
    pays them from the assets.
-3. Subtract the month's income before tax, in this order, until nothing is left to cover:
+3. Subtract the month's regular income before tax, in this order, until nothing is left to cover:
    1. the **state pension** and the **VBLklassik pension**
       ([vblklassik.md](vblklassik.md#rules)),
-   2. the **bAV payout**, monthly or all at once ([bav.md](bav.md#rules)),
+   2. the **monthly bAV payout** ([bav.md](bav.md#rules)),
    3. the **part-time income** ([part-time-income.md](part-time-income.md#rules)),
-   4. the **inheritance** after its own tax ([inheritance.md](inheritance.md#rules)),
-   5. the **Altersvorsorgedepot payout**, monthly or one-time
+   4. the **monthly Altersvorsorgedepot payout**
       ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)).
 
    What is left over is **surplus income** (see below).
@@ -52,9 +52,36 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    after the withdrawal, from what ETF and Cash still hold (see
    [debt.md](debt.md#rules)).
 
+### One-time payments
+
+A one-time payment is an inheritance, a bAV paid out all at once (also a monthly one whose
+end age has passed), or the one-time payment of an Altersvorsorgedepot. It does not pay the
+need of its month. It first pays its own tax: the inheritance tax, or the additional income
+tax that the payout causes ([income-tax.md](income-tax.md#use-in-the-forecast)). The rest
+goes, before and in retirement:
+
+1. to outstanding debt,
+2. then to the active ETF assets by balance weight,
+3. without an active ETF, to the active regular Cash assets by balance weight.
+
+This happens before the need is drawn from the assets, so that month can already use the
+money through the ETF or Cash asset. Several payments in one month are credited one after
+the other: inheritances, bAVs, then the depot.
+
+Without an active ETF or regular Cash asset, what is left after the debt pays the need that
+the regular income leaves open. Otherwise the plan would borrow in a month with money at
+hand. The rest is surplus income that cannot be invested (see below).
+
+The health and care contributions on a payout at once are no part of it. They are due over
+the ten years after it and belong to the need of those months.
+
+Example without growth, inflation, tax and insurance: a target of 2,000 EUR, a pension of
+1,500 EUR and an inheritance of 40,000 EUR. The 40,000 EUR go to the ETF, and 500 EUR are
+then drawn from the ETF.
+
 ### Surplus income
 
-Income that a month does not need for the withdrawal, the tax and the insurance, monthly or one-time, is
+Regular income that a month does not need for the withdrawal, the tax and the insurance is
 never lost silently:
 
 1. It repays outstanding debt ([debt.md](debt.md#rules)).
@@ -89,6 +116,9 @@ both, the warning appears and the wealth does not change.
   investing first would only add the tax on the sale.
 - **Warn instead of refuse.** A plan whose pensions exceed the target only late in life
   still gets a forecast. The cost is a total that is too low until the user reacts.
+- **One-time payments skip the need.** They would pay the costs of a single month, which
+  hides them in the monthly numbers of the year. The price is a slightly larger ETF sale in
+  that month, with its tax. Rejected: spending them first, which was the rule before.
 - **The withdrawal is what is left after everything.** Rejected: leaving the insurance to the
   user, because it depends on the same income as the tax and can be due without any income.
 - **One order for the income.** It only decides which income counts as surplus and what
@@ -111,10 +141,10 @@ both, the warning appears and the wealth does not change.
   taxes and contributions are paid (subject to available balance).
 - **WDR-05** Retirement withdrawals inflated from today's currency before gross-up and
   allocation.
-- **WDR-06** Income beyond the month's need (withdrawal, tax and insurance), monthly or one-time, repays
+- **WDR-06** Regular income beyond the month's need (withdrawal, tax and insurance) repays
   debt, then goes to the active ETF assets by balance weight, or without an ETF to the
-  active regular Cash assets. This holds for the state pension, VBLklassik, the bAV
-  payout, part-time income, inheritance and the Altersvorsorgedepot payout.
+  active regular Cash assets. This holds for the state pension, VBLklassik, part-time income
+  and the monthly payouts of a bAV and an Altersvorsorgedepot.
 - **WDR-07** Surplus income without an active ETF or regular Cash asset does not stop the
   forecast. It is reported in `uninvested_income` and raises neither the total nor
   `net_cashflow`. A bAV payout without such an asset lowers both, because it leaves the
@@ -125,3 +155,10 @@ both, the warning appears and the wealth does not change.
 - **WDR-09** The withdrawal is what is left after income tax, ETF tax, and health and care
   insurance. Contributions that are due without any income come from the assets, or are
   borrowed.
+- **WDR-10** An inheritance, a bAV paid out all at once and the one-time payment of an
+  Altersvorsorgedepot do not pay the need of their month. What their own tax leaves repays
+  debt, then goes to the active ETF assets, or without an ETF to the active regular Cash
+  assets, before the need is drawn. This holds before and in retirement.
+- **WDR-11** Without an active ETF or regular Cash asset, what a one-time payment leaves
+  after tax and debt pays the need that the regular income leaves open, and the rest is
+  reported in `uninvested_income`.
