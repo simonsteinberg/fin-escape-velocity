@@ -88,8 +88,6 @@ _INCOMES: dict[str, tuple[list[Asset], WithdrawalPlan]] = {
         ],
         _plan(2_000),
     ),
-    # Month 1 has to be a birthday month for an inheritance.
-    "inheritance": ([_estate(2_300, 67)], _plan(2_000)),
     "depot": (
         [
             _asset(
@@ -110,8 +108,6 @@ def test_surplus_goes_to_the_etfs_by_weight(source: str) -> None:
     income, plan = _INCOMES[source]
     df = forecast_wealth(
         _profile(
-            current_age_years=66 if source == "inheritance" else 67,
-            current_age_months=11 if source == "inheritance" else 0,
             retirement_age=66,
         ),
         [
@@ -222,8 +218,8 @@ def test_the_column_is_absent_without_such_income(pension: float) -> None:
     assert UNINVESTED not in df
 
 
-@pytest.mark.spec("INH-01")
-def test_inheritance_in_retirement_first_pays_that_month() -> None:
+@pytest.mark.spec("INH-01", "WDR-10")
+def test_inheritance_in_retirement_does_not_pay_that_month() -> None:
     df = forecast_wealth(
         _profile(),
         [
@@ -234,15 +230,20 @@ def test_inheritance_in_retirement_first_pays_that_month() -> None:
         _plan(1_000),
     )
     before, month = df.loc[11], df.loc[12]
-    # Nothing is drawn; the other 9,000 EUR go to the ETF, not to Cash.
-    assert month["ETF"] - before["ETF"] == pytest.approx(9_000)
-    assert month["Cash"] == pytest.approx(before["Cash"])
+    # Eleven months left 44,500 EUR in each. All 10,000 EUR go to the ETF, and
+    # both then pay the 1,000 EUR by their balance: 54,500 and 44,500.
+    assert month["ETF"] - before["ETF"] == pytest.approx(
+        10_000 - 1_000 * 54_500 / 99_000
+    )
+    assert month["Cash"] - before["Cash"] == pytest.approx(
+        -1_000 * 44_500 / 99_000
+    )
     assert month["net_cashflow"] == pytest.approx(9_000)
 
 
 @pytest.mark.parametrize("need", [0, 1_000, 40_000])
 @pytest.mark.spec("AVD-09", "WDR-06")
-def test_one_time_payment_in_retirement_first_pays_that_month(
+def test_one_time_payment_in_retirement_is_in_the_etf_in_that_month(
     need: float,
 ) -> None:
     depot = _asset(

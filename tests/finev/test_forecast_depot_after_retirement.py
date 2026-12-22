@@ -79,6 +79,8 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
 def test_switch_off_gives_the_result_from_before_the_feature() -> None:
     # The figures were computed with the engine of version 0.11 and the depot
     # tax rates at zero, so without income tax nothing else has changed.
+    # From 67 on they were renewed when the one-time payment stopped paying
+    # the need of its month and all of it went to the ETF.
     df = forecast_wealth(
         _profile(
             56,
@@ -112,12 +114,12 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
     columns = [NAME, "ETF", "Cash", "total", "taxes"]
     expected = {
         60: [36460.4199, 514870.4989, 50756.4881, 602087.4069, 0.0],
-        67: [38198.4264, 607531.3951, 40243.7, 685973.5214, 0.0],
-        90: [0.0, 1040434.539, 20236.1764, 1060670.7155, 267.0125],
+        67: [38198.4264, 607635.9978, 40139.5607, 685973.9849, 0.0],
+        90: [0.0, 1040153.9557, 20174.8941, 1060328.8499, 266.698],
     }
     for age, values in expected.items():
         assert list(_at(df, age)[columns]) == pytest.approx(values, abs=1e-3)
-    assert df["taxes"].sum() == pytest.approx(111207.1747)
+    assert df["taxes"].sum() == pytest.approx(111308.4842)
 
 
 @pytest.mark.parametrize("retirement_age", [65, 67])

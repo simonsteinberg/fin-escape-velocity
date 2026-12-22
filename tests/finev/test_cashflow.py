@@ -190,8 +190,9 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             "vbl_pension",
             "bav_payout",
             "part_time_income",
-            "inheritance",
             "depot_payout",
+            "one_time_credited",
+            "one_time_tax",
             "from_etf",
             "from_cash",
             "contributions",
@@ -210,7 +211,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_cash(20_000), _estate(390_000, 72)],
             _plan(2_500),
         ),
-        ("borrowed", "debt_interest", "debt_written_off", "surplus_repaid"),
+        ("borrowed", "debt_interest", "debt_written_off", "one_time_credited"),
     ),
     "debt that a purchase causes and savings repay": (
         (
@@ -258,7 +259,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_ETF, _depot(40_000)],
             _plan(1_500),
         ),
-        ("depot_payout", "depot_subsidy", "surplus_invested"),
+        ("depot_payout", "depot_subsidy", "one_time_credited", "one_time_tax"),
     ),
     "bAV all at once": (
         (
@@ -266,7 +267,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_ETF, _CASH, _bav(80_000, BAVStrategy.LUMP_SUM, 64)],
             _plan(1_500),
         ),
-        ("taxes", "bav_payout", "surplus_invested"),
+        ("taxes", "payout_received", "one_time_credited", "one_time_tax"),
     ),
     "surplus invested": (
         (_profile(**_LIVELY), [_ETF], _plan(500, pension=1_500)),
@@ -286,7 +287,17 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             [_bav(90_000, BAVStrategy.LUMP_SUM, 63)],
             _plan(500),
         ),
-        ("bav_payout", "borrowed", "surplus_repaid", "uninvested_income"),
+        (
+            "bav_payout",
+            "borrowed",
+            "one_time_credited",
+            "one_time_uninvested",
+            "uninvested_income",
+        ),
+    ),
+    "inheritance without a target": (
+        (_profile(**_LIVELY), [_estate(90_000, 63)], _plan(500)),
+        ("inheritance", "borrowed", "one_time_credited", "uninvested_income"),
     ),
     "bAV payouts before retirement without a target": (
         (
@@ -298,7 +309,7 @@ _CASES: dict[str, tuple[Case, tuple[str, ...]]] = {
             ],
             _plan(0, pension=500),
         ),
-        ("uninvested_income", "income_tax", "debt_interest"),
+        ("uninvested_income", "one_time_tax", "debt_interest"),
     ),
     "taxed inheritance before retirement": (
         (_profile(**_WORKER), [_CASH, _estate(700_000, 59)], _plan(1_000)),
@@ -441,7 +452,6 @@ def _tax_not_booked(
     return charges
 
 
-@pytest.mark.parametrize("option", list(BAVStrategy))
 @pytest.mark.parametrize("target", [0, 1_000])
 @pytest.mark.parametrize("saved", [0, 200_000])
 @pytest.mark.parametrize(
@@ -451,19 +461,21 @@ def _tax_not_booked(
 @pytest.mark.spec("FLOW-08")
 def test_a_wrong_bav_payout_is_found(
     monkeypatch: pytest.MonkeyPatch,
-    option: BAVStrategy,
     target: float,
     saved: float,
     bug: Callable[..., float],
     error: float,
     flat_tax: Callable[[float], None],
 ) -> None:
-    """Every such bug fails the check, in the month of the payout."""
+    """Every such bug fails the check, in the month of the payout.
+
+    For a payout at once see ``test_one_time_payments.py``.
+    """
     flat_tax(0.2)
     name = "_apply_charges" if bug is _tax_not_booked else "_apply_bav_payout"
     step = getattr(engine, name)
     monkeypatch.setattr(engine, name, lambda *args: bug(step, *args))
-    bav = replace(_bav(10_800, option, 67), annual_gain_rate=0.0)
+    bav = replace(_bav(10_800, BAVStrategy.MONTHLY, 67), annual_gain_rate=0.0)
     assets = [bav, _cash(saved)] if saved else [bav]
     result = explain_forecast(
         _profile(current_age_years=66, retirement_age=66, end_age=68),
@@ -471,9 +483,8 @@ def test_a_wrong_bav_payout_is_found(
         _plan(target),
     )
     monthly = monthly_reconciliation(result.cashflow)
-    gross = 50 if option == BAVStrategy.MONTHLY else 10_800
     assert monthly.loc[:11, "difference"].abs().max() < 1e-6
-    assert monthly.loc[12, "difference"] == pytest.approx(error * gross)
+    assert monthly.loc[12, "difference"] == pytest.approx(error * 50)
 
 
 @_no_charges
@@ -482,13 +493,7 @@ def test_income_that_never_arrives_is_found(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Both checks show it: the total and the use of the income."""
-    receive = engine._receive_inheritance
-
-    def losing(*args: Any) -> float:
-        receive(*args)
-        return 0.0
-
-    monkeypatch.setattr(engine, "_receive_inheritance", losing)
+    monkeypatch.setattr(engine, "_credit_one_time", lambda *args: None)
     result = explain_forecast(
         _profile(), [_cash(200_000), _estate(50_000, 62)], _plan(1_000)
     )
@@ -503,9 +508,7 @@ def test_income_that_never_arrives_is_found(
 def test_surplus_that_is_dropped_is_found(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        engine, "_credit_income", lambda params, state, amount: None
-    )
+    monkeypatch.setattr(engine, "_credit_one_time", lambda *args: None)
     result = explain_forecast(
         _profile(retirement_age=65),
         [_cash(1_000), _estate(50_000, 61)],

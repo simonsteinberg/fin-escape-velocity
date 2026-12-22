@@ -4,9 +4,13 @@ These tests hash the full monthly forecast frame for representative scenarios so
 that refactors of the engine can be proven behavior-preserving. If the engine's
 numbers change intentionally, regenerate the expected signatures below.
 
-They run without income tax and contributions. The signatures come from the
-engine of version 0.11 with its tax rates on pensions and payouts set to zero, so
-they prove that the calculated charges changed nothing else.
+They run without income tax and contributions, except for the last one. The
+signature with a monthly bAV comes from the engine of version 0.11 with its tax
+rates on pensions and payouts set to zero, so it proves that the calculated
+charges changed nothing else. Those with an inheritance or a bAV at once were
+renewed when one-time payments stopped paying the need of their month. The last
+one comes from the engine before that change, so it proves that plans without a
+one-time payment did not change.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from finev.models import (
     WithdrawalPlan,
 )
 
-pytestmark = pytest.mark.usefixtures("no_charges")
+_no_charges = pytest.mark.usefixtures("no_charges")
 
 
 def _signature(df: pd.DataFrame) -> tuple[str, int]:
@@ -44,6 +48,7 @@ def _signature(df: pd.DataFrame) -> tuple[str, int]:
     return digest[:16], len(df)
 
 
+@_no_charges
 @pytest.mark.spec("FCST-05")
 def test_golden_default_scenario() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=100)
@@ -67,9 +72,10 @@ def test_golden_default_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=3000.0)
     )
-    assert _signature(result) == ("250cab8503c2ad29", 721)
+    assert _signature(result) == ("18baf8e4c777a8fb", 721)
 
 
+@_no_charges
 def test_golden_bav_monthly_scenario() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=100)
     assets = [
@@ -89,6 +95,7 @@ def test_golden_bav_monthly_scenario() -> None:
     assert _signature(result) == ("6888cf6d11e2b30c", 721)
 
 
+@_no_charges
 def test_golden_inheritance_and_pension_scenario() -> None:
     profile = UserProfile(current_age_years=40, retirement_age=67, end_age=100)
     assets = [
@@ -112,9 +119,10 @@ def test_golden_inheritance_and_pension_scenario() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("fb4302f6029c146c", 721)
+    assert _signature(result) == ("e697655f5a387857", 721)
 
 
+@_no_charges
 def test_golden_inactive_asset_and_fractional_start_age() -> None:
     profile = UserProfile(
         current_age_years=35,
@@ -138,4 +146,49 @@ def test_golden_inactive_asset_and_fractional_start_age() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=1500.0)
     )
-    assert _signature(result) == ("4d0f76eaef71cc85", 657)
+    assert _signature(result) == ("245c183a18092e31", 657)
+
+
+@pytest.mark.spec("WDR-06", "WDR-10", "INC-18")
+def test_golden_monthly_payouts_with_all_charges() -> None:
+    profile = UserProfile(
+        current_age_years=50,
+        current_age_months=4,
+        retirement_age=63,
+        end_age=95,
+        start_year=2026,
+    )
+    assets = [
+        Asset("ETF", AssetType.ETF, 90_000.0, monthly_contribution=500.0),
+        Asset("Cash", AssetType.CASH, 20_000.0),
+        Asset(
+            "bAV",
+            AssetType.BAV,
+            60_000.0,
+            bav_strategy=BAVStrategy.MONTHLY,
+            bav_retirement_age=65,
+        ),
+        Asset(
+            "Depot",
+            AssetType.ALTERSVORSORGEDEPOT,
+            10_000.0,
+            monthly_contribution=150.0,
+            avd_payout_start_age=67,
+        ),
+        Asset(
+            "Job",
+            AssetType.PART_TIME_INCOME,
+            0.0,
+            job_gross_monthly_income=1_000.0,
+            job_start_age=63,
+            job_end_age=66,
+        ),
+    ]
+    withdrawal = WithdrawalPlan(
+        monthly_withdrawal=2_500.0,
+        state_pension=StatePension(
+            current_monthly_amount=1_400.0, start_age=67
+        ),
+    )
+    result = forecast_wealth(profile, assets, withdrawal)
+    assert _signature(result) == ("b538b51bfacfc5cd", 537)

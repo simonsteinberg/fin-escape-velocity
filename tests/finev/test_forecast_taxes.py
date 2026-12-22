@@ -237,12 +237,16 @@ def test_bav_next_to_a_state_pension(strategy: BAVStrategy) -> None:
         }
         taxes[77] = _tariff(taxable - monthly)
         total_insurance = 120 * monthly
+    # A payout at once bears the additional tax that it causes.
+    paid_taxes = ["income_tax", "one_time_tax"]
     for age, tax in taxes.items():
-        assert _year(cashflow, age)["income_tax"] == pytest.approx(tax), age
+        assert _year(cashflow, age)[paid_taxes].sum() == pytest.approx(tax), (
+            age
+        )
     # What the bAV costs over its whole life, next to the state pension.
     extra_tax = sum(tax - _tariff(taxable) for tax in taxes.values())
     extra = cashflow.sum() - without.sum()
-    assert extra["income_tax"] == pytest.approx(extra_tax)
+    assert extra[paid_taxes].sum() == pytest.approx(extra_tax)
     assert extra["social_insurance"] == pytest.approx(total_insurance)
     assert cashflow["total"].iloc[-1] - without["total"].iloc[
         -1
@@ -260,7 +264,8 @@ def test_a_one_time_payment_counts_for_120_months() -> None:
     more = 0.175 * (500 - 197.75) + 0.036 * 500
     paid = cashflow["social_insurance"]
     # Paid out in month 13, so it counts in the months 14 to 133.
-    assert cashflow.loc[13, "gross_income"] == pytest.approx(61_500)
+    assert cashflow.loc[13, "payout_received"] == pytest.approx(60_000)
+    assert cashflow.loc[13, "gross_income"] == pytest.approx(1_500)
     assert paid.loc[1:13].tolist() == pytest.approx([base] * 13)
     assert paid.loc[14:133].tolist() == pytest.approx([base + more] * 120)
     assert paid.loc[134:].tolist() == pytest.approx([base] * 24)

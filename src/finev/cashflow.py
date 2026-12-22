@@ -22,6 +22,38 @@ SOCIAL_INSURANCE_COLUMN = "social_insurance"
 
 
 @dataclass(slots=True)
+class OneTimePayment:
+    """A one-time payment and what it is used for, in full amounts.
+
+    The uses, from ``repaid`` to ``uninvested``, add up to
+    ``gross - tax``. The rules are in ``docs/specs/withdrawals.md``.
+
+    Attributes:
+        name: Name of the asset that pays.
+        source: The source of the living costs that it counts as if no asset
+            can receive it (one of :data:`INCOME_SOURCES`).
+        gross: Amount before tax.
+        tax: Inheritance tax, or the additional income tax that a payout
+            causes.
+        repaid: Used to repay debt.
+        to_etf: Invested in the ETF assets.
+        to_cash: Invested in the regular Cash assets.
+        living_costs: Used for the need of the month.
+        uninvested: What no asset could receive and no need used.
+    """
+
+    name: str
+    source: str
+    gross: float
+    tax: float
+    repaid: float = 0.0
+    to_etf: float = 0.0
+    to_cash: float = 0.0
+    living_costs: float = 0.0
+    uninvested: float = 0.0
+
+
+@dataclass(slots=True)
 class MonthFlows:
     """The money that moves in one month, as positive amounts.
 
@@ -32,28 +64,36 @@ class MonthFlows:
 
     Attributes:
         target: The inflated monthly withdrawal, which the user has left.
-        income_tax: Income tax on the income of the month with its surcharge.
+        income_tax: Income tax on the regular income of the month with its
+            surcharge, without what a one-time payout causes.
             Negative if the contributions save tax on the salary or on
             the income of the partner.
         social_insurance: Contributions to social insurance.
         state_pension: Used part of the gross state pension.
         vbl_pension: Used part of the gross VBLklassik pensions.
-        bav_payout: Used part of the gross payout of the bAVs.
+        bav_payout: Used part of the monthly gross payout of the bAVs, and of
+            one paid out at once after its tax.
         part_time_income: Used part of the gross part-time income.
         inheritance: Used part of the inheritance after its tax.
-        depot_payout: Used part of the gross Altersvorsorgedepot payout.
+        depot_payout: Used part of the monthly gross payout of the
+            Altersvorsorgedepot.
         from_etf: Drawn from ETF assets, less ``sale_tax``.
         from_cash: Drawn from Cash assets, also from a Notgroschen.
         borrowed: What nothing could cover.
         sale_tax: Tax on the ETF sale for the need.
-        surplus_repaid: Income that is not needed and repaid debt.
-        surplus_invested: Income that is not needed and was invested.
-        gross_income: Gross pensions, payouts and wages of the month.
+        surplus_repaid: Regular income that is not needed and repaid debt.
+        surplus_invested: Regular income that is not needed and was invested.
+        gross_income: Gross pensions, monthly payouts and wages.
         income_received: All income from outside the portfolio, before income
             tax and an inheritance after its own tax, booked where it is
             earned, before anything is done with it.
-        payout_received: Gross bAV and depot payouts, booked where they leave
-            their balance.
+        payout_received: Gross bAV and depot payouts, monthly and at once,
+            booked where they leave their balance.
+        one_time_tax: Additional income tax that one-time payouts cause and
+            bear.
+        one_time_credited: What one-time payments repaid of the debt and what
+            was invested of them.
+        one_time_uninvested: What no asset could receive of them.
         contributions: Paid in from outside before retirement.
         depot_subsidy: State support of an Altersvorsorgedepot.
         growth: Gains and losses of all balances.
@@ -83,6 +123,9 @@ class MonthFlows:
     gross_income: float = 0.0
     income_received: float = 0.0
     payout_received: float = 0.0
+    one_time_tax: float = 0.0
+    one_time_credited: float = 0.0
+    one_time_uninvested: float = 0.0
     contributions: float = 0.0
     depot_subsidy: float = 0.0
     growth: float = 0.0
@@ -118,6 +161,7 @@ RECONCILIATION_SIGNS = {
     "growth": 1,
     "target": -1,
     "income_tax": -1,
+    "one_time_tax": -1,
     "social_insurance": -1,
     "taxes_on_sales": -1,
     UNINVESTED_INCOME_COLUMN: -1,
@@ -143,7 +187,8 @@ def yearly_funding(
         sources, ``gross_income``, ``sale_tax``, ``surplus_repaid``,
         ``surplus_invested`` and ``uninvested_income``, the ``tax_rate`` of
         the year (income tax by gross income, zero without income) and the
-        number of ``months`` behind them.
+        number of ``months`` behind them. One-time payments are not in it,
+        except for the part that pays for the need.
     """
     columns = [
         *NEEDS,
@@ -154,7 +199,13 @@ def yearly_funding(
         "surplus_invested",
         UNINVESTED_INCOME_COLUMN,
     ]
-    retired = cashflow[cashflow["retired"]]
+    regular = cashflow.assign(
+        **{
+            UNINVESTED_INCOME_COLUMN: cashflow[UNINVESTED_INCOME_COLUMN]
+            - cashflow["one_time_uninvested"]
+        }
+    )
+    retired = regular[regular["retired"]]
     amounts = retired[columns]
     if todays_money:
         amounts = amounts.div(retired["price_level"], axis="index")
@@ -186,12 +237,14 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
         ``closing`` total, the components of :data:`RECONCILIATION_SIGNS`
         with their sign, the ``difference`` that they leave unexplained, and
         the ``lost_income``: income and payouts of the month that are neither
-        spent on the need nor credited nor reported as uninvested. It is a
+        spent on the need nor credited nor reported as uninvested nor the
+        tax that a one-time payout bears. It is a
         second check on the same money, by its use instead of by the total.
     """
     amounts = cashflow.assign(
         taxes_on_sales=cashflow["taxes"]
         - cashflow["income_tax"]
+        - cashflow["one_time_tax"]
         - cashflow["tax_on_inheritance"],
     )
     used = cashflow[
@@ -199,6 +252,8 @@ def monthly_reconciliation(cashflow: pd.DataFrame) -> pd.DataFrame:
             *INCOME_SOURCES,
             "surplus_repaid",
             "surplus_invested",
+            "one_time_tax",
+            "one_time_credited",
             UNINVESTED_INCOME_COLUMN,
         ]
     ].sum(axis="columns")
