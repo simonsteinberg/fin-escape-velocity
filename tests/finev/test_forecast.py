@@ -686,7 +686,9 @@ def test_bav_income_pays_from_withdraw_start_age() -> None:
     # Balance must stay flat — all gain paid as income
     assert result.loc[1, "bAV"] == pytest.approx(100_000.0)
     assert result.loc[1, "taxes"] == pytest.approx(expected_tax)
-    assert result.loc[1, "net_cashflow"] == pytest.approx(expected_net)
+    # Without a withdrawal, an ETF or Cash nothing can receive the payout.
+    assert result.loc[1, "net_cashflow"] == pytest.approx(0.0)
+    assert result.loc[1, "uninvested_income"] == pytest.approx(expected_net)
 
 
 @pytest.mark.spec("BAV-01", "BAV-02")
@@ -719,7 +721,9 @@ def test_bav_income_pays_monthly_gains_after_retirement() -> None:
 
     assert result.loc[1, "bAV"] == pytest.approx(120_000.0)
     assert result.loc[1, "taxes"] == pytest.approx(expected_tax)
-    assert result.loc[1, "net_cashflow"] == pytest.approx(expected_net)
+    # Without a withdrawal, an ETF or Cash nothing can receive the payout.
+    assert result.loc[1, "net_cashflow"] == pytest.approx(0.0)
+    assert result.loc[1, "uninvested_income"] == pytest.approx(expected_net)
 
 
 @pytest.mark.spec("PENS-01", "PENS-02", "PENS-03")

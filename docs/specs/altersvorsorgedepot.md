@@ -76,14 +76,14 @@ the payout start the switch changes nothing, and the row says so.
 
 The order within such a month is:
 
-1. inheritance proceeds,
-2. living costs (the withdrawal need),
+1. inheritance proceeds and all other income,
+2. living costs (the withdrawal need), then the surplus income,
 3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
 4. the Notgroschen refill,
 5. purchases and loan payments,
 6. the depot contribution,
 7. the year settlement, if a contribution year ends,
-8. bAV transfer and bAV income, growth, debt interest and the insolvency floor.
+8. bAV transfer, growth, debt interest and the insolvency floor.
 
 The contribution comes after everything the user has to pay, because it is
 voluntary. It also comes after the refill: the emergency buffer is there for the
@@ -118,15 +118,15 @@ began before the forecast start continues without another one-time payment. A
 plan that ends less than two months after the current age is rejected, because no
 monthly payout would be left to simulate.
 
-**Where the money goes.** The net one-time payment is credited like the refund, before
-and in retirement: it repays debt, and the rest goes to the ETF assets by balance weight
-(in equal parts if all are empty), or to Cash without any ETF. This happens before the
-growth step, so it earns that month's gain. The row says so. The net instalment covers
-the withdrawal need that is left after the pensions and any part-time income
-([part-time-income.md](part-time-income.md#rules)); any surplus, and the whole
-instalment before retirement, is credited the same way. Depot money is therefore never
-lost. An active depot without any ETF or regular Cash asset to receive it is rejected,
-and so is a second active depot, because the subsidy is granted per person.
+**Where the money goes.** In retirement, the net payout, one-time or monthly, covers the
+withdrawal need that is left after all other income
+([withdrawals.md](withdrawals.md#rules)). The rest, and before retirement the whole
+payout, is credited like the refund: it repays debt, and what remains goes to the ETF
+assets by balance weight (in equal parts if all are empty), or to Cash without any ETF.
+This happens before the growth step, so it earns that month's gain. The row says so.
+Depot money is therefore never lost. An active depot without any ETF or regular Cash
+asset to receive it is rejected, and so is a second active depot, because the subsidy is
+granted per person.
 
 **Tax on payouts.** Capital resting on subsidised contributions, allowances and
 their gains is taxed in full at the rate for that kind of payout (§ 22 Nr. 5
@@ -184,9 +184,10 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   amount) untouched, is reduced to
   what ETF and Cash cover, and is skipped while there is debt. A contribution year that
   spans the retirement gets one full settlement.
-- **AVD-09** The net one-time payment is in the ETF assets in the first payout month and
-  earns that month's gain, before and in retirement, with one or several ETFs and with
-  empty ones; debt is repaid first.
+- **AVD-09** The net one-time payment, less what the month's withdrawal target needs in
+  retirement, is in the ETF assets in the first payout month and earns that month's
+  gain, before and in retirement, with one or several ETFs and with empty ones; debt is
+  repaid first.
 
 ## Out of scope
 

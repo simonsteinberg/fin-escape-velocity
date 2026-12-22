@@ -168,8 +168,8 @@ def test_income_covers_what_the_pensions_leave_open() -> None:
 
     assert cash_after_a_month(2_500) == pytest.approx(99_700)
     assert cash_after_a_month(2_000) == pytest.approx(100_200)
-    # A pension beyond the need is spent; the income is still credited whole.
-    assert cash_after_a_month(1_000) == pytest.approx(101_000)
+    # A pension beyond the need is credited like the whole income.
+    assert cash_after_a_month(1_000) == pytest.approx(101_200)
 
 
 @pytest.mark.parametrize(

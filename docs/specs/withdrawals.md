@@ -20,12 +20,16 @@ The monthly withdrawal target in retirement and how the assets pay for it.
 ## Rules
 
 1. Inflate the base net target to the current month.
-2. Subtract the **net state pension** and the **net VBLklassik pension**
-   ([vblklassik.md](vblklassik.md#rules)) for the month; floor at 0. Then subtract the
-   **part-time income** ([part-time-income.md](part-time-income.md#rules)), then the
-   **net Altersvorsorgedepot payout**
-   ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)). What these two exceed the
-   remaining need by is credited to the other assets.
+2. Subtract the month's income, in this order, until nothing is left to cover:
+   1. the **net state pension** and the **net VBLklassik pension**
+      ([vblklassik.md](vblklassik.md#rules)),
+   2. the **net bAV income** ([bav.md](bav.md#rules)),
+   3. the **part-time income** ([part-time-income.md](part-time-income.md#rules)),
+   4. the **net inheritance** ([inheritance.md](inheritance.md#rules)),
+   5. the **net Altersvorsorgedepot payout**, monthly or one-time
+      ([altersvorsorgedepot.md](altersvorsorgedepot.md#rules)).
+
+   What is left over is **surplus income** (see below).
 3. Determine **withdrawable** assets: ETF and Cash always; bAV only once its bAV
    retirement age is reached. (State and VBLklassik pensions and part-time income are
    not withdrawable balances; a Cash asset marked as a Notgroschen
@@ -45,6 +49,47 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    after the withdrawal, from what ETF and Cash still hold (see
    [debt.md](debt.md#rules)).
 
+### Surplus income
+
+Income that a month does not need for the withdrawal target, monthly or one-time, is
+never lost silently:
+
+1. It repays outstanding debt ([debt.md](debt.md#rules)).
+2. The rest goes to the active **ETF** assets by balance weight.
+3. Without an active ETF, it goes to the active **Cash** assets by balance weight, but
+   never to a Notgroschen.
+4. Without either, it cannot be invested. The forecast still runs and leaves this money
+   out of the wealth and of `net_cashflow`. The column `uninvested_income`
+   ([forecast.md](forecast.md#outputs)) holds the amount (if it is at least one cent
+   over the whole plan), and the web app shows a
+   **pop-up warning** that asks the user to create an ETF or Cash asset.
+
+The warning appears when the problem starts, not again on every recalculation while it
+lasts. It names the age from which the income is missing. It looks at the entered values,
+not at the scenario.
+
+Before retirement there is no withdrawal target, so all income is surplus. Pensions and
+part-time income then go to a single asset ([contributions.md](contributions.md#rules)).
+
+A part-time income or an Altersvorsorgedepot without an ETF or regular Cash asset is
+still refused before the forecast runs, also with a pop-up message.
+
+Example without growth, inflation and tax: a target of 2,000 EUR and net pensions of
+2,300 EUR. Every month 300 EUR go to the ETF. Without an ETF they go to Cash. Without
+both, the warning appears and the wealth does not change.
+
+## Decisions
+
+- **Debt before the ETF.** Debt is repaid from ETF and Cash every month anyway, so
+  investing first would only add the tax on the sale.
+- **Warn instead of refuse.** A plan whose pensions exceed the target only late in life
+  still gets a forecast. The cost is a total that is too low until the user reacts.
+- **One order for the income.** It only decides which income counts as surplus and what
+  the chart of the living costs shows ([cashflow.md](cashflow.md)). Depot money comes
+  last, because it already belongs to the user and its rest is invested again.
+- **Rejected: treat surplus as spent.** The target is what the user wants to receive, so
+  spending more would contradict the input.
+
 ## Requirements
 
 - **WDR-01** Post-retirement net withdrawal target deducted proportionally across
@@ -59,3 +104,10 @@ The monthly withdrawal target in retirement and how the assets pay for it.
   (subject to available balance).
 - **WDR-05** Retirement withdrawals inflated from today's currency before gross-up and
   allocation.
+- **WDR-06** Income beyond the month's withdrawal target, monthly or one-time, repays
+  debt, then goes to the active ETF assets by balance weight, or without an ETF to the
+  active regular Cash assets. This holds for the state pension, VBLklassik, bAV income,
+  part-time income, inheritance and the Altersvorsorgedepot payout.
+- **WDR-07** Surplus income without an active ETF or regular Cash asset does not stop the
+  forecast. It is reported in `uninvested_income` and raises neither the total nor
+  `net_cashflow`. The column is absent if there is no such income.

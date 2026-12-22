@@ -78,7 +78,9 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
 
 @pytest.mark.spec("AVD-07")
 def test_switch_off_gives_the_result_from_before_the_feature() -> None:
-    # The figures were computed with the engine before the switch existed.
+    # The figures up to age 66 were computed with the engine before the switch
+    # existed. Since then only the payout start changed: the one-time payment
+    # first pays the living costs of that month (AVD-09), so nothing is sold.
     df = forecast_wealth(
         _profile(
             56,
@@ -113,13 +115,13 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
     columns = [NAME, "ETF", "Cash", "total", "taxes"]
     expected = {
         60: [36460.41993748, 516635.03266439, 50756.93812965, 603852.3907, 0],
-        67: [38198.42637206, 605501.59330596, 40179.55259357, 683879.5723],
-        90: [0, 1006406.2153025, 19608.64733497, 1026014.8626, 267.4448238],
+        67: [38198.42637206, 605394.83382368, 40285.8391024, 683879.0992981],
+        90: [0, 1006690.5817586, 19669.5411188, 1026360.1228774, 267.7677672],
     }
     expected[67].append(4762.4028062)
     for age, values in expected.items():
         assert list(_at(df, age)[columns]) == pytest.approx(values, abs=1e-3)
-    assert df["taxes"].sum() == pytest.approx(128553.0754441)
+    assert df["taxes"].sum() == pytest.approx(128452.4624161)
     assert df["net_cashflow"].sum() == pytest.approx(-764383.2101488)
 
 
