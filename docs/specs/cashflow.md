@@ -25,7 +25,7 @@ this order:
 
 1. regular income before tax: state pension, VBLklassik, monthly bAV payout, part-time
    income, monthly Altersvorsorgedepot payout,
-2. assets, by balance weight: ETF and Cash,
+2. assets: Cash first, then ETF ([withdrawals.md](withdrawals.md#cash-before-etf)),
 3. borrowed money.
 
 - Every source holds only the used part, so the **sources add up to the need**. The ETF part
@@ -154,7 +154,7 @@ yearly table.
   in this order, in one column of at most 560 px, so that the yearly check is last:
   - the monthly average: withdrawal, plus income tax, insurance and the tax on the ETF sale,
     equals the need. Minus each gross income, it equals what comes from the assets, split
-    into ETF, Cash and borrowed. Below it stand the tax rate of the year, the surplus
+    into Cash, ETF and borrowed. Below it stand the tax rate of the year, the surplus
     income and the tax on the interest of Cash. It says whether it uses today's money.
   - each one-time payment of the year under the name of its asset, with only the rows that
     occur. A note says that these are full amounts in the money of that year. For a payout it

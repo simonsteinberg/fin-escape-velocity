@@ -74,7 +74,7 @@ class DepotPayoutOption(StrEnum):
 class AllocationStrategy(StrEnum):
     """Strategy for allocating post-retirement withdrawals across assets."""
 
-    PROPORTIONAL = "proportional"
+    CASH_FIRST = "cash_first"
 
 
 class InheritanceRelationship(StrEnum):
@@ -395,7 +395,8 @@ class WithdrawalPlan:
     Attributes:
         monthly_withdrawal: What the user has left each month in retirement,
             after tax and after health and care insurance.
-        allocation_strategy: Strategy for allocating withdrawals.
+        allocation_strategy: Order in which the assets pay. Every draw takes
+            Cash before it sells an ETF; there is no other strategy.
         state_pension: Optional state pension inputs.
         scenario: Scenario values by field name, such as
             ``monthly_withdrawal``. Only the scenario of the total uses them
@@ -403,7 +404,7 @@ class WithdrawalPlan:
     """
 
     monthly_withdrawal: float = 0.0
-    allocation_strategy: AllocationStrategy = AllocationStrategy.PROPORTIONAL
+    allocation_strategy: AllocationStrategy = AllocationStrategy.CASH_FIRST
     state_pension: StatePension | None = None
     scenario: Mapping[str, float] = field(default_factory=dict, hash=False)
 

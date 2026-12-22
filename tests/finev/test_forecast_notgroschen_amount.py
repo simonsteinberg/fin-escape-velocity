@@ -78,35 +78,40 @@ def test_withdrawals_stop_at_the_amount() -> None:
 
 
 @pytest.mark.spec("NOTG-04")
-def test_only_the_excess_takes_part_in_the_allocation() -> None:
-    assets = [_asset(AssetType.ETF, 10_000), _buffer(15_000, 10_000)]
+def test_only_the_excess_is_spent_before_the_etf() -> None:
+    assets = [_asset(AssetType.ETF, 10_000), _buffer(10_500, 10_000)]
 
-    month = _run(assets, monthly=300).iloc[1]
+    result = _run(assets, monthly=300)
 
-    assert month["ETF"] == pytest.approx(9_800)
-    assert month["Buffer"] == pytest.approx(14_900)
+    assert result["Buffer"].iloc[1:4].tolist() == pytest.approx(
+        [10_200, 10_000, 10_000]
+    )
+    assert result["ETF"].iloc[1:4].tolist() == pytest.approx(
+        [10_000, 9_900, 9_600]
+    )
 
 
 @pytest.mark.spec("NOTG-04")
-def test_tax_is_grossed_up_for_the_excess_only() -> None:
+def test_tax_is_grossed_up_for_what_the_excess_leaves_open() -> None:
     config = get_config()
-    # Half of the available 200,000 is an ETF that is all gain.
+    # The excess of 20,000 pays first. The ETF, which is all gain, is sold
+    # for the other 30,000 and for the tax on this sale.
     assets = [
         _asset(AssetType.ETF, 100_000, initial_cost_basis=0.0),
-        _buffer(1_100_000, 1_000_000),
+        _buffer(1_020_000, 1_000_000),
     ]
 
     month = _run(assets, monthly=50_000).iloc[1]
 
     sold = 100_000 - month["ETF"]
-    assert 1_100_000 - month["Buffer"] == pytest.approx(sold)
+    assert month["Buffer"] == pytest.approx(1_000_000)
     taxable = (
         sold * config.etf.taxable_share - config.etf.steuerfreibetrag_euro
     )
     assert month["taxes"] == pytest.approx(
         taxable * config.capital_gains_tax_rate
     )
-    assert 2 * sold - month["taxes"] == pytest.approx(50_000)
+    assert sold - month["taxes"] == pytest.approx(30_000)
 
 
 @pytest.mark.spec("NOTG-04")

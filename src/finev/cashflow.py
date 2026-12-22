@@ -147,8 +147,8 @@ INCOME_SOURCES = (
     "inheritance",
     "depot_payout",
 )
-#: What covers the need that the income leaves open.
-ASSET_SOURCES = ("from_etf", "from_cash", "borrowed")
+#: What covers the need that the income leaves open, in the order it is used.
+ASSET_SOURCES = ("from_cash", "from_etf", "borrowed")
 #: Everything that pays for the need.
 SOURCES = (*INCOME_SOURCES, *ASSET_SOURCES)
 #: What the need consists of.

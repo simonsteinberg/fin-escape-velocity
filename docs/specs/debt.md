@@ -24,8 +24,8 @@ negative) `total`.
 
 **Monthly repayment from savings.** Every month, before and in retirement,
 `_repay_debt` repays outstanding debt from the active ETF and regular Cash assets and
-from what a Notgroschen holds above its buffer amount, by
-balance weight and as far as the money goes. There is no switch.
+from what a Notgroschen holds above its buffer amount, [Cash first](withdrawals.md#cash-before-etf)
+and as far as the money goes. There is no switch.
 
 - **Order.** It runs after the month's contributions or living costs, and before the
   Notgroschen refill and the purchases and loan payments. Debt that a purchase or a
@@ -84,7 +84,7 @@ the floor for any span where no rescue follows, including permanently once none 
   whenever no rescue follows.
 - **DEBT-04** Every month, before and in retirement, outstanding debt is repaid from the
   active ETF and regular Cash assets, and from a Notgroschen above its buffer amount,
-  by balance weight, as far as they go. This happens
+  Cash first, as far as they go. This happens
   after the contributions or living costs and before the Notgroschen refill, purchases
   and loan payments, so debt caused by a purchase is repaid from the next month on.
 - **DEBT-05** A repayment never takes money from the balance of a bAV, a

@@ -129,8 +129,8 @@ def test_inactive_asset_receives_no_payout() -> None:
 
 
 @pytest.mark.spec("WDR-01")
-def test_withdrawal_proportional_after_retirement() -> None:
-    """Withdraw proportionally across assets after retirement."""
+def test_withdrawal_takes_cash_before_etf_after_retirement() -> None:
+    """Withdraw from Cash first, then from the ETF, after retirement."""
     profile = UserProfile(
         current_age_years=67,
         retirement_age=67,
@@ -159,9 +159,13 @@ def test_withdrawal_proportional_after_retirement() -> None:
         profile=profile, assets=assets, withdrawal=withdrawal
     )
 
-    assert result.loc[1, "Asset A"] == pytest.approx(25.0)
-    assert result.loc[1, "Asset B"] == pytest.approx(75.0)
+    assert result.loc[1, "Asset A"] == pytest.approx(50.0)
+    assert result.loc[1, "Asset B"] == pytest.approx(50.0)
     assert result.loc[1, "net_cashflow"] == pytest.approx(-100.0)
+    # Cash pays its last 50, the ETF the rest.
+    assert result.loc[2, "Asset A"] == pytest.approx(0.0)
+    assert result.loc[2, "Asset B"] == pytest.approx(0.0)
+    assert result.loc[2, "net_cashflow"] == pytest.approx(-100.0)
 
 
 @pytest.mark.spec("WDR-01", "WDR-03", "DEBT-01")

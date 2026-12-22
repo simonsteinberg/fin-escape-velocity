@@ -4,17 +4,14 @@ These tests hash the full monthly forecast frame for representative scenarios so
 that refactors of the engine can be proven behavior-preserving. If the engine's
 numbers change intentionally, regenerate the expected signatures below.
 
-They run without income tax and contributions, except for the last one. The
-signature with a monthly bAV comes from the engine of version 0.11 with its tax
-rates on pensions and payouts set to zero, so it proves that the calculated
-charges changed nothing else. Those with an inheritance or a bAV at once were
-renewed when one-time payments stopped paying the need of their month. The last
-one comes from the engine before that change, so it proves that plans without a
-one-time payment did not change.
+They run without income tax and contributions, except for the last three. The
+signatures of the plans with both an ETF and Cash were renewed when Cash
+started to pay before the ETF. Those of the plans with only one of them come
+from the engine before that change, so they prove that such plans did not
+change.
 
-All of them were renewed when interest on Cash became taxed. With
-``_withhold_interest_tax`` switched off, the engine still gives the signatures
-from before.
+All of them were renewed when interest on Cash became taxed, before Cash
+started to pay first.
 """
 
 from __future__ import annotations
@@ -76,7 +73,7 @@ def test_golden_default_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=3000.0)
     )
-    assert _signature(result) == ("d91be53e13667c41", 721)
+    assert _signature(result) == ("c2ce204a81e16e9d", 721)
 
 
 @_no_charges
@@ -96,7 +93,7 @@ def test_golden_bav_monthly_scenario() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=2000.0)
     )
-    assert _signature(result) == ("2c03bf4eba617720", 721)
+    assert _signature(result) == ("57a9b69facf4f5ca", 721)
 
 
 @_no_charges
@@ -123,7 +120,7 @@ def test_golden_inheritance_and_pension_scenario() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("8ae4ae5e2492183e", 721)
+    assert _signature(result) == ("f00131553cd71a59", 721)
 
 
 @_no_charges
@@ -150,7 +147,7 @@ def test_golden_inactive_asset_and_fractional_start_age() -> None:
     result = forecast_wealth(
         profile, assets, WithdrawalPlan(monthly_withdrawal=1500.0)
     )
-    assert _signature(result) == ("8f1070d2c362e5cb", 657)
+    assert _signature(result) == ("845afc68f0f3cc39", 657)
 
 
 @pytest.mark.spec("WDR-06", "WDR-10", "INC-18")
@@ -195,4 +192,79 @@ def test_golden_monthly_payouts_with_all_charges() -> None:
         ),
     )
     result = forecast_wealth(profile, assets, withdrawal)
-    assert _signature(result) == ("f842c0c5c7ee9f79", 537)
+    assert _signature(result) == ("b00b2eece5bf093b", 537)
+
+
+def _one_type_profile() -> UserProfile:
+    return UserProfile(
+        current_age_years=55,
+        current_age_months=7,
+        retirement_age=62,
+        end_age=92,
+        start_year=2026,
+    )
+
+
+_ONE_TYPE_PLAN = WithdrawalPlan(
+    monthly_withdrawal=2_200.0,
+    state_pension=StatePension(current_monthly_amount=1_100.0, start_age=67),
+)
+_CAR = Asset(
+    "Car",
+    AssetType.INVESTMENT,
+    0.0,
+    investment_amount=30_000.0,
+    investment_age=60,
+)
+
+
+@pytest.mark.spec("WDR-12")
+def test_golden_plan_with_only_etf() -> None:
+    assets = [
+        Asset(
+            "ETF",
+            AssetType.ETF,
+            250_000.0,
+            initial_cost_basis=90_000.0,
+            monthly_contribution=400.0,
+        ),
+        Asset("ETF 2", AssetType.ETF, 40_000.0, annual_gain_rate=0.03),
+        # Protected as a whole, so no draw can use it, but it is refilled.
+        Asset(
+            "Buffer",
+            AssetType.CASH,
+            9_000.0,
+            annual_gain_rate=0.0,
+            monthly_contribution=50.0,
+            notgroschen=True,
+            notgroschen_target=20_000.0,
+        ),
+        Asset(
+            "Depot",
+            AssetType.ALTERSVORSORGEDEPOT,
+            10_000.0,
+            monthly_contribution=150.0,
+            avd_contribute_after_retirement=True,
+        ),
+        _CAR,
+    ]
+    result = forecast_wealth(_one_type_profile(), assets, _ONE_TYPE_PLAN)
+    assert _signature(result) == ("dcefc758c840f2e1", 438)
+
+
+@pytest.mark.spec("WDR-12")
+def test_golden_plan_with_only_cash() -> None:
+    assets = [
+        Asset("Cash", AssetType.CASH, 200_000.0, monthly_contribution=400.0),
+        Asset("Cash 2", AssetType.CASH, 60_000.0, annual_gain_rate=0.02),
+        Asset(
+            "Buffer",
+            AssetType.CASH,
+            25_000.0,
+            notgroschen=True,
+            notgroschen_target=20_000.0,
+        ),
+        _CAR,
+    ]
+    result = forecast_wealth(_one_type_profile(), assets, _ONE_TYPE_PLAN)
+    assert _signature(result) == ("a879503d99361fe6", 438)

@@ -278,7 +278,7 @@ def test_validate_withdrawal_rejects_invalid_inputs() -> None:
 
     with pytest.raises(
         ValueError,
-        match="Only proportional withdrawal allocation is supported",
+        match="Only Cash-first withdrawal allocation is supported",
     ):
         _validate_withdrawal(
             WithdrawalPlan(

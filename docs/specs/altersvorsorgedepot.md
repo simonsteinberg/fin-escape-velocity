@@ -70,7 +70,7 @@ there is no refund on top of the allowance.
 **Contributions after an early retirement** (`avd_contribute_after_retirement`,
 off by default). With the switch on, contributions continue from retirement until
 the payout start. There is no salary left, so each one is taken from the active
-ETF and regular Cash assets by balance weight, never from a bAV or a Notgroschen
+regular Cash and ETF assets, [Cash first](withdrawals.md#cash-before-etf), never from a bAV or a Notgroschen
 (except what it holds above its [buffer amount](notgroschen.md#rules)).
 The sale goes through the same function as a withdrawal (`_sell_assets`), so it
 costs capital-gains tax on top of the contribution. Without a retirement before
@@ -92,8 +92,7 @@ voluntary. It also comes after the refill: the emergency buffer is there for the
 months in which money is short, and the depot is locked. Nothing is paid in while
 there is debt; the row names this rule. Because ETF and Cash repay debt first,
 contributions resume in the month in which they cover the rest of it. An investment
-loan that is being repaid does not count as debt here. If the ETF and Cash assets cannot cover the contribution, they are sold in
-full and the depot gets exactly what is left after tax. So a contribution never
+loan that is being repaid does not count as debt here. If the Cash and ETF assets cannot cover the contribution, they are used up and the depot gets exactly what is left after tax. So a contribution never
 borrows in its own month. It does lock money away, though, which can bring a
 later shortfall forward.
 

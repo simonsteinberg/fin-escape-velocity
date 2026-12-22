@@ -77,11 +77,8 @@ def _at(df: pd.DataFrame, age: int, month: int = 0) -> pd.Series:
 
 @pytest.mark.spec("AVD-07")
 def test_switch_off_gives_the_result_from_before_the_feature() -> None:
-    # The figures were computed with the engine of version 0.11 and the depot
-    # tax rates at zero, so without income tax nothing else has changed.
-    # From 67 on they were renewed when the one-time payment stopped paying
-    # the need of its month and all of it went to the ETF, and again when
-    # interest on Cash became taxed.
+    # The figures come from the engine before Cash started to pay before the
+    # ETF. The plan has no Cash, so that rule must not change them.
     df = forecast_wealth(
         _profile(
             56,
@@ -105,22 +102,19 @@ def test_switch_off_gives_the_result_from_before_the_feature() -> None:
                 initial_cost_basis=200_000,
                 monthly_contribution=500,
             ),
-            Asset(
-                name="Cash", asset_type=AssetType.CASH, current_value=50_000
-            ),
         ],
         WithdrawalPlan(monthly_withdrawal=1_500),
     )
 
-    columns = [NAME, "ETF", "Cash", "total", "taxes"]
+    columns = [NAME, "ETF", "total", "taxes"]
     expected = {
-        60: [36460.4199, 514870.4989, 50756.4881, 602087.4069, 0.0],
-        67: [38198.4264, 607529.1735, 39795.0347, 685522.6346, 0.0],
-        90: [0.0, 1038568.0054, 19393.7981, 1057961.8035, 269.2753],
+        60: [36460.4199, 514724.7069, 551185.1268, 0.0],
+        67: [38198.4264, 590179.7496, 628378.1760, 0.0],
+        90: [0.0, 911906.7337, 911906.7337, 279.0419],
     }
     for age, values in expected.items():
         assert list(_at(df, age)[columns]) == pytest.approx(values, abs=1e-3)
-    assert df["taxes"].sum() == pytest.approx(112693.9148)
+    assert df["taxes"].sum() == pytest.approx(117100.5179)
 
 
 @pytest.mark.parametrize("retirement_age", [65, 67])
@@ -251,8 +245,11 @@ def test_only_etf_and_regular_cash_are_sold() -> None:
 
     assert (df["bAV"] == 80_000).all()
     assert (df["Buffer"] == 10_000).all()
-    assert df["ETF"].iloc[1] == pytest.approx(3_000 - 112.5)
-    assert df["Cash"].iloc[1] == pytest.approx(1_000 - 37.5)
+    assert df["ETF"].iloc[1] == 3_000
+    assert df["Cash"].iloc[1] == pytest.approx(1_000 - 150)
+    # Six contributions of 150 leave 100, which the seventh uses up.
+    assert df["ETF"].iloc[7] == pytest.approx(3_000 - 50)
+    assert df["Cash"].iloc[7] == 0
     # When both are used up, the contributions simply end.
     assert df[NAME].iloc[:84].max() == pytest.approx(
         4_000 + 2 * 540 + 180 + 10

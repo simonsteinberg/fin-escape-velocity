@@ -233,7 +233,9 @@ def _highest_withdrawal(case: ForecastInputs) -> _Search[int]:
     withdrawal is the upper bound.
 
     If the buffer earns more than the ETFs, its growth above the amount pays
-    for living costs, and the refilled plan can afford more than that bound.
+    for living costs. A refill can also use an ETF tax allowance that stays
+    unused while Cash pays. The refilled plan can then afford more than that
+    bound.
     So the real plan is bisected too.
 
     From the higher result, every step of the real plan is tried downwards.

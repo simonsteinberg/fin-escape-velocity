@@ -21,8 +21,8 @@ hold. Active investments with a positive amount are handled by
 `_apply_investments` in **both** the pre- and post-retirement phase:
 
 - **One-time** (`one_time`): in the month the user reaches `investment_age`, the full
-  `investment_amount` is raised from the assets via `_draw_from_assets` — the same
-  gross-up, proportional allocation and ETF capital-gains tax as a withdrawal — and any
+  `investment_amount` is raised from the assets via `_draw_from_assets` (the same
+  Cash before ETF, gross-up and ETF capital-gains tax as a withdrawal), and any
   part the assets cannot cover is borrowed as debt, which ETF and Cash repay from the
   next month on ([debt.md](debt.md#rules)).
 - **Financed** (`long_term`): in that month the purchase is paid by a **loan** of

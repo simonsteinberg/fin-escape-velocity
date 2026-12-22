@@ -32,8 +32,8 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
   as withdrawable Cash in every draw (`_available_balance`): withdrawals
   ([withdrawals.md](withdrawals.md#rules)), purchases and loan payments
   ([investments.md](investments.md#rules)), debt repayment
-  ([debt.md](debt.md#rules)) and other transfers out of Cash. It takes part in the
-  proportional allocation with that excess alone, so no draw takes the account
+  ([debt.md](debt.md#rules)) and other transfers out of Cash. That excess is used
+  before any ETF ([withdrawals.md](withdrawals.md#cash-before-etf)), and no draw takes the account
   below the amount. A need that the protected money could have covered is borrowed
   instead.
 - **0 protects nothing.** The account is then drawn down like other Cash, with
@@ -98,9 +98,9 @@ then grows; 2% in the web app). The example scenario protects 15,000 EUR.
 
 - **Refill at the savings rate, not at once:** a single large sale could fall
   into a bear market and use up the yearly tax allowance at once.
-- **Spend proportionally, not the excess Cash first:** a buffer account
-  is drawn like other Cash above its amount, so there is one allocation
-  rule for all assets.
+- **Excess Cash first:** above its amount, a buffer account is spent before the
+  ETFs, like other Cash. This replaces the split by balance
+  ([withdrawals.md](withdrawals.md#decisions)).
 - **No partial refill:** a month the ETFs cannot cover in full is skipped.
 - **Refill from ETFs only:** moving other Cash into the buffer was not asked for,
   and a bAV is locked.

@@ -10,9 +10,8 @@ The monthly withdrawal target in retirement and how the assets pay for it.
 
 - A single **net monthly withdrawal target**: the amount the user has left each month after
   income tax, ETF tax, and health and care insurance. The engine adds all of them.
-- Allocation strategy: **proportional** to withdrawable asset balances. (The
-  `AllocationStrategy` enum exists for future strategies; only `PROPORTIONAL` is
-  currently valid.)
+- Allocation strategy: **Cash first**, then ETF ([Cash before ETF](#cash-before-etf)).
+  (`CASH_FIRST` is the only valid value of the `AllocationStrategy` enum.)
 - The target is specified in **today's currency** and inflated to each retirement
   month.
 - An optional `StatePension` that pays for a part of the need each month.
@@ -39,10 +38,11 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    [notgroschen.md](notgroschen.md#rules), and a bAV and an Altersvorsorgedepot pay
    out by their own plan only, [bav.md](bav.md#rules),
    [altersvorsorgedepot.md](altersvorsorgedepot.md#rules).)
-5. **Gross up** the rest of the need to cover ETF capital-gains tax on the taxable gains
-   portion, accounting for any remaining annual allowance (`_gross_up_withdrawal`).
-6. Allocate the grossed-up amount **proportionally** by balance across
-   withdrawable assets, capped at the total available (each balance floors at 0).
+5. Take the rest of the need from **Cash first**. **Gross up** only the part that the ETFs
+   must pay, to cover the capital-gains tax on its taxable gains, accounting for any
+   remaining annual allowance (`_gross_up_withdrawal`).
+6. Within Cash and within the ETFs, split the amount by available balance, capped at the
+   total available (each balance floors at 0).
 7. Reduce each asset's cost basis proportionally to the fraction withdrawn.
 8. Tax the ETF taxable gains beyond the remaining allowance at the effective
    rate; record taxes and net cashflow.
@@ -51,6 +51,25 @@ The monthly withdrawal target in retirement and how the assets pay for it.
    total wealth is allowed to go below zero. Debt left from earlier months is repaid
    after the withdrawal, from what ETF and Cash still hold (see
    [debt.md](debt.md#rules)).
+
+### Cash before ETF
+
+Every draw uses up the available Cash before it sells an ETF:
+
+1. all active Cash by available balance: a regular Cash asset down to 0, a Notgroschen
+   down to its buffer amount ([notgroschen.md](notgroschen.md#rules)),
+2. then the active ETFs by balance weight,
+3. what is still missing is borrowed, where the draw may borrow at all.
+
+This holds for the need of a month, purchases and loan payments, the repayment of debt and
+the depot contribution after retirement, before and in retirement. The Notgroschen refill
+is the exception: it comes from the ETFs only. While Cash covers a draw, no ETF is sold, so
+there is no tax on it and no allowance is used.
+
+Example without growth, inflation, tax and insurance: living costs of 2,000 EUR, 3,000 EUR
+of regular Cash, a Notgroschen of 15,500 EUR with a buffer amount of 15,000 EUR, and an ETF.
+In month 1 Cash pays 2,000 EUR, in month 2 it pays the last 1,500 EUR and the ETF 500 EUR.
+From month 3 on the ETF pays everything, and the 15,000 EUR stay.
 
 ### One-time payments
 
@@ -76,7 +95,7 @@ The health and care contributions on a payout at once are no part of it. They ar
 the ten years after it and belong to the need of those months.
 
 Example without growth, inflation, tax and insurance: a target of 2,000 EUR, a pension of
-1,500 EUR and an inheritance of 40,000 EUR. The 40,000 EUR go to the ETF, and 500 EUR are
+1,500 EUR, an ETF, no Cash and an inheritance of 40,000 EUR. The 40,000 EUR go to the ETF, and 500 EUR are
 then drawn from the ETF.
 
 ### Surplus income
@@ -117,8 +136,13 @@ both, the warning appears and the wealth does not change.
 - **Warn instead of refuse.** A plan whose pensions exceed the target only late in life
   still gets a forecast. The cost is a total that is too low until the user reacts.
 - **One-time payments skip the need.** They would pay the costs of a single month, which
-  hides them in the monthly numbers of the year. The price is a slightly larger ETF sale in
-  that month, with its tax. Rejected: spending them first, which was the rule before.
+  hides them in the monthly numbers of the year. The price is a larger draw from Cash, or an
+  ETF sale with its tax, in that month. Rejected: spending them first, which was the rule before.
+- **Cash before ETF, for every draw.** The ETF stays invested longer, and one rule for all
+  draws is easy to follow. The price: the yearly ETF tax allowance can stay unused while
+  Cash pays, and without a Notgroschen no Cash is left later. The forecast has constant
+  gain rates, so it does not show the risk of selling ETFs in a bad market. Rejected: a
+  split by balance weight, which was the rule before, and a switch between both.
 - **The withdrawal is what is left after everything.** Rejected: leaving the insurance to the
   user, because it depends on the same income as the tax and can be due without any income.
 - **One order for the income.** It only decides which income counts as surplus and what
@@ -129,8 +153,8 @@ both, the warning appears and the wealth does not change.
 
 ## Requirements
 
-- **WDR-01** Post-retirement net withdrawal target deducted proportionally across
-  withdrawable assets; individual balances floor at zero, while any unmet need is
+- **WDR-01** Post-retirement net withdrawal target deducted from the withdrawable assets,
+  Cash before ETF (WDR-12); individual balances floor at zero, while any unmet need is
   borrowed so total wealth may go negative.
 - **WDR-02** Inflation-adjusted withdrawal targets from today's currency to each
   retirement month.
@@ -162,3 +186,9 @@ both, the warning appears and the wealth does not change.
 - **WDR-11** Without an active ETF or regular Cash asset, what a one-time payment leaves
   after tax and debt pays the need that the regular income leaves open, and the rest is
   reported in `uninvested_income`.
+- **WDR-12** Every draw (need of a month, purchase, loan payment, repayment of debt, depot
+  contribution after retirement) takes regular Cash down to 0 and a Notgroschen down to
+  its buffer amount before it sells any ETF, before and in retirement. Several assets of one
+  type share it by available balance. While Cash covers a draw, no ETF is sold, no
+  allowance is used and no ETF tax is due. A plan with only ETF or only Cash gives the same
+  result as with the split by balance before.

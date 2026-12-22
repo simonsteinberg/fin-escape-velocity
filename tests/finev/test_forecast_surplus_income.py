@@ -230,14 +230,9 @@ def test_inheritance_in_retirement_does_not_pay_that_month() -> None:
         _plan(1_000),
     )
     before, month = df.loc[11], df.loc[12]
-    # Eleven months left 44,500 EUR in each. All 10,000 EUR go to the ETF, and
-    # both then pay the 1,000 EUR by their balance: 54,500 and 44,500.
-    assert month["ETF"] - before["ETF"] == pytest.approx(
-        10_000 - 1_000 * 54_500 / 99_000
-    )
-    assert month["Cash"] - before["Cash"] == pytest.approx(
-        -1_000 * 44_500 / 99_000
-    )
+    # All 10,000 EUR go to the ETF, and Cash pays the 1,000 EUR.
+    assert month["ETF"] - before["ETF"] == pytest.approx(10_000)
+    assert month["Cash"] - before["Cash"] == pytest.approx(-1_000)
     assert month["net_cashflow"] == pytest.approx(9_000)
 
 
