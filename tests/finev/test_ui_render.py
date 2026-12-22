@@ -264,7 +264,7 @@ def test_depot_note_follows_an_edited_profile_age(
     )
 
 
-def test_yearly_table_shows_the_subsidy_apart_from_the_monthly_cashflow(
+def test_yearly_table_shows_the_subsidy_apart_from_the_cashflow(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     cashflow: dict[str, int] = {}
@@ -279,9 +279,9 @@ def test_yearly_table_shows_the_subsidy_apart_from_the_monthly_cashflow(
         assert labels["depot_subsidy"] == "State subsidy p.a."
         row = page.table.rows[2]
         assert row["depot_subsidy"] == 540 + 497
-        # Only the monthly contribution, not the yearly settlement.
+        # Only the twelve contributions, not the yearly settlement.
         first = page.table.rows[1]
-        assert first["net_cashflow"] == cashflow["without"] + 150
+        assert first["net_cashflow"] == cashflow["without"] + 12 * 150
         series = {s["name"] for s in page.chart.options["series"]}
         assert "AVD" in series
         assert "depot_subsidy" not in series

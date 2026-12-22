@@ -315,8 +315,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Forecast table columns
         "table.year": "Year",
         "table.age": "Age",
-        "table.net_cashflow": "Net Cashflow p.m.",
-        "table.taxes": "Taxes p.m.",
+        "table.net_cashflow": "Net Cashflow p.a.",
+        "table.taxes": "Taxes p.a.",
         "table.depot_subsidy": "State subsidy p.a.",
         # Notifications
         "notify.clear_cache_fail": "Failed to clear cached state: {error}",
@@ -703,8 +703,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         # Forecast table columns
         "table.year": "Jahr",
         "table.age": "Alter",
-        "table.net_cashflow": "Netto-Cashflow mtl.",
-        "table.taxes": "Steuern mtl.",
+        "table.net_cashflow": "Netto-Cashflow p. a.",
+        "table.taxes": "Steuern p. a.",
         "table.depot_subsidy": "Förderung p. a.",
         # Notifications
         "notify.clear_cache_fail": (

@@ -23,6 +23,7 @@ from finev.altersvorsorge import (
     first_year_support,
     retires_before_payout,
 )
+from finev.cashflow import UNINVESTED_INCOME_COLUMN
 from finev.config import get_config
 from finev.forecast import DEPOT_SUBSIDY_COLUMN
 from finev.greet import get_version
@@ -319,6 +320,15 @@ def build_chart_options(log_scale: bool = False) -> dict[str, Any]:
     }
 
 
+#: Columns that the yearly view adds up instead of sampling.
+_YEARLY_SUMS = (
+    "net_cashflow",
+    "taxes",
+    DEPOT_SUBSIDY_COLUMN,
+    UNINVESTED_INCOME_COLUMN,
+)
+
+
 def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     """Return a yearly-sampled DataFrame for presentation.
 
@@ -330,9 +340,10 @@ def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     The forecast's first month is always kept so the view shows today's balance
     even when the forecast does not start on a birthday.
 
-    The state subsidy of an Altersvorsorgedepot arrives once a year, in a month
-    that depends on the forecast start. Its column therefore holds the sum over
-    the twelve months up to each row instead of the sampled month.
+    The balances are those of the sampled month. Net cashflow, taxes, the state
+    subsidy of an Altersvorsorgedepot and the uninvested income are sums over
+    the twelve months up to each row. The sampled month alone would show a
+    one-time purchase as if it were paid every month, or miss the subsidy.
 
     Args:
         df: Monthly forecast frame.
@@ -347,10 +358,9 @@ def yearly_display_frame(df: pd.DataFrame) -> pd.DataFrame:
     on_birthday = df["age_months"] == 0
     is_start = df["month_index"] == df["month_index"].min()
     yearly = df[on_birthday | is_start].copy()
-    if DEPOT_SUBSIDY_COLUMN in df:
-        yearly[DEPOT_SUBSIDY_COLUMN] = (
-            df[DEPOT_SUBSIDY_COLUMN].rolling(12, min_periods=1).sum()
-        )
+    for column in _YEARLY_SUMS:
+        if column in df:
+            yearly[column] = df[column].rolling(12, min_periods=1).sum()
     start_age_years = int(yearly["age_years"].iloc[0])
     yearly["year_index"] = yearly["age_years"].astype(int) - start_age_years
     return yearly.reset_index(drop=True)
@@ -396,8 +406,8 @@ def forecast_table_columns(
     labels = {
         "table.year": "Year",
         "table.age": "Age",
-        "table.net_cashflow": "Net Cashflow p.m.",
-        "table.taxes": "Taxes p.m.",
+        "table.net_cashflow": "Net Cashflow p.a.",
+        "table.taxes": "Taxes p.a.",
         "table.depot_subsidy": "State subsidy p.a.",
     }
     if translate is not None:

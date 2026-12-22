@@ -131,3 +131,6 @@ output:
   precedence.
 - **FCST-07** Deactivating an asset excludes it from contributions/allocation/transfers
   while preserving its row and persisted config; reactivation restores it.
+- **FCST-08** In the yearly table, net cashflow and taxes are the sums of the twelve
+  months up to the row and are labelled "p.a.", in English and German. The CSV export
+  stays monthly.
