@@ -639,3 +639,10 @@ def test_damaged_part_time_income_is_refused(value: object) -> None:
     row = new_asset_row() | {"job_monthly_income": value}
     with pytest.raises(ValueError, match=r"assets\.job_monthly_income"):
         normalize_asset_row(row)
+
+
+def test_a_negative_saved_buffer_amount_loads_as_zero() -> None:
+    """A hand-edited profile must not fail the engine validation."""
+    row = normalize_asset_row({"notgroschen_target": -5})
+
+    assert row["notgroschen_target"] == 0.0

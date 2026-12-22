@@ -810,8 +810,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Inflationsausgleich behält, finanziert aus dem übrigen "
             "Vermögen. Mit einem Pufferbetrag über 0 ist nur dieser Betrag "
             "geschützt: Was darüber liegt, wird wie anderes Cash ausgegeben, "
-            "und im Ruhestand wird eine Lücke in Höhe des letzten "
-            "monatlichen Beitrags aus den ETFs aufgefüllt. Der "
+            "und im Ruhestand wird eine Lücke jeden Monat mit dem "
+            "letzten monatlichen Beitrag aus den ETFs aufgefüllt. Der "
             "Inflationsausgleich erhöht dann den Pufferbetrag ab heute."
         ),
     },

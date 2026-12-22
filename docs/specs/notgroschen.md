@@ -114,5 +114,10 @@ The first four rules apply without a buffer amount. With one,
 
 - **Refill at the savings rate, not at once:** a single large sale could fall
   into a bear market and use up the yearly tax allowance at once.
+- **Spend proportionally, not the excess Cash first:** a buffer account
+  is drawn like other Cash above its amount, so there is one allocation
+  rule for all assets.
+- **No partial refill:** a month the ETFs cannot cover in full is skipped,
+  like the inflation top-up.
 - **Refill from ETFs only:** moving other Cash or a bAV into the buffer was not
   asked for.
