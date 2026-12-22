@@ -10,8 +10,8 @@ started to pay before the ETF. Those of the plans with only one of them come
 from the engine before that change, so they prove that such plans did not
 change.
 
-All of them were renewed when interest on Cash became taxed, before Cash started
-to pay first.
+All of them were renewed when interest on Cash became taxed, before Cash
+started to pay first.
 """
 
 from __future__ import annotations
