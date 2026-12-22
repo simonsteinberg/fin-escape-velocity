@@ -242,6 +242,61 @@ def test_a_higher_withdrawal_can_work_where_a_lower_one_fails() -> None:
     assert _answers(*inputs).withdrawal.entered == 30
 
 
+def _etf(value: float) -> Asset:
+    return replace(_cash(value), name="ETF", asset_type=AssetType.ETF)
+
+
+def _highest_by_trying(inputs: Inputs, limit: int) -> int:
+    age = inputs[0].retirement_age
+    return max(
+        amount for amount in range(0, limit, 10) if _works(inputs, age, amount)
+    )
+
+
+@pytest.mark.spec("RET-04")
+def test_a_skipped_refill_can_make_a_higher_withdrawal_work() -> None:
+    # Each refill of 2,000 moves ETF money into the protected amount. The
+    # higher withdrawal soon leaves less than 2,000, so fewer refills run.
+    buffer = replace(
+        _cash(0, 2_000),
+        name="Notgroschen",
+        notgroschen=True,
+        notgroschen_target=50_000.0,
+    )
+    profile = _profile(retirement_age=60, end_age=62)
+    inputs = (profile, [_etf(19_000), buffer], _plan(0))
+
+    assert [_works(inputs, 60, amount) for amount in (40, 50, 120, 130)] == [
+        True,
+        False,
+        True,
+        False,
+    ]
+    assert _answers(*inputs).withdrawal.entered == 120
+
+
+@pytest.mark.spec("RET-04")
+def test_a_refill_into_a_better_paid_buffer_can_raise_the_answer() -> None:
+    # The ETF earns nothing. The refilled buffer earns 10% a year, and what
+    # it holds above its amount pays for the living costs.
+    buffer = replace(
+        _cash(0, 50_000),
+        name="Notgroschen",
+        annual_gain_rate=0.1,
+        notgroschen=True,
+        notgroschen_target=50_000.0,
+    )
+    profile = _profile(retirement_age=60, end_age=90)
+    inputs = (profile, [_etf(100_000), buffer], _plan(0))
+    unfilled = replace(buffer, monthly_contribution=0.0)
+
+    answer = _answers(*inputs).withdrawal.entered
+
+    assert answer == _highest_by_trying(inputs, answer + 500)
+    without_refill = (profile, [_etf(100_000), unfilled], _plan(0))
+    assert answer > _answers(*without_refill).withdrawal.entered
+
+
 @pytest.mark.parametrize(
     ("keeps_paying", "expected"), [(False, 20), (True, 0)]
 )
@@ -312,6 +367,32 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
         )
         found.add(earliest)
     assert len(found) > 3
+
+
+def _with_amount(inputs: Inputs, rng: random.Random) -> Inputs:
+    """Give the Notgroschen of a random plan a buffer amount."""
+    profile, assets, plan = inputs
+    changes = {
+        "notgroschen_target": rng.uniform(1_000, 40_000),
+        "monthly_contribution": rng.choice([0.0, 300.0, 2_000.0]),
+    }
+    return (
+        profile,
+        [
+            replace(asset, **changes) if asset.notgroschen else asset
+            for asset in assets
+        ],
+        plan,
+    )
+
+
+@pytest.mark.spec("RET-04")
+def test_withdrawal_matches_trying_everything_with_a_buffer_amount() -> None:
+    rng = random.Random(5)
+    for _ in range(8):
+        inputs = _with_amount(_random_inputs(rng), rng)
+        highest = _answers(*inputs).withdrawal.entered
+        assert highest == _highest_by_trying(inputs, highest + 500)
 
 
 @pytest.mark.spec("RET-09")
@@ -446,10 +527,10 @@ def test_the_search_pauses_after_every_forecast(
 ) -> None:
     forecasts = 0
 
-    def count(*inputs: Any) -> bool:
+    def count(*inputs: Any, **options: Any) -> bool:
         nonlocal forecasts
         forecasts += 1
-        return borrows_for_living_costs(*inputs)
+        return borrows_for_living_costs(*inputs, **options)
 
     monkeypatch.setattr("finev.retirement.borrows_for_living_costs", count)
     search = search_answers(_profile(), [_cash(20_000)], _plan(1_000))

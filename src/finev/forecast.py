@@ -385,6 +385,10 @@ def _validate_assets(assets: Iterable[Asset]) -> list[Asset]:
                 f"Asset '{asset.name}' Notgroschen inflation rate must be "
                 "greater than -100%"
             )
+        if asset.notgroschen_target < 0:
+            raise ValueError(
+                f"Asset '{asset.name}' buffer amount must be non-negative"
+            )
         if asset.monthly_contribution_growth_rate <= -1:
             raise ValueError(
                 f"Asset '{asset.name}' contribution growth rate must be "
@@ -723,7 +727,8 @@ class _EngineParams:
     vbl_assets: list[Asset]
     # Active part-time incomes that pay at least once within the plan.
     part_time_incomes: list[Asset]
-    # Active Notgroschen buffers as (index, asset); never withdrawn from.
+    # Active Notgroschen buffers as (index, asset); withdrawn from only above
+    # their buffer amount, and never without one.
     notgroschen_indices: list[tuple[int, Asset]]
     # Active planned purchases with their (pre-computed) loan interest rate.
     investment_plans: list[_InvestmentPlan]
@@ -913,7 +918,7 @@ def _build_engine_params(
         if asset.asset_type == AssetType.ETF and asset.active
     ]
     # A Notgroschen is left out of the Cash target pool: money allocated into
-    # it (a bAV transfer, pension income, inheritance proceeds) could never be
+    # it (a bAV transfer, pension income, inheritance proceeds) could not be
     # withdrawn again, which would lock it out of the forecast.
     cash_indices = [
         index
@@ -1251,7 +1256,7 @@ def _apply_retirement_depot_contribution(
         depot.asset.monthly_contribution_at(contribution_year(months_run)),
         params.config.avd,
     )
-    raised = _move_out_of_etf_and_cash(params, state, planned)
+    raised = _move_out_of_etf_and_cash(params, state, planned, age_months)
     balance = state.balances[depot.index]
     state.depot_ledger.accept(raised, balance, params.config.avd)
     state.balances[depot.index] = balance + raised
@@ -1358,24 +1363,57 @@ def _apply_depot_payout(
     )
 
 
-def _withdrawable_indices(
+def _buffer_amount(
+    params: _EngineParams, asset: Asset, age_months: int
+) -> float:
+    """Return the buffer amount of a Notgroschen in a month; 0 means none.
+
+    With the inflation adaption switched on, the entered amount is in today's
+    money and grows from the forecast start.
+    """
+    if not asset.notgroschen_keep_inflation:
+        return asset.notgroschen_target
+    return asset.notgroschen_target * _compound_growth_multiplier(
+        asset.notgroschen_inflation_rate,
+        age_months - params.metadata.start_age_months,
+    )
+
+
+def _available_balance(
+    params: _EngineParams, state: _MonthlyState, index: int, age_months: int
+) -> float:
+    """Return how much of an asset a draw may take in this month.
+
+    That is the whole balance, except for a Notgroschen
+    (``docs/specs/notgroschen.md``): only what it holds above its buffer
+    amount is available, and nothing without an amount. A need it could have
+    covered is borrowed instead.
+    """
+    asset = params.assets_list[index]
+    balance = state.balances[index]
+    if not asset.notgroschen:
+        return balance
+    if asset.notgroschen_target <= 0:
+        return 0.0
+    return max(balance - _buffer_amount(params, asset, age_months), 0.0)
+
+
+def _withdrawable_balances(
     params: _EngineParams,
+    state: _MonthlyState,
     age_months: int,
-) -> list[int]:
-    """Return indices of assets withdrawable at this age.
+) -> dict[int, float]:
+    """Return what a draw may take from each withdrawable asset, by index.
 
     ETFs and Cash are always withdrawable; bAV becomes withdrawable once its
     configured bAV retirement age has been reached. An Altersvorsorgedepot is
-    never withdrawable: it pays out by its own plan only. A Cash asset marked as a
-    Notgroschen is never withdrawable — that is the whole point of the buffer
-    (``docs/specs/notgroschen.md``) — so a need it could have covered is
-    borrowed instead.
+    never withdrawable: it pays out by its own plan only. For a Notgroschen
+    see :func:`_available_balance`.
     """
-    return [
-        i
+    return {
+        i: _available_balance(params, state, i, age_months)
         for i, asset in enumerate(params.assets_list)
         if asset.active
-        and not asset.notgroschen
         and (
             asset.asset_type in (AssetType.ETF, AssetType.CASH)
             or (
@@ -1383,25 +1421,26 @@ def _withdrawable_indices(
                 and age_months >= asset.bav_retirement_age * 12
             )
         )
-    ]
+    }
 
 
 def _gross_up_withdrawal(
     params: _EngineParams,
     state: _MonthlyState,
-    withdrawable_indices: list[int],
+    sources: dict[int, float],
     withdrawal_target: float,
-    total_balance: float,
 ) -> float:
     """Return the gross withdrawal that nets ``withdrawal_target`` after ETF tax.
 
     The net target must be grossed up to cover ETF capital-gains tax on the
     taxable gains portion of the withdrawal, accounting for any remaining annual
-    tax-free allowance.
+    tax-free allowance. ``sources`` holds the available balance of each source
+    asset by its index.
     """
+    total_balance = float(sum(sources.values()))
     taxable_gains_ratio = 0.0
     # Only withdrawable ETFs with positive gains contribute taxable gains.
-    for i in withdrawable_indices:
+    for i, available in sources.items():
         asset = params.assets_list[i]
         balance = state.balances[i]
         cost_basis = state.cost_bases[i]
@@ -1412,7 +1451,9 @@ def _gross_up_withdrawal(
             continue
         gains_ratio = gains / balance
         taxable_gains_ratio += (
-            (balance / total_balance) * gains_ratio * params.etf_taxable_share
+            (available / total_balance)
+            * gains_ratio
+            * params.etf_taxable_share
         )
 
     gross_target = withdrawal_target
@@ -1556,7 +1597,10 @@ def _draw_from_assets(
         The borrowed amount; zero if the assets cover the need.
     """
     net_from_assets = _sell_assets(
-        params, state, net_target, _withdrawable_indices(params, age_months)
+        params,
+        state,
+        net_target,
+        _withdrawable_balances(params, state, age_months),
     )
     # The shortfall becomes debt: total wealth is allowed to go negative.
     shortfall = net_target - net_from_assets
@@ -1571,33 +1615,27 @@ def _sell_assets(
     params: _EngineParams,
     state: _MonthlyState,
     net_target: float,
-    source_indices: list[int],
+    sources: dict[int, float],
 ) -> float:
     """Raise a net amount from the given assets, after tax.
 
     The single place where money leaves the portfolio: it grosses the net
-    target up for ETF capital-gains tax, allocates it by balance weight across
-    the source assets and reduces their cost bases proportionally.
+    target up for ETF capital-gains tax, allocates it by available balance
+    across the source assets and reduces their cost bases proportionally.
 
     Args:
         params: Immutable per-run context.
         state: Mutable monthly state (balances, cost bases, tax counters).
         net_target: The net amount wanted.
-        source_indices: The assets that may be sold.
+        sources: How much may be taken from each source asset, by its index.
 
     Returns:
         The net amount raised: the target, or less if the assets run out.
     """
-    total_balance = float(sum(state.balances[i] for i in source_indices))
+    total_balance = float(sum(sources.values()))
     net_from_assets = 0.0
     if total_balance > 0:
-        gross_target = _gross_up_withdrawal(
-            params,
-            state,
-            source_indices,
-            net_target,
-            total_balance,
-        )
+        gross_target = _gross_up_withdrawal(params, state, sources, net_target)
         drawn = min(gross_target, total_balance)
         new_balances: list[float] = []
         new_cost_bases: list[float] = []
@@ -1611,14 +1649,15 @@ def _sell_assets(
                 strict=True,
             )
         ):
-            if i not in source_indices or balance <= 0:
+            available = sources.get(i, 0.0)
+            if available <= 0:
                 # Asset is not a source now; keep as is.
                 new_balances.append(balance)
                 new_cost_bases.append(max(cost_basis, 0.0))
                 continue
 
-            asset_draw = drawn * (balance / total_balance)
-            draw_ratio = asset_draw / balance if balance > 0 else 0.0
+            asset_draw = drawn * (available / total_balance)
+            draw_ratio = asset_draw / balance
             new_balance = max(balance - asset_draw, 0.0)
             cost_basis_reduction = cost_basis * draw_ratio
             new_cost_basis = max(cost_basis - cost_basis_reduction, 0.0)
@@ -1652,9 +1691,12 @@ def _sell_assets(
 
 
 def _move_out_of_etf_and_cash(
-    params: _EngineParams, state: _MonthlyState, net_target: float
+    params: _EngineParams,
+    state: _MonthlyState,
+    net_target: float,
+    age_months: int,
 ) -> float:
-    """Raise a net amount from ETF and regular Cash as an internal transfer.
+    """Raise a net amount from ETF and available Cash as an internal transfer.
 
     The sale books its proceeds as money leaving the portfolio. The caller only
     moves them within the user's own wealth, as in a Notgroschen top-up, so
@@ -1663,14 +1705,22 @@ def _move_out_of_etf_and_cash(
     Returns:
         The net amount raised: the target, or less if the assets run out.
     """
-    raised = _sell_assets(
-        params, state, net_target, params.etf_indices + params.cash_indices
+    indices = (
+        params.etf_indices
+        + params.cash_indices
+        + [index for index, _ in params.notgroschen_indices]
     )
+    sources = {
+        i: _available_balance(params, state, i, age_months) for i in indices
+    }
+    raised = _sell_assets(params, state, net_target, sources)
     state.net_cashflow += raised
     return raised
 
 
-def _repay_debt(params: _EngineParams, state: _MonthlyState) -> None:
+def _repay_debt(
+    params: _EngineParams, state: _MonthlyState, age_months: int
+) -> None:
     """Repay debt from earlier months out of the ETF and Cash assets.
 
     Goes as far as the money lasts. Borrowing already counted the spending in
@@ -1678,7 +1728,7 @@ def _repay_debt(params: _EngineParams, state: _MonthlyState) -> None:
     """
     if state.debt <= 0:
         return
-    raised = _move_out_of_etf_and_cash(params, state, state.debt)
+    raised = _move_out_of_etf_and_cash(params, state, state.debt, age_months)
     # The sale of a large amount can miss the target by a rounding error. Any
     # rest would count as debt and block this month's depot contribution.
     if math.isclose(raised, state.debt):
@@ -1687,48 +1737,84 @@ def _repay_debt(params: _EngineParams, state: _MonthlyState) -> None:
         state.debt -= raised
 
 
+def _notgroschen_topup_need(
+    params: _EngineParams, state: _MonthlyState, index: int, asset: Asset
+) -> float:
+    """Return what keeps a Notgroschen without an amount at its real value.
+
+    Contributions stop at retirement, so without a top-up the buffer would
+    erode against inflation. Whether it does is the user's choice: only a
+    buffer with ``notgroschen_keep_inflation`` set is topped up at all. For
+    such a buffer with a positive ``notgroschen_inflation_rate``, the top-up
+    is what makes it end the month at
+    ``balance * (1 + monthly inflation rate)`` once its own growth (applied
+    later by :func:`_apply_growth`) is taken into account. A buffer whose own
+    gain rate already outpaces the requested rate needs nothing.
+    """
+    if not asset.notgroschen_keep_inflation:
+        return 0.0
+    if asset.notgroschen_inflation_rate <= 0:
+        return 0.0
+    monthly_inflation = annual_to_monthly_rate(
+        asset.notgroschen_inflation_rate
+    )
+    monthly_gain = params.monthly_rates[index]
+    return state.balances[index] * (
+        (1 + monthly_inflation) / (1 + monthly_gain) - 1
+    )
+
+
+def _notgroschen_refill_need(
+    params: _EngineParams,
+    state: _MonthlyState,
+    index: int,
+    asset: Asset,
+    age_months: int,
+) -> float:
+    """Return this month's refill of a Notgroschen below its buffer amount.
+
+    That is the gap, but at most the contribution of the last working month.
+    Without a working month in the forecast it is the entered contribution.
+    """
+    metadata = params.metadata
+    last_working_month = max(
+        metadata.retirement_age_months - 1 - metadata.start_age_months, 0
+    )
+    gap = _buffer_amount(params, asset, age_months) - state.balances[index]
+    return min(gap, asset.monthly_contribution_at(last_working_month // 12))
+
+
 def _apply_notgroschen_topup(
     params: _EngineParams,
     state: _MonthlyState,
     age_months: int,
 ) -> None:
-    """Top a Notgroschen up so it holds its real value in retirement.
+    """Move money from other assets into each Notgroschen in retirement.
 
-    Contributions stop at retirement, so without this the buffer would erode
-    against inflation. Whether it does is the user's choice: only a buffer with
-    ``notgroschen_keep_inflation`` set is topped up at all, and one without it
-    is simply left alone. For such a buffer with a positive
-    ``notgroschen_inflation_rate``, enough is moved from the *other* assets that
-    the buffer ends the month at ``balance * (1 + monthly inflation rate)``
-    once
-    its own growth (applied later by :func:`_apply_growth`) is taken into
-    account. A buffer whose own gain rate already outpaces the requested rate
-    needs nothing.
+    A buffer without an amount is kept at its real value from all withdrawable
+    assets (:func:`_notgroschen_topup_need`). One with a buffer amount is
+    refilled from the ETFs only (:func:`_notgroschen_refill_need`).
 
-    The top-up is discretionary: it is skipped in any month the remaining
-    withdrawable assets cannot cover it after the tax on their sale, so it
-    never borrows.
+    Both are discretionary: they are skipped in any month the source assets
+    cannot cover them after the tax on their sale, so they never borrow.
     """
     for index, asset in params.notgroschen_indices:
-        if not asset.notgroschen_keep_inflation:
-            continue
-        if asset.notgroschen_inflation_rate <= 0:
-            continue
-        balance = state.balances[index]
-        if balance <= 0:
-            continue
-        monthly_inflation = annual_to_monthly_rate(
-            asset.notgroschen_inflation_rate
-        )
-        monthly_gain = params.monthly_rates[index]
-        needed = balance * ((1 + monthly_inflation) / (1 + monthly_gain) - 1)
+        if asset.notgroschen_target > 0:
+            needed = _notgroschen_refill_need(
+                params, state, index, asset, age_months
+            )
+            sources = {
+                i: _available_balance(params, state, i, age_months)
+                for i in params.etf_indices
+            }
+        else:
+            needed = _notgroschen_topup_need(params, state, index, asset)
+            sources = _withdrawable_balances(params, state, age_months)
         if needed <= 0:
             continue
-        sources = _withdrawable_indices(params, age_months)
-        available = float(sum(state.balances[i] for i in sources))
         # ``needed`` must arrive after tax, so the sale has to be larger.
-        gross = _gross_up_withdrawal(params, state, sources, needed, available)
-        if gross > available:
+        gross = _gross_up_withdrawal(params, state, sources, needed)
+        if gross > float(sum(sources.values())):
             continue
         raised = _sell_assets(params, state, needed, sources)
         # The sale books its proceeds as money leaving the portfolio, but a
@@ -1912,6 +1998,8 @@ def _simulate(
     profile: UserProfile,
     assets: Iterable[Asset],
     withdrawal: WithdrawalPlan | None,
+    *,
+    top_up_notgroschen: bool = True,
 ) -> Iterator[tuple[_EngineParams, _MonthlyState, int]]:
     """Run the monthly pipeline and hand over the state after every month.
 
@@ -1924,6 +2012,8 @@ def _simulate(
         profile: User profile values for the forecast.
         assets: Asset definitions and cashflows.
         withdrawal: Withdrawal configuration after retirement.
+        top_up_notgroschen: Whether other assets top up or refill a
+            Notgroschen in retirement.
 
     Yields:
         The run's context, the state, and the age in months, starting with the
@@ -1971,8 +2061,11 @@ def _simulate(
                 _apply_withdrawal(params, state, age_months, depot_income)
             # Debt costs interest, so it goes before the voluntary top-up. Debt
             # caused by a purchase below is repaid from the next month on.
-            _repay_debt(params, state)
-            if age_months >= metadata.retirement_age_months:
+            _repay_debt(params, state, age_months)
+            if (
+                top_up_notgroschen
+                and age_months >= metadata.retirement_age_months
+            ):
                 _apply_notgroschen_topup(params, state, age_months)
             _apply_investments(params, state, age_months)
             if pays_in_late:
@@ -2030,6 +2123,8 @@ def borrows_for_living_costs(
     profile: UserProfile,
     assets: Iterable[Asset],
     withdrawal: WithdrawalPlan | None = None,
+    *,
+    top_up_notgroschen: bool = True,
 ) -> bool:
     """Return whether the plan borrows for living costs in any month.
 
@@ -2045,6 +2140,8 @@ def borrows_for_living_costs(
         profile: User profile values for the forecast.
         assets: Asset definitions and cashflows.
         withdrawal: Withdrawal configuration after retirement.
+        top_up_notgroschen: Whether other assets top up or refill a
+            Notgroschen in retirement, as in :func:`forecast_wealth`.
 
     Returns:
         Whether at least one cent is borrowed for living costs.
@@ -2053,7 +2150,9 @@ def borrows_for_living_costs(
         ValueError: If inputs are invalid.
         OverflowError: If an input is so large that a result is not finite.
     """
-    for _, state, _ in _simulate(profile, assets, withdrawal):
+    for _, state, _ in _simulate(
+        profile, assets, withdrawal, top_up_notgroschen=top_up_notgroschen
+    ):
         if not math.isfinite(sum(state.balances) - state.debt):
             raise OverflowError("The forecast exceeds the largest number")
         if state.borrowed_living_costs >= _SMALLEST_PAYMENT:

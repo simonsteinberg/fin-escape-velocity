@@ -492,6 +492,18 @@ def test_validate_assets_rejects_notgroschen_rate_at_minus_100_pct() -> None:
 
 
 @pytest.mark.spec("FCST-04")
+def test_validate_assets_rejects_negative_notgroschen_amount() -> None:
+    asset = _valid_asset(
+        asset_type=AssetType.CASH,
+        notgroschen=True,
+        notgroschen_target=-1.0,
+    )
+
+    with pytest.raises(ValueError, match="buffer amount must be non-negative"):
+        _validate_assets([asset])
+
+
+@pytest.mark.spec("FCST-04")
 def test_validate_withdrawal_rejects_salary_growth_at_minus_100_pct() -> None:
     withdrawal = WithdrawalPlan(
         monthly_withdrawal=1000.0,

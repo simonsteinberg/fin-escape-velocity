@@ -16,10 +16,12 @@ left. Check it against `forecast_wealth` before you change it.
    the pensions, part-time income and depot payout first. An Altersvorsorgedepot
    contribution after retirement and its year settlement run after step 5 instead
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
-3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash. It
+3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash,
+   including what a Notgroschen holds above its buffer amount. It
    comes before steps 4 and 5 because debt is expensive and the top-up is voluntary
    ([debt.md](specs/debt.md#decisions)).
-4. `_apply_notgroschen_topup` *(in retirement)*: refill the protected Cash buffer.
+4. `_apply_notgroschen_topup` *(in retirement)*: top up the protected Cash
+   buffer, or refill it from the ETFs up to its buffer amount.
 5. `_apply_investments`: pay for a purchase due this month and service a financed
    investment loan. Debt caused here is repaid from the next month on.
 6. `_apply_bav_transfer`: move an in-window slice of each TRANSFER bAV to ETF/Cash. The
@@ -32,10 +34,14 @@ left. Check it against `forecast_wealth` before you change it.
 
 ### Shared helpers
 
-- `_draw_from_assets` raises money for `_apply_withdrawal`, `_apply_investments` and
-  `_apply_notgroschen_topup`: gross-up, proportional allocation, tax, then borrow the
+- `_available_balance` is how much of an asset a draw may take. It is the one place that
+  protects a Notgroschen. Every list of source assets for `_sell_assets` is built with it.
+- `_draw_from_assets` raises money for `_apply_withdrawal` and `_apply_investments`:
+  gross-up, proportional allocation, tax, then borrow the
   shortfall. A purchase therefore costs exactly what a withdrawal of the same size
   costs. Do not write a second path for this.
+- `_apply_notgroschen_topup` never borrows. It sells through `_sell_assets` too, but only
+  if the sources cover the whole amount after tax.
 - `_repay_debt` and the depot contribution after retirement never borrow. They use
   `_move_out_of_etf_and_cash`, which sells through `_sell_assets` and books the sale as
   an internal transfer (no `net_cashflow`, only the tax lowers wealth).
