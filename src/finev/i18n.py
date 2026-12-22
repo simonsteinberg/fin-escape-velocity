@@ -372,15 +372,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.one_time_to_cash": "Invested in Cash",
         "cashflow.one_time_living_costs": "Used for living costs",
         "cashflow.one_time_uninvested": "Not invested",
-        "cashflow.one_time_note_inheritance": "The tax is the inheritance tax.",
-        "cashflow.one_time_note_bav_payout": (
+        "cashflow.one_time_tax_inheritance": "The tax is the inheritance tax.",
+        "cashflow.one_time_tax_payout": (
             "The tax is the additional income tax of that year caused by "
-            "this payment. Where contributions to health and care insurance "
-            "apply, they follow every month for ten years."
+            "this payment."
+        ),
+        "cashflow.one_time_note_bav_payout": (
+            "Where contributions to health and care insurance apply, they "
+            "follow every month for ten years."
         ),
         "cashflow.one_time_note_depot_payout": (
-            "The tax is the additional income tax of that year caused by "
-            "this payment. It is free of health and care contributions if "
+            "This payment is free of health and care contributions if "
             "you have the compulsory insurance of pensioners. Voluntary "
             "members pay them every month for ten years."
         ),
@@ -922,18 +924,20 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cashflow.one_time_to_cash": "In Cash angelegt",
         "cashflow.one_time_living_costs": "Für den Lebensunterhalt",
         "cashflow.one_time_uninvested": "Nicht angelegt",
-        "cashflow.one_time_note_inheritance": (
+        "cashflow.one_time_tax_inheritance": (
             "Die Steuer ist die Erbschaftsteuer."
         ),
-        "cashflow.one_time_note_bav_payout": (
+        "cashflow.one_time_tax_payout": (
             "Die Steuer ist die zusätzliche Einkommensteuer dieses Jahres "
-            "durch diese Zahlung. Fallen Beiträge zur Kranken- und "
-            "Pflegeversicherung an, folgen sie zehn Jahre lang jeden Monat."
+            "durch diese Zahlung."
+        ),
+        "cashflow.one_time_note_bav_payout": (
+            "Fallen Beiträge zur Kranken- und Pflegeversicherung an, folgen "
+            "sie zehn Jahre lang jeden Monat."
         ),
         "cashflow.one_time_note_depot_payout": (
-            "Die Steuer ist die zusätzliche Einkommensteuer dieses Jahres "
-            "durch diese Zahlung. In der Krankenversicherung der Rentner "
-            "ist sie beitragsfrei. Freiwillig Versicherte zahlen darauf "
+            "In der Krankenversicherung der Rentner ist diese Zahlung "
+            "beitragsfrei. Freiwillig Versicherte zahlen darauf "
             "zehn Jahre lang jeden Monat Beiträge."
         ),
         "cashflow.reconciliation": (

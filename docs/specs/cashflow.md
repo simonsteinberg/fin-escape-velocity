@@ -143,7 +143,7 @@ yearly table.
     surplus income. It says whether it uses today's money.
   - each one-time payment of the year under the name of its asset, with only the rows that
     occur. A note says that these are full amounts in the money of that year. For a payout it
-    also says what the tax is and that contributions follow for ten years where they apply.
+    also says what the tax is, if there is any, and that contributions follow for ten years where they apply.
     Without a one-time payment this part is not shown.
   - the yearly check with its difference and whether it passed. It always uses the money
     of that year.

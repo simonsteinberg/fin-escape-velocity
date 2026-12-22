@@ -315,6 +315,20 @@ def test_a_payment_goes_from_its_gross_amount_to_its_uses() -> None:
     assert payment_views(payments, 68, "EUR", EN) == []
 
 
+@pytest.mark.parametrize("source", ["bav_payout", "depot_payout"])
+@pytest.mark.spec("FLOW-11")
+def test_the_note_explains_the_tax_only_if_there_is_one(source: str) -> None:
+    payout = {"source": source, "gross": 1_000.0}
+    payments = _payments(
+        payout | {"to_etf": 1_000.0},
+        payout | {"tax": 200.0, "to_etf": 800.0},
+    )
+    free, taxed = payment_views(payments, 67, "EUR", EN)
+    assert "additional income tax" not in free.note
+    assert taxed.note.endswith(free.note) and "ten years" in free.note
+    assert "additional income tax" in taxed.note
+
+
 @pytest.mark.spec("FLOW-11")
 def test_shown_payments_add_up() -> None:
     rng = random.Random(13)
@@ -450,8 +464,13 @@ def test_every_name_is_translated() -> None:
         *(f"cashflow.one_time_{name}" for name in ("gross", "tax", "net")),
         *(f"cashflow.one_time_{name}" for name in PAYMENT_USES),
         *(
-            f"cashflow.one_time_note_{source}"
-            for source in ("inheritance", "bav_payout", "depot_payout")
+            f"cashflow.one_time_{note}"
+            for note in (
+                "tax_inheritance",
+                "tax_payout",
+                "note_bav_payout",
+                "note_depot_payout",
+            )
         ),
     ]
     for language in ("en", "de"):
@@ -726,6 +745,13 @@ def test_page_shows_the_payments_of_the_chosen_year(built: _Page) -> None:
     state["assets"] += [
         estate | {"name": "Early estate", "inheritance_age": 61},
         estate | {"name": "Late estate", "inheritance_age": 64},
+        new_asset_row()
+        | {
+            "name": "Company pension",
+            "type": "bAV",
+            "current_value": 40_000.0,
+            "bav_retirement_age": 65,
+        },
     ]
 
     def check(page: _WealthPage) -> None:
@@ -743,6 +769,11 @@ def test_page_shows_the_payments_of_the_chosen_year(built: _Page) -> None:
             assert "Early estate" not in texts
             panel.year.value = 62
             assert heading not in _details(page)
+            panel.year.value = 65
+            texts = _details(page)
+            assert "Company pension" in texts
+            # The page runs without charges, so there is no tax to explain.
+            assert EN("cashflow.one_time_note_bav_payout") in texts
 
     built.save(assets=state["assets"])
     built.run(check)

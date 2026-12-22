@@ -448,10 +448,13 @@ def payment_views(
                 if uses[use]
             ),
         ]
-        note = t(f"note_{payment['source']}")
-        if payment["source"] == "inheritance" and not before["tax"]:
-            note = ""
-        views.append(PaymentView(str(payment["name"]), rows, note))
+        inherited = payment["source"] == "inheritance"
+        notes = []
+        if before["tax"]:
+            notes.append(t("tax_inheritance" if inherited else "tax_payout"))
+        if not inherited:
+            notes.append(t(f"note_{payment['source']}"))
+        views.append(PaymentView(str(payment["name"]), rows, " ".join(notes)))
     return views
 
 

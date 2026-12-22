@@ -606,3 +606,20 @@ def test_the_retirement_search_sees_the_same_rule() -> None:
     assert borrows([_cash(), _estate(36_000)])
     # Without a home the payment only pays for its own month.
     assert borrows([_estate(37_000)])
+
+
+@pytest.mark.spec("INC-05", "INC-18")
+def test_a_payout_at_once_raises_the_depot_refund_of_its_year() -> None:
+    """The refund uses the whole income: here it lies in the 42% zone.
+
+    The taxable income is about 74,000 EUR with the payout and 23,000 EUR
+    without it. The refund would then only be about a quarter of the
+    contributions and allowances.
+    """
+    depot = _asset(AssetType.ALTERSVORSORGEDEPOT, monthly_contribution=150)
+    wealth = forecast_wealth(
+        _profile(age=60, retirement_age=62),
+        [_etf(), depot, _at_once(51_500, 60)],
+        _plan(0, annual_income=30_000, salary_growth_rate=0.0),
+    )
+    assert wealth.loc[12, "depot_subsidy"] == pytest.approx(0.42 * 2_340)
