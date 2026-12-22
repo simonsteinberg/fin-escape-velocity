@@ -174,23 +174,18 @@ class Asset:
             it. Must be greater than -100%.
         active: Whether this asset is included in the forecast.
         notgroschen: Whether this Cash asset is a protected emergency buffer
-            (CASH only). A Notgroschen is never withdrawn from (or only above
-            ``notgroschen_target``) and is not used as an allocation target.
-        notgroschen_keep_inflation: Whether the buffer keeps its inflation
-            adaption during retirement (CASH only). When ``False`` (the
-            default) the buffer is simply left alone once contributions stop;
-            when ``True`` it is topped up at
-            ``notgroschen_inflation_rate``. With a ``notgroschen_target``,
-            that amount grows at the rate instead.
-        notgroschen_inflation_rate: Annual rate at which a Notgroschen is kept
-            growing after retirement, as a decimal fraction (CASH only). Only
-            has an effect while ``notgroschen_keep_inflation`` is set; the
-            top-up comes out of the other assets so the buffer's real value
-            holds.
-        notgroschen_target: Buffer amount in EUR (CASH only). Only this much
-            of a Notgroschen is protected; a shortfall in retirement is
-            refilled from the ETFs at the last monthly contribution. 0 means
-            no amount: the whole account is protected.
+            (CASH only). A Notgroschen is withdrawn from only above
+            ``notgroschen_target`` and is not used as an allocation target.
+        notgroschen_keep_inflation: Whether ``notgroschen_target`` grows at
+            ``notgroschen_inflation_rate`` from the forecast start (CASH
+            only). When ``False`` (the default) it stays a fixed euro amount.
+        notgroschen_inflation_rate: Annual growth rate of
+            ``notgroschen_target`` as a decimal fraction (CASH only). Only has
+            an effect while ``notgroschen_keep_inflation`` is set.
+        notgroschen_target: Buffer amount in EUR (CASH only). Exactly this
+            much of a Notgroschen is protected, so 0 protects nothing; a
+            shortfall in retirement is refilled from the ETFs at the last
+            monthly contribution.
         bav_strategy: Strategy for handling bAV assets.
         bav_retirement_age: Age (years) at which bAV retirement occurs (transfer
             year for the transfer strategy; payout start for the income strategy).

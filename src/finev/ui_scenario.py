@@ -265,11 +265,7 @@ _FIELDS: dict[str, _Field] = {
     "notgroschen_inflation_rate_pct": _Field(
         _PERCENT, _NOT_NEGATIVE, unit="%"
     ),
-    # 0 means no amount and protects the whole account, so it is no step
-    # below the smallest amount.
-    "notgroschen_target": _Field(
-        _AMOUNT, lambda value, _: value > 0, unit="currency"
-    ),
+    "notgroschen_target": _Field(_AMOUNT, _NOT_NEGATIVE, unit="currency"),
     "bav_retirement_age": _Field(_AGE, _NOT_NEGATIVE),
     "bav_transfer_etf_ratio_pct": _Field(
         SliderKind.SHARE, _between(0, 100), unit="%"

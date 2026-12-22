@@ -18,10 +18,10 @@ left. Check it against `forecast_wealth` before you change it.
    ([altersvorsorgedepot.md](specs/altersvorsorgedepot.md#rules)).
 3. `_repay_debt` (both phases): repay debt from earlier months out of ETF and Cash,
    including what a Notgroschen holds above its buffer amount. It
-   comes before steps 4 and 5 because debt is expensive and the top-up is voluntary
+   comes before steps 4 and 5 because debt is expensive and the refill is voluntary
    ([debt.md](specs/debt.md#decisions)).
-4. `_apply_notgroschen_topup` *(in retirement)*: top up the protected Cash
-   buffer, or refill it from the ETFs up to its buffer amount.
+4. `_apply_notgroschen_topup` *(in retirement)*: refill the protected Cash
+   buffer from the ETFs up to its buffer amount.
 5. `_apply_investments`: pay for a purchase due this month and service a financed
    investment loan. Debt caused here is repaid from the next month on.
 6. `_apply_bav_transfer`: move an in-window slice of each TRANSFER bAV to ETF/Cash. The
@@ -41,7 +41,7 @@ left. Check it against `forecast_wealth` before you change it.
   shortfall. A purchase therefore costs exactly what a withdrawal of the same size
   costs. Do not write a second path for this.
 - `_apply_notgroschen_topup` never borrows. It sells through `_sell_assets` too, but only
-  if the sources cover the whole amount after tax.
+  if the ETFs cover the whole refill after tax.
 - `_repay_debt` and the depot contribution after retirement never borrow. They use
   `_move_out_of_etf_and_cash`, which sells through `_sell_assets` and books the sale as
   an internal transfer (no `net_cashflow`, only the tax lowers wealth).

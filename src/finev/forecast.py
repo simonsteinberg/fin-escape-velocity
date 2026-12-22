@@ -728,7 +728,7 @@ class _EngineParams:
     # Active part-time incomes that pay at least once within the plan.
     part_time_incomes: list[Asset]
     # Active Notgroschen buffers as (index, asset); withdrawn from only above
-    # their buffer amount, and never without one.
+    # their buffer amount.
     notgroschen_indices: list[tuple[int, Asset]]
     # Active planned purchases with their (pre-computed) loan interest rate.
     investment_plans: list[_InvestmentPlan]
@@ -917,9 +917,9 @@ def _build_engine_params(
         for index, asset in enumerate(assets_list)
         if asset.asset_type == AssetType.ETF and asset.active
     ]
-    # A Notgroschen is left out of the Cash target pool: money allocated into
-    # it (a bAV transfer, pension income, inheritance proceeds) could not be
-    # withdrawn again, which would lock it out of the forecast.
+    # A Notgroschen is left out of the Cash target pool: a bAV transfer,
+    # pension income or inheritance proceeds below its buffer amount could not
+    # be withdrawn again. Only contributions and refills pay into it.
     cash_indices = [
         index
         for index, asset in enumerate(assets_list)
@@ -1366,7 +1366,7 @@ def _apply_depot_payout(
 def _buffer_amount(
     params: _EngineParams, asset: Asset, age_months: int
 ) -> float:
-    """Return the buffer amount of a Notgroschen in a month; 0 means none.
+    """Return the protected amount of a Notgroschen in a month.
 
     With the inflation adaption switched on, the entered amount is in today's
     money and grows from the forecast start.
@@ -1386,15 +1386,13 @@ def _available_balance(
 
     That is the whole balance, except for a Notgroschen
     (``docs/specs/notgroschen.md``): only what it holds above its buffer
-    amount is available, and nothing without an amount. A need it could have
-    covered is borrowed instead.
+    amount is available. A need the rest could have covered is borrowed
+    instead.
     """
     asset = params.assets_list[index]
     balance = state.balances[index]
     if not asset.notgroschen:
         return balance
-    if asset.notgroschen_target <= 0:
-        return 0.0
     return max(balance - _buffer_amount(params, asset, age_months), 0.0)
 
 
@@ -1699,7 +1697,7 @@ def _move_out_of_etf_and_cash(
     """Raise a net amount from ETF and available Cash as an internal transfer.
 
     The sale books its proceeds as money leaving the portfolio. The caller only
-    moves them within the user's own wealth, as in a Notgroschen top-up, so
+    moves them within the user's own wealth, as in a Notgroschen refill, so
     that entry is reversed here. The tax on the sale stays in ``taxes``.
 
     Returns:
@@ -1737,33 +1735,6 @@ def _repay_debt(
         state.debt -= raised
 
 
-def _notgroschen_topup_need(
-    params: _EngineParams, state: _MonthlyState, index: int, asset: Asset
-) -> float:
-    """Return what keeps a Notgroschen without an amount at its real value.
-
-    Contributions stop at retirement, so without a top-up the buffer would
-    erode against inflation. Whether it does is the user's choice: only a
-    buffer with ``notgroschen_keep_inflation`` set is topped up at all. For
-    such a buffer with a positive ``notgroschen_inflation_rate``, the top-up
-    is what makes it end the month at
-    ``balance * (1 + monthly inflation rate)`` once its own growth (applied
-    later by :func:`_apply_growth`) is taken into account. A buffer whose own
-    gain rate already outpaces the requested rate needs nothing.
-    """
-    if not asset.notgroschen_keep_inflation:
-        return 0.0
-    if asset.notgroschen_inflation_rate <= 0:
-        return 0.0
-    monthly_inflation = annual_to_monthly_rate(
-        asset.notgroschen_inflation_rate
-    )
-    monthly_gain = params.monthly_rates[index]
-    return state.balances[index] * (
-        (1 + monthly_inflation) / (1 + monthly_gain) - 1
-    )
-
-
 def _notgroschen_refill_need(
     params: _EngineParams,
     state: _MonthlyState,
@@ -1789,36 +1760,29 @@ def _apply_notgroschen_topup(
     state: _MonthlyState,
     age_months: int,
 ) -> None:
-    """Move money from other assets into each Notgroschen in retirement.
+    """Refill each Notgroschen below its amount from the ETFs in retirement.
 
-    A buffer without an amount is kept at its real value from all withdrawable
-    assets (:func:`_notgroschen_topup_need`). One with a buffer amount is
-    refilled from the ETFs only (:func:`_notgroschen_refill_need`).
-
-    Both are discretionary: they are skipped in any month the source assets
-    cannot cover them after the tax on their sale, so they never borrow.
+    The refill (:func:`_notgroschen_refill_need`) is discretionary: it is
+    skipped in any month the ETFs cannot cover it after the tax on their sale,
+    so it never borrows.
     """
     for index, asset in params.notgroschen_indices:
-        if asset.notgroschen_target > 0:
-            needed = _notgroschen_refill_need(
-                params, state, index, asset, age_months
-            )
-            sources = {
-                i: _available_balance(params, state, i, age_months)
-                for i in params.etf_indices
-            }
-        else:
-            needed = _notgroschen_topup_need(params, state, index, asset)
-            sources = _withdrawable_balances(params, state, age_months)
+        needed = _notgroschen_refill_need(
+            params, state, index, asset, age_months
+        )
         if needed <= 0:
             continue
+        sources = {
+            i: _available_balance(params, state, i, age_months)
+            for i in params.etf_indices
+        }
         # ``needed`` must arrive after tax, so the sale has to be larger.
         gross = _gross_up_withdrawal(params, state, sources, needed)
         if gross > float(sum(sources.values())):
             continue
         raised = _sell_assets(params, state, needed, sources)
         # The sale books its proceeds as money leaving the portfolio, but a
-        # top-up only moves them between the user's own assets, so that entry
+        # refill only moves them between the user's own assets, so that entry
         # is reversed: net cashflow must show the month's actual spending, not
         # the internal transfer. Any tax the sale incurred stays in ``taxes``,
         # the same split the bAV transfer uses.
@@ -2012,8 +1976,8 @@ def _simulate(
         profile: User profile values for the forecast.
         assets: Asset definitions and cashflows.
         withdrawal: Withdrawal configuration after retirement.
-        top_up_notgroschen: Whether other assets top up or refill a
-            Notgroschen in retirement.
+        top_up_notgroschen: Whether the ETFs refill a Notgroschen below its
+            buffer amount in retirement.
 
     Yields:
         The run's context, the state, and the age in months, starting with the
@@ -2059,7 +2023,7 @@ def _simulate(
                 _credit_to_portfolio(params, state, depot_income)
             else:
                 _apply_withdrawal(params, state, age_months, depot_income)
-            # Debt costs interest, so it goes before the voluntary top-up. Debt
+            # Debt costs interest, so it goes before the voluntary refill. Debt
             # caused by a purchase below is repaid from the next month on.
             _repay_debt(params, state, age_months)
             if (
@@ -2140,8 +2104,8 @@ def borrows_for_living_costs(
         profile: User profile values for the forecast.
         assets: Asset definitions and cashflows.
         withdrawal: Withdrawal configuration after retirement.
-        top_up_notgroschen: Whether other assets top up or refill a
-            Notgroschen in retirement, as in :func:`forecast_wealth`.
+        top_up_notgroschen: Whether the ETFs refill a Notgroschen below its
+            buffer amount in retirement, as in :func:`forecast_wealth`.
 
     Returns:
         Whether at least one cent is borrowed for living costs.

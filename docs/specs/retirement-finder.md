@@ -23,8 +23,7 @@ withdrawal of that month (`forecast.borrows_for_living_costs`).
   ([investments.md](investments.md#rules)) can cause debt and a negative total while the
   pensions still pay the living costs. It counts from the moment it leaves too little for
   them, because the money was spent or repays the debt.
-- **Protected money is not available:** a Notgroschen (up to its buffer amount,
-  if it has one), and a bAV or an
+- **Protected money is not available:** a Notgroschen (up to its buffer amount), and a bAV or an
   Altersvorsorgedepot outside its payout, as in every withdrawal
   ([withdrawals.md](withdrawals.md#rules)).
 - **Rounding.** Less than one cent over the whole plan does not count.
@@ -44,11 +43,12 @@ to the end age. All ages are tried in this order, so no earlier one works.
   early-retirement penalty of the state pension depends on its own start age.
 - Retiring at the end age means one month of living costs. If even that does not work,
   the answer is "no age up to the end age".
-- **A later age can fail again.** Example without growth: 6,000 EUR in Cash, a withdrawal
-  of 100 EUR, and 5,000 EUR a month into a Notgroschen that is topped up by 12% a year.
-  Retiring at 60 works until 64. One more year of work makes the Notgroschen so large that
-  its top-ups use up the cash. The page shows the earliest age and names the first later
-  age that fails (entered rates only).
+- **A later age can fail again.** Example without growth: 5,000 EUR in an ETF that gets
+  100 EUR a month, a withdrawal of 100 EUR, and 5,000 EUR a month into a Notgroschen that
+  is still below its buffer amount. Retiring at 60 works until 64, because the ETF cannot
+  cover a refill of 5,000 EUR. One more year of work makes the ETF large enough for one
+  refill, and the rest is too little to live on. The page shows the
+  earliest age and names the first later age that fails (entered rates only).
 
 ### Highest withdrawal
 
@@ -60,17 +60,17 @@ been tried and works. The entered withdrawal has no influence.
 - **No upper limit.** The search stops at 1,000,000,000 (`WITHDRAWAL_LIMIT`), and the page
   says "or more".
 - **A higher amount can work where a lower one fails**, because it leaves too little
-  for a top-up or refill of a Notgroschen, which is then skipped. The
-  search first finds the highest amount for the same plan without top-ups and refills by
+  in the ETFs for a refill of a Notgroschen, which is then skipped. The
+  search first finds the highest amount for the same plan without refills by
   bisection. Except in the next case, that plan always has at least as much money for living
   costs, so no higher amount can work. From there, every step of the real plan is tried
   downwards.
-- **A refill can also raise the answer.** If a Notgroschen with a buffer amount earns more
+- **A refill can also raise the answer.** If a Notgroschen earns more
   than the ETFs, its growth above the amount pays for living costs. The plan without
-  refills is then no upper bound. So with a buffer amount the real plan is bisected too,
+  refills is then no upper bound. So if a refill is possible, the real plan is bisected too,
   and the downward search starts from the higher of the two results. In theory a still
   higher amount might exist, but the shown amount itself works.
-- **Assumption.** The bisection assumes that, without top-ups, spending more never
+- **Assumption.** The bisection assumes that, without refills, spending more never
   leaves more money later. This could fail in theory when the assets run empty in between,
   because later income is then spread differently across them. If it did, a higher amount
   might exist, but the shown amount itself still works. No such plan is known.

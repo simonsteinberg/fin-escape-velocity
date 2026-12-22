@@ -277,10 +277,9 @@ def test_values_are_formatted_with_their_unit(
     assert format_value(field, value, "EUR") == text
 
 
-def test_the_buffer_amount_slider_stops_above_zero() -> None:
-    """0 would mean no amount, which protects the whole account."""
-    values = _ROWS["cash"]
-    positions = slider_range("notgroschen_target", values, {}).positions
+@pytest.mark.spec("SCEN-06")
+def test_the_buffer_amount_slider_reaches_zero() -> None:
+    positions = slider_range("notgroschen_target", _ROWS["cash"], {}).positions
 
-    assert positions[0] > 0
+    assert positions[0] == 0
     assert 4_000.0 in positions

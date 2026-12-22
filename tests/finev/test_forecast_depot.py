@@ -277,7 +277,7 @@ def test_instalment_is_reviewed_yearly() -> None:
 
 @pytest.mark.spec("AVD-01", "AVD-04")
 def test_locked_balance_is_never_drawn_for_a_shortfall() -> None:
-    # Nothing else is left: withdrawals, a purchase and a Notgroschen top-up
+    # Nothing else is left: withdrawals, a purchase and a Notgroschen refill
     # must all leave the depot alone and become debt (or be skipped).
     locked = _depot(current_value=50_000, avd_payout_start_age=70)
     assets = [
@@ -287,8 +287,8 @@ def test_locked_balance_is_never_drawn_for_a_shortfall() -> None:
             5_000,
             name="Buffer",
             notgroschen=True,
-            notgroschen_keep_inflation=True,
-            notgroschen_inflation_rate=0.05,
+            notgroschen_target=9_000,
+            monthly_contribution=100,
         ),
         Asset(
             name="Car",

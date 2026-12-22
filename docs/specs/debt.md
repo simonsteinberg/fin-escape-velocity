@@ -28,17 +28,17 @@ from what a Notgroschen holds above its buffer amount, by
 balance weight and as far as the money goes. There is no switch.
 
 - **Order.** It runs after the month's contributions or living costs, and before the
-  Notgroschen top-up and the purchases and loan payments. Debt that a purchase or a
+  Notgroschen refill and the purchases and loan payments. Debt that a purchase or a
   loan payment causes is therefore repaid from the following month on. Money from a
   bAV transfer also arrives after this step and repays debt one month later.
 - **Never used:** a bAV (even past its retirement age), a Notgroschen (up to its
-  [buffer amount](notgroschen.md#buffer-amount), if it has one) and an
+  [buffer amount](notgroschen.md#rules)) and an
   Altersvorsorgedepot. An investment loan is not overdraft debt and keeps its own
   repayment plan ([investments.md](investments.md#rules)).
 - **Tax.** The ETF is sold like for a withdrawal (`_sell_assets`): the sale is grossed
   up, uses the yearly allowance and adds its tax to `taxes`.
 - **Accounting.** Borrowing already put the spending into `net_cashflow`, so a
-  repayment is an internal transfer, like the Notgroschen top-up
+  repayment is an internal transfer, like the Notgroschen refill
   ([notgroschen.md](notgroschen.md#rules)). It lowers total wealth only by the tax.
 
 Example without interest, gains and tax: a debt of 1,200 EUR and contributions of
@@ -64,7 +64,7 @@ the floor for any span where no rescue follows, including permanently once none 
   rarely wanted.
 - **Rejected: repay only when the debt rate is above the gain rate.** It is harder to
   explain, and the gain is uncertain while the debt interest is not.
-- **Reason for the order.** Debt is expensive, and the Notgroschen top-up is voluntary.
+- **Reason for the order.** Debt is expensive, and the Notgroschen refill is voluntary.
 
 ## Requirements
 
@@ -83,10 +83,10 @@ the floor for any span where no rescue follows, including permanently once none 
 - **DEBT-04** Every month, before and in retirement, outstanding debt is repaid from the
   active ETF and regular Cash assets, and from a Notgroschen above its buffer amount,
   by balance weight, as far as they go. This happens
-  after the contributions or living costs and before the Notgroschen top-up, purchases
+  after the contributions or living costs and before the Notgroschen refill, purchases
   and loan payments, so debt caused by a purchase is repaid from the next month on.
 - **DEBT-05** A repayment never takes money from a bAV (even past its retirement age), a
-  Notgroschen (up to its buffer amount, if it has one) or an Altersvorsorgedepot,
+  Notgroschen (up to its buffer amount) or an Altersvorsorgedepot,
   and it leaves investment loans to their own
   repayment plan.
 - **DEBT-06** An ETF sale for a repayment is taxed like any other sale, including the

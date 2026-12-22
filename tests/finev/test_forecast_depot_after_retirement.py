@@ -50,13 +50,13 @@ def _etf(value: float, **overrides: Any) -> Asset:
     return _asset(AssetType.ETF, value, **overrides)
 
 
-def _buffer(value: float, rate: float = 0.0) -> Asset:
+def _buffer(value: float, amount: float, refill: float = 0.0) -> Asset:
     return _cash(
         value,
         name="Buffer",
+        monthly_contribution=refill,
         notgroschen=True,
-        notgroschen_keep_inflation=rate > 0,
-        notgroschen_inflation_rate=rate,
+        notgroschen_target=amount,
     )
 
 
@@ -252,7 +252,7 @@ def test_only_etf_and_regular_cash_are_sold() -> None:
     )
     df = forecast_wealth(
         _profile(),
-        [_depot(), bav, _buffer(10_000), _etf(3_000), _cash(1_000)],
+        [_depot(), bav, _buffer(10_000, 10_000), _etf(3_000), _cash(1_000)],
     )
 
     assert (df["bAV"] == 80_000).all()
@@ -379,15 +379,14 @@ def test_repaid_debt_from_before_retirement_does_not_block_contributions() -> (
 
 
 @pytest.mark.spec("AVD-02")
-def test_buffer_top_up_goes_before_the_contribution() -> None:
+def test_buffer_refill_goes_before_the_contribution() -> None:
     df = forecast_wealth(
-        _profile(), [_depot(), _buffer(100_000, rate=0.02), _cash(200)]
+        _profile(), [_depot(), _buffer(1_000, 9_000, refill=120), _etf(200)]
     )
 
-    top_up = 100_000 * (1.02 ** (1 / 12) - 1)
-    assert df["Buffer"].iloc[1] == pytest.approx(100_000 + top_up)
-    assert df[NAME].iloc[1] == pytest.approx(200 - top_up)
-    assert df["total"].iloc[1] == pytest.approx(100_200)
+    assert df["Buffer"].iloc[1] == pytest.approx(1_120)
+    assert df[NAME].iloc[1] == pytest.approx(80)
+    assert df["total"].iloc[1] == pytest.approx(1_200)
 
 
 @pytest.mark.spec("DEBT-03")
@@ -423,7 +422,7 @@ def test_money_is_conserved(
             ),
             _etf(90_000, initial_cost_basis=20_000),
             _cash(30_000, monthly_contribution=100),
-            _buffer(10_000, rate=0.02),
+            _buffer(10_000, 40_000, refill=100),
         ],
         WithdrawalPlan(monthly_withdrawal=need),
     )

@@ -12,7 +12,11 @@ version is retired.
 
 ### Added
 
-- A Notgroschen can have a buffer amount. Only that amount is protected; what the account holds above it is spent like other Cash. In retirement a shortfall is refilled from the ETFs at the last monthly contribution. The amount can grow with the inflation adaption. Without an amount (0, the default) nothing changes.
+- A Notgroschen has a buffer amount, and exactly this amount is protected: 0 keeps nothing, and 25,000 keeps 25,000. What the account holds above it is spent like other Cash. In retirement a shortfall is refilled from the ETFs at the last monthly contribution. The amount is fixed or grows at a yearly rate from today on.
+
+### Changed
+
+- **Breaking:** a Notgroschen no longer protects the whole account. Saved states and profiles without a buffer amount load with the current Cash balance as the amount, so contributions and interest above it become spendable. The example scenario protects 15,000 and now spends the interest above it, which changes its results slightly. The inflation switch now raises the buffer amount; it no longer tops up the whole balance from the other assets. In Python, an `Asset` with `notgroschen=True` protects nothing until `notgroschen_target` is set.
 
 ### Fixed
 

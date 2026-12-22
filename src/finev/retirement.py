@@ -220,23 +220,28 @@ def _bisect_withdrawal(case: ForecastInputs, *, top_ups: bool) -> _Search[int]:
 def _highest_withdrawal(case: ForecastInputs) -> _Search[int]:
     """Return the highest withdrawal that works.
 
-    A higher withdrawal can work where a lower one fails: it leaves too little
-    for a top-up or refill of a Notgroschen, which is then skipped. A plain
-    bisection could therefore stop too low.
+    Without refills of a Notgroschen, one bisection finds it. A refill breaks
+    the order that a bisection needs, in two ways:
 
-    Without the top-ups there is more money for living costs, so that plan
-    can pay at least as much. Its highest withdrawal is found by bisection.
-    From there, the search tries every step of the real plan downwards.
+    A higher withdrawal can work where a lower one fails, because it leaves
+    too little in the ETFs for a refill, which is then skipped. The plan
+    without refills usually has more money for living costs, so its highest
+    withdrawal is the upper bound.
 
-    A refill up to a buffer amount can be the exception. If the buffer earns
-    more than the ETFs, its growth above the amount pays for living costs, and
-    the real plan can afford more. So with an amount, the real plan is
-    bisected too, and the search starts from the higher result.
+    If the buffer earns more than the ETFs, its growth above the amount pays
+    for living costs, and the refilled plan can afford more than that bound.
+    So the real plan is bisected too.
+
+    From the higher result, every step of the real plan is tried downwards.
     """
     works = yield from _bisect_withdrawal(case, top_ups=False)
-    if any(a.notgroschen and a.notgroschen_target > 0 for a in case[1]):
-        with_refills = yield from _bisect_withdrawal(case, top_ups=True)
-        works = max(works, with_refills)
+    if not any(
+        a.notgroschen and a.notgroschen_target > 0 and a.monthly_contribution
+        for a in case[1]
+    ):
+        return works * WITHDRAWAL_STEP
+    with_refills = yield from _bisect_withdrawal(case, top_ups=True)
+    works = max(works, with_refills)
     while works > 0 and not (yield from _works_with(case, works)):
         works -= 1
     return works * WITHDRAWAL_STEP

@@ -255,13 +255,36 @@ def test_coerce_notgroschen_fields() -> None:
     assert coerce_asset_field(row, "notgroschen_target", "9000") == 9_000.0
 
 
-def test_rows_saved_before_the_buffer_amount_existed_load_as_zero() -> None:
-    old = default_asset_rows()[1]
+@pytest.mark.spec("NOTG-08")
+def test_rows_saved_before_the_buffer_amount_existed_keep_their_cash() -> None:
+    old = default_asset_rows()[1] | {"current_value": 8_000.0}
     del old["notgroschen_target"]
 
     (row,) = load_asset_rows({"assets": [old]})
 
+    assert row["notgroschen_target"] == 8_000.0
+    assert asset_from_row(row).notgroschen_target == 8_000.0
+
+
+@pytest.mark.parametrize("saved", [0, 0.0, None, ""])
+@pytest.mark.spec("NOTG-08")
+def test_a_saved_buffer_amount_of_zero_stays_zero(saved: object) -> None:
+    old = default_asset_rows()[1] | {"notgroschen_target": saved}
+
+    (row,) = load_asset_rows({"assets": [old]})
+
     assert row["notgroschen_target"] == 0.0
+
+
+@pytest.mark.spec("NOTG-08")
+def test_an_emptied_buffer_amount_is_zero() -> None:
+    row = default_asset_rows()[1]
+
+    row["notgroschen_target"] = coerce_asset_field(
+        row, "notgroschen_target", None
+    )
+
+    assert normalize_asset_row(row)["notgroschen_target"] == 0.0
     assert asset_from_row(row).notgroschen_target == 0.0
 
 

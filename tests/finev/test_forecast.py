@@ -1732,6 +1732,7 @@ def test_notgroschen_is_never_withdrawn_from() -> None:
         annual_gain_rate=0.0,
         monthly_contribution=0.0,
         notgroschen=True,
+        notgroschen_target=20_000.0,
     )
 
     result = forecast_wealth(
@@ -1769,6 +1770,7 @@ def test_notgroschen_survives_exhausted_assets_as_debt() -> None:
         annual_gain_rate=0.0,
         monthly_contribution=0.0,
         notgroschen=True,
+        notgroschen_target=20_000.0,
     )
 
     result = forecast_wealth(
@@ -1781,124 +1783,6 @@ def test_notgroschen_survives_exhausted_assets_as_debt() -> None:
     assert result.loc[2, "Notgroschen"] == pytest.approx(20_000.0)
     # The buffer is intact, so the second month's need turns into debt.
     assert result.loc[2, "total"] == pytest.approx(19_000.0)
-
-
-@pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_topup_holds_its_real_value() -> None:
-    """Top the buffer up out of the other assets at the configured rate."""
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=67,
-        end_age=68,
-        average_inflation_rate=0.0,
-    )
-    etf = Asset(
-        name="ETF",
-        asset_type=AssetType.ETF,
-        current_value=100_000.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-    )
-    buffer_ = Asset(
-        name="Notgroschen",
-        asset_type=AssetType.CASH,
-        current_value=20_000.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-        notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=0.02,
-    )
-
-    result = forecast_wealth(
-        profile=profile,
-        assets=[etf, buffer_],
-        withdrawal=WithdrawalPlan(monthly_withdrawal=0.0),
-    )
-
-    monthly_inflation = 1.02 ** (1 / 12) - 1
-    expected = 20_000.0 * (1 + monthly_inflation)
-    assert result.loc[1, "Notgroschen"] == pytest.approx(expected)
-    # The top-up is funded from the ETF, not created out of nothing.
-    assert result.loc[1, "ETF"] == pytest.approx(
-        100_000.0 - (expected - 20_000.0)
-    )
-    assert result.loc[1, "total"] == pytest.approx(120_000.0)
-
-
-@pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_topup_skipped_without_the_tick_box() -> None:
-    """Leave the buffer flat unless the adaption is explicitly kept on."""
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=67,
-        end_age=68,
-        average_inflation_rate=0.0,
-    )
-    etf = Asset(
-        name="ETF",
-        asset_type=AssetType.ETF,
-        current_value=100_000.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-    )
-    buffer_ = Asset(
-        name="Notgroschen",
-        asset_type=AssetType.CASH,
-        current_value=20_000.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-        notgroschen=True,
-        # A rate is configured, but the adaption is not kept: nothing happens.
-        notgroschen_inflation_rate=0.02,
-    )
-
-    result = forecast_wealth(
-        profile=profile,
-        assets=[etf, buffer_],
-        withdrawal=WithdrawalPlan(monthly_withdrawal=0.0),
-    )
-
-    assert result.loc[1, "Notgroschen"] == pytest.approx(20_000.0)
-    assert result.loc[1, "ETF"] == pytest.approx(100_000.0)
-
-
-@pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_topup_skipped_when_unaffordable() -> None:
-    """Never borrow to top the buffer up."""
-    profile = UserProfile(
-        current_age_years=67,
-        retirement_age=67,
-        end_age=68,
-        average_inflation_rate=0.0,
-        debt_interest_rate=0.0,
-    )
-    etf = Asset(
-        name="ETF",
-        asset_type=AssetType.ETF,
-        current_value=0.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-    )
-    buffer_ = Asset(
-        name="Notgroschen",
-        asset_type=AssetType.CASH,
-        current_value=20_000.0,
-        annual_gain_rate=0.0,
-        monthly_contribution=0.0,
-        notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=0.02,
-    )
-
-    result = forecast_wealth(
-        profile=profile,
-        assets=[etf, buffer_],
-        withdrawal=WithdrawalPlan(monthly_withdrawal=0.0),
-    )
-
-    assert result.loc[1, "Notgroschen"] == pytest.approx(20_000.0)
-    assert result.loc[1, "total"] == pytest.approx(20_000.0)
 
 
 @pytest.mark.spec("NOTG-01", "NOTG-02")
@@ -1962,8 +1846,8 @@ def test_notgroschen_is_not_a_bav_transfer_target() -> None:
 
 
 @pytest.mark.spec("NOTG-03")
-def test_notgroschen_topup_is_not_counted_as_spending() -> None:
-    """Book the buffer top-up as a transfer, not as money spent."""
+def test_notgroschen_refill_is_not_counted_as_spending() -> None:
+    """Book the buffer refill as a transfer, not as money spent."""
     profile = UserProfile(
         current_age_years=67,
         retirement_age=67,
@@ -1982,10 +1866,9 @@ def test_notgroschen_topup_is_not_counted_as_spending() -> None:
         asset_type=AssetType.CASH,
         current_value=15_000.0,
         annual_gain_rate=0.0,
-        monthly_contribution=0.0,
+        monthly_contribution=25.0,
         notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=0.02,
+        notgroschen_target=20_000.0,
     )
 
     result = forecast_wealth(
@@ -1994,10 +1877,9 @@ def test_notgroschen_topup_is_not_counted_as_spending() -> None:
         withdrawal=WithdrawalPlan(monthly_withdrawal=1_000.0),
     )
 
-    top_up = result.loc[1, "Notgroschen"] - 15_000.0
-    assert top_up > 0
-    # The ETF funds the spending *and* the top-up ...
-    assert result.loc[1, "ETF"] == pytest.approx(500_000.0 - 1_000.0 - top_up)
+    assert result.loc[1, "Notgroschen"] == pytest.approx(15_025.0)
+    # The ETF funds the spending *and* the refill ...
+    assert result.loc[1, "ETF"] == pytest.approx(500_000.0 - 1_000.0 - 25.0)
     # ... but only the spending left the portfolio, so that is all the net
     # cashflow reports, and total wealth falls by that alone.
     assert result.loc[1, "net_cashflow"] == pytest.approx(-1_000.0)
@@ -2005,8 +1887,8 @@ def test_notgroschen_topup_is_not_counted_as_spending() -> None:
 
 
 @pytest.mark.spec("NOTG-03")
-def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
-    """Charge ETF capital-gains tax on the top-up draw, and nothing else."""
+def test_notgroschen_refill_reports_only_its_tax_as_a_cost() -> None:
+    """Charge ETF capital-gains tax on the refill draw, and nothing else."""
     profile = UserProfile(
         current_age_years=67,
         retirement_age=67,
@@ -2027,10 +1909,9 @@ def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
         asset_type=AssetType.CASH,
         current_value=15_000.0,
         annual_gain_rate=0.0,
-        monthly_contribution=0.0,
+        monthly_contribution=25.0,
         notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=0.02,
+        notgroschen_target=20_000.0,
     )
 
     result = forecast_wealth(
@@ -2049,31 +1930,26 @@ def test_notgroschen_topup_reports_only_its_tax_as_a_cost() -> None:
     assert result.loc[3, "total"] < 500_000.0 + 15_000.0 - 3 * 1_000.0
 
 
-# A 200,000 EUR buffer topped up by exactly 1% a month needs 2,000 EUR net.
+# The buffer is refilled by its contribution of 2,000 EUR net.
 # Every euro in the ETFs below is a gain, 70% of it is taxable, the yearly
 # allowance is 1,000 EUR and the tax rate is 26.375%.
-@pytest.mark.spec("NOTG-01", "NOTG-02", "NOTG-03")
+@pytest.mark.spec("NOTG-03", "NOTG-05")
 @pytest.mark.parametrize(
-    ("etf_values", "cash_value", "gross"),
+    ("etf_values", "gross"),
     [
         # 2,100 EUR exceeds the 2,000 EUR, but nets only 1,976.04 EUR.
-        pytest.param([2_100.0], 0.0, None, id="etf-short-after-tax"),
-        pytest.param([1_400.0, 700.0], 0.0, None, id="two-etfs-short"),
+        pytest.param([2_100.0], None, id="etf-short-after-tax"),
+        pytest.param([1_400.0, 700.0], None, id="two-etfs-short"),
         # (2,000 - 0.26375 * 1,000) / (1 - 0.26375 * 0.7) = 2,129.39
-        pytest.param([2_129.38], 0.0, None, id="etf-just-not-enough"),
-        pytest.param([2_129.40], 0.0, 2_129.388, id="etf-just-enough"),
-        pytest.param([1_419.60, 709.80], 0.0, 2_129.388, id="two-etfs-enough"),
-        # Cash is untaxed, so the taxable share of the sale is 60%:
-        # 1,736.25 / (1 - 0.26375 * 0.6) = 2,062.67
-        pytest.param([1_800.0], 300.0, 2_062.667, id="etf-and-cash-enough"),
-        pytest.param([0.0], 2_000.01, 2_000.0, id="cash-just-enough"),
-        pytest.param([0.0], 1_999.99, None, id="cash-just-not-enough"),
+        pytest.param([2_129.38], None, id="etf-just-not-enough"),
+        pytest.param([2_129.40], 2_129.388, id="etf-just-enough"),
+        pytest.param([1_419.60, 709.80], 2_129.388, id="two-etfs-enough"),
     ],
 )
-def test_notgroschen_topup_must_be_covered_after_tax(
-    etf_values: list[float], cash_value: float, gross: float | None
+def test_notgroschen_refill_must_be_covered_after_tax(
+    etf_values: list[float], gross: float | None
 ) -> None:
-    """Top up in full if the sale covers it after tax, else not at all."""
+    """Refill in full if the sale covers it after tax, else not at all."""
     profile = UserProfile(
         current_age_years=67,
         retirement_age=67,
@@ -2090,36 +1966,34 @@ def test_notgroschen_topup_must_be_covered_after_tax(
         )
         for number, value in enumerate(etf_values)
     ]
-    cash = Asset("Cash", AssetType.CASH, cash_value, annual_gain_rate=0.0)
     buffer_ = Asset(
         name="Notgroschen",
         asset_type=AssetType.CASH,
         current_value=200_000.0,
         annual_gain_rate=0.0,
+        monthly_contribution=2_000.0,
         notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=1.01**12 - 1,
+        notgroschen_target=300_000.0,
     )
 
-    month = forecast_wealth(profile, [*etfs, cash, buffer_]).loc[1]
+    month = forecast_wealth(profile, [*etfs, buffer_]).loc[1]
 
-    available = sum(etf_values) + cash_value
-    top_up = 0.0 if gross is None else 2_000.0
+    refill = 0.0 if gross is None else 2_000.0
     sold = gross or 0.0
-    assert month["Notgroschen"] == pytest.approx(200_000.0 + top_up)
-    assert month["taxes"] == pytest.approx(sold - top_up, abs=1e-3)
+    assert month["Notgroschen"] == pytest.approx(200_000.0 + refill)
+    assert month["taxes"] == pytest.approx(sold - refill, abs=1e-3)
     assert month["net_cashflow"] == pytest.approx(0.0, abs=1e-6)
     # Anything below the sum of the assets would be debt.
-    assets_left = 200_000.0 + top_up + available - sold
+    assets_left = 200_000.0 + refill + sum(etf_values) - sold
     assert month["total"] == pytest.approx(assets_left, abs=1e-3)
 
 
-@pytest.mark.spec("NOTG-01", "NOTG-02")
-def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
+@pytest.mark.spec("NOTG-05")
+def test_notgroschen_refill_is_full_or_skipped_and_never_borrows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Top up in full or not at all, without debt, over random plans."""
-    top_up = forecast._apply_notgroschen_topup
+    """Refill in full or not at all, without debt, over random plans."""
+    refill = forecast._apply_notgroschen_topup
     done = skipped = 0
 
     def checked(
@@ -2129,7 +2003,7 @@ def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
     ) -> None:
         nonlocal done, skipped
         before = deepcopy(state)
-        top_up(params, state, age_months)
+        refill(params, state, age_months)
         assert state.debt == before.debt
         if state.balances == before.balances:
             skipped += 1
@@ -2137,9 +2011,12 @@ def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
         else:
             done += 1
             ((index, buffer_),) = params.notgroschen_indices
-            real_rate = (1 + buffer_.notgroschen_inflation_rate) / 1.01
             assert state.balances[index] == pytest.approx(
-                before.balances[index] * real_rate ** (1 / 12), abs=1e-6
+                min(
+                    before.balances[index] + buffer_.monthly_contribution,
+                    buffer_.notgroschen_target,
+                ),
+                abs=1e-6,
             )
 
     monkeypatch.setattr(forecast, "_apply_notgroschen_topup", checked)
@@ -2171,9 +2048,9 @@ def test_notgroschen_topup_is_full_or_skipped_and_never_borrows(
             asset_type=AssetType.CASH,
             current_value=rng.uniform(5_000.0, 200_000.0),
             annual_gain_rate=0.01,
+            monthly_contribution=rng.uniform(50.0, 2_000.0),
             notgroschen=True,
-            notgroschen_keep_inflation=True,
-            notgroschen_inflation_rate=rng.uniform(0.02, 0.12),
+            notgroschen_target=300_000.0,
         )
         # A bAV transfer needs an ETF and a regular Cash asset as targets.
         cash = Asset("Cash", AssetType.CASH, 0.0, annual_gain_rate=0.0)

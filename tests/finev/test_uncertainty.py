@@ -245,6 +245,7 @@ def _random_case(
             AssetType.CASH,
             rng.uniform(0, 30_000),
             notgroschen=True,
+            notgroschen_target=rng.uniform(0, 30_000),
             notgroschen_keep_inflation=rng.random() < 0.5,
             notgroschen_inflation_rate=0.03,
             **gain(),
