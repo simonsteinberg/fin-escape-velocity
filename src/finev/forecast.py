@@ -1507,7 +1507,10 @@ def first_year_tax_saving(
         A function from the deduction to the income tax it saves.
     """
     config = get_config()
-    retired = profile.retirement_age <= profile.current_age_years
+    # The first payment comes one month after the forecast start.
+    first_month = profile.current_age_years * 12 + profile.current_age_months
+    first_month += 1
+    retired = profile.retirement_age * 12 <= first_month
     salary = 0.0
     if state_pension is not None and not retired:
         salary = state_pension.annual_income

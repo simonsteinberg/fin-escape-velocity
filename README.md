@@ -43,7 +43,7 @@ saving into an ETF:
   0.5% average annual salary increase
 - Monthly withdrawal after retirement: 3000 EUR
 
-ETF withdrawals apply taxes at 26.25% on 70% of the gains portion. The
+ETF withdrawals apply taxes at 26.375% on 70% of the gains portion. The
 console output includes yearly taxes, social insurance and net cashflow.
 
 You enter no tax rates. The app calculates the income tax and the health and care insurance

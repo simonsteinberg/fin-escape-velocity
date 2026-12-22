@@ -401,7 +401,7 @@ def test_mini_job_costs_only_its_pension_share() -> None:
     )
 
 
-@pytest.mark.spec("INC-20", "BAV-07", "JOB-04")
+@pytest.mark.spec("INC-20", "BAV-07")
 def test_payout_before_retirement_comes_on_top_of_the_salary() -> None:
     """A bAV from 62 on, next to a salary of 50,000 EUR until 65."""
     cashflow = _months(
@@ -435,6 +435,129 @@ def test_payout_before_retirement_comes_on_top_of_the_salary() -> None:
     assert retired["social_insurance"] == pytest.approx(
         12 * (0.175 * 1_000 + 0.169 * 318.33 + 0.036 * 1_318.33)
     )
+
+
+@pytest.mark.spec("INC-20", "JOB-04", "JOB-09")
+def test_job_before_retirement_comes_on_top_of_a_rising_salary() -> None:
+    """At 62 the salary has risen twice, from 50,000 to 60,500 EUR."""
+    cashflow = _months(
+        _profile(
+            current_age_years=60,
+            current_age_months=0,
+            retirement_age=65,
+            end_age=66,
+        ),
+        [_cash(), _job(1_500, 62, 65)],
+        _plan(0, annual_income=50_000, salary_growth_rate=0.1),
+    )
+    # The salary leaves this room below the ceiling for health and care.
+    room = 69_750 - 60_500
+    insurance = 18_000 * (0.093 + 0.013) + room * (0.0875 + 0.018)
+    salary = 60_500 - 1_230 - 36 - 60_500 * (0.093 + 0.084 + 0.018)
+    both = 78_500 - 1_230 - 36 - 78_500 * 0.093 - 69_750 * (0.084 + 0.018)
+    year = _year(cashflow, 62)
+    assert year["social_insurance"] == pytest.approx(insurance)
+    assert year["income_tax"] == pytest.approx(_tariff(both) - _tariff(salary))
+    assert year["surplus_invested"] == pytest.approx(
+        18_000 - insurance - year["income_tax"]
+    )
+
+
+@pytest.mark.spec("INC-20")
+def test_a_salary_of_a_mini_job_does_not_raise_the_tax() -> None:
+    year = _year(
+        _months(
+            _profile(age=62, retirement_age=65, end_age=65),
+            [_cash(), _bav(1_500 * 96, BAVStrategy.MONTHLY, 62, 70)],
+            _plan(0, annual_income=7_200, salary_growth_rate=0.0),
+        ),
+        62,
+    )
+    insurance = 12 * (0.175 * (1_500 - 197.75) + 0.036 * 1_500)
+    assert year["social_insurance"] == pytest.approx(insurance)
+    assert year["income_tax"] == pytest.approx(
+        _tariff(18_000 - 102 - 36 - insurance)
+    )
+
+
+@pytest.mark.spec("INC-21")
+def test_a_negative_tax_never_exceeds_the_contributions() -> None:
+    """The lump sums alone would save more than a tiny pension costs."""
+    year = _year(
+        _months(
+            _profile(
+                filing_status=FilingStatus.MARRIED, partner_income=60_000
+            ),
+            [_cash()],
+            _plan(0, 5),
+        ),
+        67,
+    )
+    insurance = 60 * 0.1235
+    assert _joint(60_000) - _joint(60_000 - 36 - insurance) > insurance
+    assert year["social_insurance"] == pytest.approx(insurance)
+    assert year["income_tax"] == pytest.approx(-insurance)
+
+
+@pytest.mark.parametrize(
+    ("age", "pension", "rate"),
+    [
+        (66, 1_500, 0.093 + 0.013 + 0.0875 + 0.018),
+        (67, 1_500, 0.0845 + 0.018),
+        (67, 0, 0.093 + 0.013 + 0.0875 + 0.018),
+    ],
+)
+@pytest.mark.spec("INC-10", "INC-22")
+def test_a_job_is_free_of_pension_contributions_from_67_with_a_pension(
+    age: int, pension: float, rate: float
+) -> None:
+    cashflow = _months(
+        _profile(age=age),
+        [_cash(), _job(2_500, age, 70)],
+        _plan(0, pension, start_age=age),
+    )
+    # Starting at 66 lowers the pension by 3.6%.
+    gross = pension * (1 - 0.036 * (67 - age))
+    assert cashflow.loc[1, "social_insurance"] == pytest.approx(
+        2_500 * rate + gross * 0.1235
+    )
+
+
+@pytest.mark.spec("INC-23")
+def test_a_mini_job_counts_for_the_care_insurance_of_a_voluntary_member() -> (
+    None
+):
+    cashflow = _months(
+        _profile(age=60, end_age=61),
+        [_cash(), _vbl(1_000, age=60), _job(600, 60, 70)],
+        _plan(0),
+    )
+    assert cashflow.loc[1, "social_insurance"] == pytest.approx(
+        0.175 * 1_000 + 0.169 * 318.33 + 0.036 * 1_600 + 0.036 * 600
+    )
+
+
+@pytest.mark.spec("INC-05", "AVD-02")
+def test_depot_refund_belongs_to_the_tax_year_of_the_first_payment() -> None:
+    """A contribution year from 61y7m to 62y6m, with retirement at 62."""
+    depot = _asset(
+        AssetType.ALTERSVORSORGEDEPOT,
+        monthly_contribution=150,
+        avd_contribute_after_retirement=True,
+    )
+    df = forecast_wealth(
+        _profile(
+            current_age_years=60, current_age_months=6, retirement_age=62
+        ),
+        [_cash(100_000), depot],
+        _plan(0, annual_income=80_000, salary_growth_rate=0.0),
+    )
+    salary = 80_000 - 1_230 - 36 - 80_000 * 0.093 - 69_750 * (0.084 + 0.018)
+    saving = _tariff(salary) - _tariff(salary - 2_340)
+    assert saving > 900
+    assert df.loc[24, "depot_subsidy"] == pytest.approx(saving)
+    # The next one begins in retirement, without a salary.
+    assert df.loc[36, "depot_subsidy"] == pytest.approx(540)
 
 
 @pytest.mark.spec("INC-05", "INC-18", "AVD-04")

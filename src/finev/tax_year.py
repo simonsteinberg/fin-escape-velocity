@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from finev.config import FinevConfig, SvConfig
 from finev.income_tax import (
@@ -127,17 +127,13 @@ class YearCharges:
 
     def saving(self, person: Person) -> Callable[[float], float]:
         """Return the function from an extra deduction to the tax it saves."""
-
-        def saved(deduction: float) -> float:
-            return tax_saving(
-                self.taxable_income,
-                deduction,
-                person.config,
-                status=person.status,
-                index=self.index,
-            )
-
-        return saved
+        return partial(
+            tax_saving,
+            self.taxable_income,
+            config=person.config,
+            status=person.status,
+            index=self.index,
+        )
 
 
 def split_jobs(
@@ -183,7 +179,7 @@ def year_charges(
 
     Returns:
         The charges of each month. The tax is negative if the contributions
-        of the user save tax on the income of the partner.
+        save tax on the salary or on the income of the partner.
     """
     config = person.config
     jobs, minis, pensions = _NOTHING, 0.0, _NOTHING

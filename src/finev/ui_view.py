@@ -505,8 +505,8 @@ def forecast_csv(df: pd.DataFrame) -> str:
 
     Exports the detailed engine output (every month, all computed columns:
     ``month_index``, ``age_years``, ``age_months``, ``net_cashflow``,
-    ``taxes``, ``social_insurance``, the monthly ``depot_subsidy`` of an Altersvorsorgedepot, the
-    per-asset balances, and ``total``) rather than the
+    ``taxes``, ``social_insurance``, the monthly ``depot_subsidy`` of an
+    Altersvorsorgedepot, the per-asset balances, and ``total``) rather than the
     yearly-sampled display frame, so the download holds the full backend detail.
 
     To keep the file frugal, the EURO-valued columns (the floating-point

@@ -491,6 +491,19 @@ def test_depot_note_agrees_with_the_forecast(
         assert f"{cash_after_year:,.0f} EUR tax refund" in note
 
 
+@pytest.mark.parametrize(("months", "refund"), [(10, True), (11, False)])
+def test_depot_note_promises_no_refund_if_the_first_payment_is_in_retirement(
+    months: int, refund: bool
+) -> None:
+    profile = UserProfile(
+        current_age_years=61, current_age_months=months, retirement_age=62
+    )
+    saving = first_year_tax_saving(
+        profile, StatePension(0, annual_income=60_000)
+    )
+    assert (saving(2_340) > 540) is refund
+
+
 def test_chart_series_dashes_lines_once_the_palette_repeats() -> None:
     names = [f"asset {n}" for n in range(SERIES_COLOR_COUNT + 1)]
     frame = pd.DataFrame({name: [1.0] for name in names})

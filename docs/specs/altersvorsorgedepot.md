@@ -49,9 +49,10 @@ tax refund   = max(0, tax saving of (min(paid, 1800) + grundzulage + kinderzulag
 ```
 
 The **tax saving** is the difference of two taxes: with and without the deduction from the
-taxable income of the tax year in which the contribution year ends ([income-tax.md](income-tax.md#use-in-the-forecast)). For a couple it
-is the saving of the joint tax. After retirement it is based on the income of that year, so
-without taxable income there is no refund.
+taxable income of the tax year of the first payment of the contribution year
+([income-tax.md](income-tax.md#use-in-the-forecast)). For a couple it is the saving of the
+joint tax. If that payment falls into the retirement, there is no salary, so without other
+taxable income there is no refund.
 
 Below 120 EUR a year there is no allowance and no bonus. The allowances go into
 the depot. The refund goes to the person, so it repays debt first and is then
@@ -150,7 +151,7 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
 | A starting balance counts as fully subsidised. | Tax too high if part of it was not. |
 | The forecast start counts as the date the contract was signed. | Tax on unsubsidised gains too high for a contract that is older. |
 | Contributions without support are reclassified without their gains of the same year. | Tax marginally too high. |
-| The refund uses the income of the tax year in which the contribution year ends, though the contributions may belong to two tax years. | Small, either way; no refund for the last year of work if it ends after the retirement. |
+| The refund uses the income of the tax year of the first payment, though the contributions may belong to two tax years. | Small, either way. Too high for a contribution year that begins before the retirement and ends after it, because all of it counts next to the salary. |
 | One constant gain rate, also in the payout phase. | Too high if the depot is moved to safer assets with age, as the standard depot does. |
 | The payout cannot start before 65, although the law allows it with an earlier statutory pension. | None for other users. |
 | Two contracts are legal but only one depot can be active. | Contributions above 6,840 EUR a year cannot be modelled. |

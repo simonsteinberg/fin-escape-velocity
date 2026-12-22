@@ -153,7 +153,9 @@ tile, raised by the salary increase), which is not part of the forecast. Pension
 and part-time income come on top. They bear the *additional* tax: the tax with them less the
 tax on the salary alone. The same holds for the contributions. The retirement falls on a
 birthday, so a tax year is worked as a whole or not at all. A salary up to the mini-job
-limit counts as none.
+limit counts as none. The additional tax is negative if the contributions save more tax on
+the salary than the income costs, for example in the years after a one-time payment, when
+only its 1/120 a month counts for the contributions.
 
 **Couples.** The plan bears the tax of the couple less the tax that the partner's income
 alone would cost in joint assessment. So the user gets the whole advantage of the joint

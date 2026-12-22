@@ -33,7 +33,8 @@ class MonthFlows:
     Attributes:
         target: The inflated monthly withdrawal, which the user has left.
         income_tax: Income tax on the income of the month with its surcharge.
-            Negative if the contributions save tax for the partner.
+            Negative if the contributions save tax on the salary or on
+            the income of the partner.
         social_insurance: Contributions to social insurance.
         state_pension: Used part of the gross state pension.
         vbl_pension: Used part of the gross VBLklassik pensions.
