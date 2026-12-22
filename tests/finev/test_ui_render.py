@@ -315,12 +315,13 @@ def test_notgroschen_reveals_its_options_one_step_at_a_time() -> None:
 
     assert "Buffer amount" not in plain
     assert "Buffer amount" in buffer_
+    assert any("0 keeps nothing" in label for label in buffer_)
     # The adaption choice appears only once the row is a buffer, and the rate
     # only once that adaption is actually kept.
-    assert "Keep inflation adaption in retirement" not in plain
-    assert "Keep inflation adaption in retirement" in buffer_
-    assert "Retirement adaption (% p.a.)" not in buffer_
-    assert "Retirement adaption (% p.a.)" in adapting
+    assert "Raise the buffer amount with inflation" not in plain
+    assert "Raise the buffer amount with inflation" in buffer_
+    assert "Increase of the amount (% p.a.)" not in buffer_
+    assert "Increase of the amount (% p.a.)" in adapting
 
 
 def _values_after_blur(build_ui: Callable[[], None]) -> dict[str, Any]:

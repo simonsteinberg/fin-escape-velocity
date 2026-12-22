@@ -94,10 +94,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.contribution_growth": "Annual contribution change (%)",
         "asset.notgroschen": "Emergency fund (Notgroschen)",
         "asset.notgroschen_keep_inflation": (
-            "Keep inflation adaption in retirement"
+            "Raise the buffer amount with inflation"
         ),
-        "asset.notgroschen_inflation": "Retirement adaption (% p.a.)",
+        "asset.notgroschen_inflation": "Increase of the amount (% p.a.)",
         "asset.notgroschen_target": "Buffer amount",
+        "asset.notgroschen_note": (
+            "Exactly this amount is protected. Everything above it is spent "
+            "like other Cash. 0 keeps nothing."
+        ),
         "asset.bav_mode": "bAV mode",
         "asset.bav_transfer": "Transfer to ETF/Cash",
         "asset.bav_income": "Monthly gains income",
@@ -302,7 +306,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "rounded down to the nearest 10. Contributions run until the "
             "tested age. All other inputs stay the same, also the start ages "
             "of pensions. Debt from a purchase counts only if it leaves too "
-            "little to live on. The protected part of a "
+            "little to live on. The buffer amount of a "
             "Notgroschen is never spent. This is no "
             "promise: real returns vary, and early losses hurt most. When a "
             "slider changes a rate, each answer also shows the scenario "
@@ -400,14 +404,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "keep pace with inflation); it may be negative, but a contribution "
             "never drops below zero. The slider next to the annual gain "
             "sets the gain of the scenario in the chart. A Cash asset marked as a "
-            "Notgroschen is a protected buffer: it is never withdrawn from, "
-            "and you choose whether it keeps its inflation adaption in "
-            "retirement, at a rate funded from your other assets. With a "
-            "buffer amount above 0, only that amount is protected: what the "
-            "account holds above it is spent like other Cash, and in "
-            "retirement a shortfall is refilled from your ETFs at the last "
-            "monthly contribution. The inflation adaption then raises the "
-            "buffer amount from today on."
+            "Notgroschen protects exactly its buffer amount: what the "
+            "account holds above it is spent like other Cash, and 0 keeps "
+            "nothing. In retirement a shortfall is refilled from your ETFs "
+            "at the last monthly contribution. You choose whether the buffer "
+            "amount stays fixed or grows at a yearly rate from today on."
         ),
     },
     "de": {
@@ -471,10 +472,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "asset.contribution_growth": "Jährliche Beitragsanpassung (%)",
         "asset.notgroschen": "Notgroschen (Sicherheitspuffer)",
         "asset.notgroschen_keep_inflation": (
-            "Inflationsausgleich im Ruhestand beibehalten"
+            "Pufferbetrag mit der Inflation erhöhen"
         ),
-        "asset.notgroschen_inflation": "Ausgleich im Ruhestand (% p. a.)",
+        "asset.notgroschen_inflation": "Erhöhung des Betrags (% p. a.)",
         "asset.notgroschen_target": "Pufferbetrag",
+        "asset.notgroschen_note": (
+            "Genau dieser Betrag ist geschützt. Alles darüber wird wie "
+            "anderes Cash ausgegeben. Bei 0 bleibt nichts erhalten."
+        ),
         "asset.bav_mode": "bAV-Modus",
         "asset.bav_transfer": "Übertrag auf ETF/Cash",
         "asset.bav_income": "Monatliche Gewinnausschüttung",
@@ -689,8 +694,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "heutigem Geld und auf 10 abgerundet. Eingezahlt wird bis zum "
             "geprüften Alter. Alles andere bleibt gleich, auch das "
             "Startalter von Renten. Schulden aus einer Anschaffung zählen "
-            "nur, wenn zu wenig zum Leben bleibt. Geschützter Notgroschen "
-            "bleibt unberührt. Das ist kein Versprechen: Renditen schwanken, und "
+            "nur, wenn zu wenig zum Leben bleibt. Der Pufferbetrag eines "
+            "Notgroschens bleibt unberührt. Das ist kein Versprechen: Renditen schwanken, und "
             "frühe Verluste schaden am meisten. Ändert ein Schieberegler "
             "einen Satz, zeigt jede Antwort nach einem Schrägstrich auch das "
             "Szenario, blass und mit dem Unterschied zu deinen Eingaben."
@@ -805,14 +810,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "wird jedoch nie kleiner als null. Der Schieberegler neben der "
             "jährlichen Rendite legt die Rendite des Szenarios im Diagramm "
             "fest. Ein als Notgroschen "
-            "markiertes Cash-Konto ist ein geschützter Puffer: Es wird nie "
-            "entnommen, und du entscheidest, ob es im Ruhestand seinen "
-            "Inflationsausgleich behält, finanziert aus dem übrigen "
-            "Vermögen. Mit einem Pufferbetrag über 0 ist nur dieser Betrag "
-            "geschützt: Was darüber liegt, wird wie anderes Cash ausgegeben, "
-            "und im Ruhestand wird eine Lücke jeden Monat mit dem "
-            "letzten monatlichen Beitrag aus den ETFs aufgefüllt. Der "
-            "Inflationsausgleich erhöht dann den Pufferbetrag ab heute."
+            "markiertes Cash-Konto schützt genau seinen Pufferbetrag: Was "
+            "darüber liegt, wird wie anderes Cash ausgegeben, und bei 0 "
+            "bleibt nichts erhalten. Im Ruhestand wird eine Lücke jeden "
+            "Monat mit dem letzten monatlichen Beitrag aus den ETFs "
+            "aufgefüllt. Du entscheidest, ob der Pufferbetrag fest bleibt "
+            "oder ab heute jährlich um einen Prozentsatz steigt."
         ),
     },
 }

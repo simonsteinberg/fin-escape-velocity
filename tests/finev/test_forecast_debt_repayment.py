@@ -136,7 +136,13 @@ def test_only_etf_and_regular_cash_repay_by_balance_weight() -> None:
                 bav_strategy=BAVStrategy.INCOME,
                 bav_retirement_age=50,
             ),
-            _asset(AssetType.CASH, 1_000, name="Buffer", notgroschen=True),
+            _asset(
+                AssetType.CASH,
+                1_000,
+                name="Buffer",
+                notgroschen=True,
+                notgroschen_target=1_000,
+            ),
             _depot(saving=100),
             _purchase(12 * 550 + 1_200, age=51),
         ],
@@ -293,7 +299,7 @@ def test_repaid_debt_leaves_no_rounding_residue(debt: float) -> None:
 
 
 @pytest.mark.spec("DEBT-04")
-def test_debt_goes_before_the_buffer_top_up() -> None:
+def test_debt_goes_before_the_buffer_refill() -> None:
     # The bAV is empty after month 35, so in month 36 its last transfer of
     # 1,000 is the only money left, and 9,000 of debt are still open.
     df = forecast_wealth(
@@ -304,18 +310,19 @@ def test_debt_goes_before_the_buffer_top_up() -> None:
                 1_000,
                 name="Buffer",
                 notgroschen=True,
-                notgroschen_keep_inflation=True,
-                notgroschen_inflation_rate=0.02,
+                notgroschen_target=9_000,
+                saving=100,
             ),
+            _asset(AssetType.ETF),
             _asset(AssetType.CASH),
-            _bav(12_000, age=62, etf_ratio=0.0),
+            _bav(12_000, age=62, etf_ratio=1.0),
             _purchase(20_000, age=61),
         ],
     )
 
     assert df["bAV"].iloc[35] == pytest.approx(0)
-    assert df["Cash"].iloc[35] > 900
-    assert df["Cash"].iloc[36] == pytest.approx(0)
+    assert df["ETF"].iloc[35] > 900
+    assert df["ETF"].iloc[36] == pytest.approx(0)
     assert df["Buffer"].iloc[36] == df["Buffer"].iloc[35]
 
 

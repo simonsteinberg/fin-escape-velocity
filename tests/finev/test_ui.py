@@ -190,14 +190,17 @@ def test_default_scenario_forecasts_without_error() -> None:
 
     assert profile["current_age_years"] == 30
     assert df["age_years"].iloc[0] == 30
-    # The purchase at 40 is paid out of the ETF, and the buffer is untouched.
+    # The purchase at 40 is paid out of the ETF and the interest that the
+    # buffer earned, and the buffer amount is untouched.
     purchase_month = (40 - 30) * 12
     assert (
         df.loc[purchase_month, "ETF MSCI World"]
         < df.loc[purchase_month - 1, "ETF MSCI World"]
     )
-    assert df.loc[purchase_month, "Notgroschen"] == pytest.approx(
-        df.loc[purchase_month - 1, "Notgroschen"], rel=1e-3
+    assert (
+        15_000
+        < df.loc[purchase_month, "Notgroschen"]
+        < df.loc[purchase_month - 1, "Notgroschen"]
     )
 
 

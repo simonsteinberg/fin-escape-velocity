@@ -56,13 +56,15 @@ def _cash(value: float, contribution: float = 0.0) -> Asset:
     )
 
 
-def _notgroschen(value: float, contribution: float, top_up: float) -> Asset:
+def _notgroschen(
+    contribution: float, amount: float, gain: float = 0.0
+) -> Asset:
     return replace(
-        _cash(value, contribution),
+        _cash(0, contribution),
         name="Notgroschen",
+        annual_gain_rate=gain,
         notgroschen=True,
-        notgroschen_keep_inflation=True,
-        notgroschen_inflation_rate=top_up,
+        notgroschen_target=amount,
     )
 
 
@@ -209,37 +211,20 @@ def test_repaid_borrowing_still_counts() -> None:
 
 @pytest.mark.spec("RET-04")
 def test_a_later_age_can_fail_again() -> None:
-    # 6,000 pay 48 withdrawals of 100. Every month of work adds 5,000 to a
-    # Notgroschen. Its later top-ups then use up the cash.
-    buffer = _notgroschen(0, 5_000, 0.12)
-    inputs = (_profile(), [_cash(6_000), buffer], _plan(100))
+    # 5,000 pay 48 withdrawals of 100 and never cover a refill of 5,000. A
+    # year of work adds enough for one, and it leaves too little to live on.
+    etf = replace(_etf(5_000), monthly_contribution=100.0)
+    inputs = (_profile(), [etf, _notgroschen(5_000, 900_000)], _plan(100))
 
     assert [_works(inputs, age, 100) for age in range(60, 65)] == [
         True,
         False,
         False,
-        False,
+        True,
         True,
     ]
     age = _answers(*inputs).age
     assert (age.entered, age.fails_again_at) == (60, 61)
-
-
-@pytest.mark.spec("RET-04")
-def test_a_higher_withdrawal_can_work_where_a_lower_one_fails() -> None:
-    # The higher withdrawal leaves less for the top-up of the Notgroschen.
-    buffer = _notgroschen(50_000, 0, 0.05)
-    profile = _profile(retirement_age=60)
-    inputs = (profile, [_cash(11_000), buffer], _plan(0))
-
-    assert [_works(inputs, 60, step * 10) for step in range(5)] == [
-        True,
-        False,
-        True,
-        True,
-        False,
-    ]
-    assert _answers(*inputs).withdrawal.entered == 30
 
 
 def _etf(value: float) -> Asset:
@@ -257,12 +242,7 @@ def _highest_by_trying(inputs: Inputs, limit: int) -> int:
 def test_a_skipped_refill_can_make_a_higher_withdrawal_work() -> None:
     # Each refill of 2,000 moves ETF money into the protected amount. The
     # higher withdrawal soon leaves less than 2,000, so fewer refills run.
-    buffer = replace(
-        _cash(0, 2_000),
-        name="Notgroschen",
-        notgroschen=True,
-        notgroschen_target=50_000.0,
-    )
+    buffer = _notgroschen(2_000, 50_000)
     profile = _profile(retirement_age=60, end_age=62)
     inputs = (profile, [_etf(19_000), buffer], _plan(0))
 
@@ -279,13 +259,7 @@ def test_a_skipped_refill_can_make_a_higher_withdrawal_work() -> None:
 def test_a_refill_into_a_better_paid_buffer_can_raise_the_answer() -> None:
     # The ETF earns nothing. The refilled buffer earns 10% a year, and what
     # it holds above its amount pays for the living costs.
-    buffer = replace(
-        _cash(0, 50_000),
-        name="Notgroschen",
-        annual_gain_rate=0.1,
-        notgroschen=True,
-        notgroschen_target=50_000.0,
-    )
+    buffer = _notgroschen(50_000, 50_000, gain=0.1)
     profile = _profile(retirement_age=60, end_age=90)
     inputs = (profile, [_etf(100_000), buffer], _plan(0))
     unfilled = replace(buffer, monthly_contribution=0.0)
@@ -370,7 +344,7 @@ def test_answers_match_trying_everything_in_random_plans() -> None:
 
 
 def _with_amount(inputs: Inputs, rng: random.Random) -> Inputs:
-    """Give the Notgroschen of a random plan a buffer amount."""
+    """Give the Notgroschen of a random plan an amount and refills."""
     profile, assets, plan = inputs
     changes = {
         "notgroschen_target": rng.uniform(1_000, 40_000),
@@ -387,7 +361,7 @@ def _with_amount(inputs: Inputs, rng: random.Random) -> Inputs:
 
 
 @pytest.mark.spec("RET-04")
-def test_withdrawal_matches_trying_everything_with_a_buffer_amount() -> None:
+def test_withdrawal_matches_trying_everything_with_refills() -> None:
     rng = random.Random(5)
     for _ in range(8):
         inputs = _with_amount(_random_inputs(rng), rng)

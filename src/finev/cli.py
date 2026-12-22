@@ -55,6 +55,7 @@ def build_default_assets() -> list[Asset]:
             current_value=15_000.0,
             monthly_contribution=0.0,
             notgroschen=True,
+            notgroschen_target=15_000.0,
         ),
         Asset(
             name="Inheritance",

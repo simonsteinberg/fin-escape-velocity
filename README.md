@@ -36,7 +36,7 @@ The console forecast and UI start with the same example scenario, a 30-year-old
 saving into an ETF:
 - Current age 30, retirement age 67, end age 100
 - ETF MSCI World, 100,000 EUR, 500 EUR/month
-- Notgroschen (protected cash buffer), 15,000 EUR
+- Notgroschen (cash buffer), 15,000 EUR, with the same buffer amount
 - Inheritance of 100,000 EUR at age 70
 - One-time purchase (car) of 50,000 EUR at age 40
 - State pension: 350 EUR/month already earned, 40,000 EUR annual income,

@@ -69,7 +69,7 @@ marginal tax rate is entered, so the refund is not counted.
 off by default). With the switch on, contributions continue from retirement until
 the payout start. There is no salary left, so each one is taken from the active
 ETF and regular Cash assets by balance weight, never from a bAV or a Notgroschen
-(except what it holds above its [buffer amount](notgroschen.md#buffer-amount)).
+(except what it holds above its [buffer amount](notgroschen.md#rules)).
 The sale goes through the same function as a withdrawal (`_sell_assets`), so it
 costs capital-gains tax on top of the contribution. Without a retirement before
 the payout start the switch changes nothing, and the row says so.
@@ -79,14 +79,14 @@ The order within such a month is:
 1. inheritance proceeds,
 2. living costs (the withdrawal need),
 3. the repayment of debt from earlier months ([debt.md](debt.md#rules)),
-4. the Notgroschen top-up or refill,
+4. the Notgroschen refill,
 5. purchases and loan payments,
 6. the depot contribution,
 7. the year settlement, if a contribution year ends,
 8. bAV transfer and bAV income, growth, debt interest and the insolvency floor.
 
 The contribution comes after everything the user has to pay, because it is
-voluntary. It also comes after the top-up: the emergency buffer is there for the
+voluntary. It also comes after the refill: the emergency buffer is there for the
 months in which money is short, and the depot is locked. Nothing is paid in while
 there is debt; the row names this rule. Because ETF and Cash repay debt first,
 contributions resume in the month in which they cover the rest of it. An investment
@@ -95,7 +95,7 @@ full and the depot gets exactly what is left after tax. So a contribution never
 borrows in its own month. It does lock money away, though, which can bring a
 later shortfall forward.
 
-The contribution is an internal transfer like the Notgroschen top-up
+The contribution is an internal transfer like the Notgroschen refill
 ([notgroschen.md](notgroschen.md#rules)): `net_cashflow` shows only the living costs,
 and the tax on the sale is in `taxes`. Annual adaption, the yearly maximum, the
 contribution year and the state support do not notice the retirement: a year that began
@@ -103,7 +103,7 @@ with payments from the salary is completed with payments from the assets and set
 once. In the month of the payout start nothing is paid in, the last year is settled, and
 the payout begins.
 
-**Locked balance.** Withdrawals, purchases, loan payments and Notgroschen top-ups
+**Locked balance.** Withdrawals, purchases, loan payments and Notgroschen refills
 never touch the depot, before or during the payout.
 
 **Payout** has two options. With `monthly`, the whole capital is paid out in
@@ -163,7 +163,7 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   withdrawal need and any surplus is credited to the other assets.
 - **AVD-02** An Altersvorsorgedepot can keep taking contributions between an early
   retirement and its payout start. They are raised from ETF and regular Cash assets
-  only, taxed like any sale, after living costs, buffer top-up, purchases and loan
+  only, taxed like any sale, after living costs, buffer refill, purchases and loan
   payments, and never by borrowing. Off by default.
 - **AVD-03** The allowance is 0 at 119 EUR, 60 EUR at 120 EUR, 180 EUR at 360 EUR and
   540 EUR from 1,800 EUR of own contributions a year; the child allowance ends with the
@@ -181,7 +181,7 @@ years (Satz 2 Buchstabe c). Each payout contains both kinds in proportion.
   without the field, or with an invalid value, load as off.
 - **AVD-08** Switched on, contributions end at the payout start; each raises the depot
   by exactly the net sale proceeds, leaves bAV and Notgroschen (up to its buffer
-  amount, if it has one) untouched, is reduced to
+  amount) untouched, is reduced to
   what ETF and Cash cover, and is skipped while there is debt. A contribution year that
   spans the retirement gets one full settlement.
 - **AVD-09** The net one-time payment is in the ETF assets in the first payout month and

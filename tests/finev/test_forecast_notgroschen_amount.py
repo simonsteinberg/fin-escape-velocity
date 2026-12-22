@@ -184,11 +184,26 @@ def test_a_balance_below_the_amount_is_never_drawn() -> None:
     assert result["Buffer"].tolist() == pytest.approx([4_000] * len(result))
 
 
-@pytest.mark.spec("NOTG-04")
-def test_without_an_amount_the_whole_account_is_protected() -> None:
-    result = _run([_buffer(12_500, 0)], monthly=1_000)
+@pytest.mark.parametrize("keep_inflation", [False, True])
+@pytest.mark.spec("NOTG-07")
+def test_an_amount_of_zero_protects_nothing(keep_inflation: bool) -> None:
+    buffer_ = _buffer(
+        12_500,
+        0,
+        500,
+        notgroschen_keep_inflation=keep_inflation,
+        notgroschen_inflation_rate=0.05,
+        annual_gain_rate=0.02,
+    )
+    cash = replace(buffer_, notgroschen=False)
+    etf = _asset(AssetType.ETF, 12_500)
 
-    assert result["Buffer"].tolist() == pytest.approx([12_500] * len(result))
+    result = _run([etf, buffer_], monthly=2_000, retirement_age=61)
+
+    pd.testing.assert_frame_equal(
+        result, _run([etf, cash], monthly=2_000, retirement_age=61)
+    )
+    assert result["Buffer"].iloc[-1] == pytest.approx(0)
 
 
 @pytest.mark.spec("NOTG-01")

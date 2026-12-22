@@ -124,6 +124,7 @@ def default_asset_rows() -> list[dict[str, Any]]:
             current_value=15_000.0,
             annual_gain_rate_pct=default_gain_pct(AssetType.CASH),
             notgroschen=True,
+            notgroschen_target=15_000.0,
         ),
         row(
             name="Inheritance",
@@ -580,7 +581,13 @@ def normalize_asset_row(row: dict[str, Any]) -> dict[str, Any]:
             ),
             0.0,
         )
-    notgroschen_target_raw = row.get("notgroschen_target")
+    # States saved before the buffer amount existed protected the whole
+    # account, so its balance becomes the amount. A saved 0 or an emptied
+    # input keeps nothing.
+    protected = asset_type == AssetType.CASH and notgroschen
+    notgroschen_target_raw = row.get(
+        "notgroschen_target", current_value if protected else 0.0
+    )
     if notgroschen_target_raw in (None, ""):
         notgroschen_target = 0.0
     else:
