@@ -70,17 +70,28 @@ been tried and works. The entered withdrawal has no influence.
   costs, so no higher amount can work. From there, every step of the real plan is tried
   downwards.
 - **A refill can also raise the answer.** If a Notgroschen earns more
-  than the ETFs, its growth above the amount pays for living costs. The plan without
+  than the ETFs, its growth above the amount pays for living costs. A refill can also sell
+  ETF shares within a tax allowance that stays unused while Cash pays, and a shrinking
+  buffer amount frees that money later. The plan without
   refills is then no upper bound. So if a refill is possible, the real plan is bisected too,
   and the downward search starts from the higher of the two results. In theory a still
   higher amount might exist, but the shown amount itself works.
 - **Assumption.** The bisection assumes that, without refills, spending more never
-  leaves more money later. This could fail in theory when the assets run empty in between,
-  because later income is then spread differently across them. The contributions of a voluntary
-  member do not change this: they follow the gains and the interest of the year before, and
-  spending one euro more moves less than one euro of them. The tax on interest does not
-  either, because it is always less than the interest itself. If the assumption failed, a higher amount
-  might exist, but the shown amount itself still works. No such plan is known.
+  leaves more money later. Cash before ETF does not change this: spending one euro more can
+  only use up Cash and sell ETF shares earlier. That can use a tax allowance that would stay
+  unused while Cash pays, and move gains to a year in which they cost a voluntary member no
+  contributions. Both save less than the euro that was spent. The tax on interest does not
+  change it either, because it is always less than the interest itself.
+- **Known exception.** The assumption can fail with several ETFs, or with several Cash
+  assets and no ETF, that earn different rates. Income is credited by balance weight, and in
+  equal parts if all are empty. Example without inflation, tax and insurance: 3,000 EUR in an
+  ETF without growth, an empty ETF that earns 30%, a job of 1,000 EUR a month from 60 to 65
+  and of 500 EUR until 70, a purchase of 4,000 EUR at 61 and an inheritance of 10,000 EUR at
+  62. Up to 910 EUR a month, a small rest stays in the first ETF, which then gets the whole
+  inheritance. From 920 EUR on both ETFs are empty after the purchase, and half of it goes to
+  the better one. So 820 to 910 EUR fail and 920 EUR works, but the page shows 810 EUR. The
+  shown amount itself always works. Trying every amount would find the higher one, but takes
+  hundreds of forecasts for a case that needs an ETF to run empty at the right moment.
 
 ### Scenario
 
@@ -137,7 +148,8 @@ The answers are not saved and not part of the CSV export or the CLI.
   purchase or a loan payment counts only once it leaves too little for living costs.
 - **RET-04** Both answers are right for plans in which a later age or a higher withdrawal
   works differently from its neighbours: no earlier age works, and the first later age that
-  fails is named. They match trying every value in random plans.
+  fails is named. They match trying every value in random plans. The
+  [known exception](#highest-withdrawal) can hide a higher withdrawal.
 - **RET-06** The search changes no input. It works for people who have already retired,
   for start months within a year and for an end age right after the current age.
 - **RET-07** The page shows the answers, their scenario values and the rule above the

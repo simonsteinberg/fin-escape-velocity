@@ -17,7 +17,12 @@ import pytest
 from conftest import config_without_charges
 from test_uncertainty import _random_case
 
-from finev.forecast import borrows_for_living_costs, forecast_wealth
+from finev.forecast import (
+    _simulate,
+    _withdrawable_balances,
+    borrows_for_living_costs,
+    forecast_wealth,
+)
 from finev.models import (
     Asset,
     AssetType,
@@ -386,6 +391,89 @@ def test_withdrawal_matches_trying_everything_with_refills() -> None:
         inputs = _with_amount(_random_inputs(rng), rng)
         highest = _answers(*inputs).withdrawal.entered
         assert highest == _highest_by_trying(inputs, highest + 500)
+
+
+def _free_money(inputs: Inputs, monthly: float) -> list[tuple[float, float]]:
+    """Return the money to live on and the borrowed costs of each month."""
+    profile, assets, plan = inputs
+    return [
+        (
+            sum(_withdrawable_balances(params, state, age).values())
+            - state.debt,
+            state.borrowed_living_costs,
+        )
+        for params, state, age in _simulate(
+            profile,
+            assets,
+            replace(plan, monthly_withdrawal=monthly),
+            top_up_notgroschen=False,
+        )
+    ]
+
+
+@pytest.mark.spec("RET-02")
+@pytest.mark.usefixtures("real_charges")
+def test_spending_more_never_leaves_more_without_refills() -> None:
+    """The assumption of the bisection, for plans with a single ETF."""
+    rng = random.Random(17)
+    months = 0
+    for _ in range(40):
+        profile, assets, plan = _random_inputs(rng)
+        assets = [asset for asset in assets if asset.name != "ETF 1"]
+        monthly = rng.uniform(0, 3_000)
+        more = monthly + rng.choice([10, 100])
+        inputs = (profile, assets, plan)
+        for (less_spent, _), (more_spent, borrowed) in zip(
+            _free_money(inputs, monthly),
+            _free_money(inputs, more),
+            strict=True,
+        ):
+            if borrowed > 0.01:
+                break
+            assert more_spent <= less_spent + 0.01
+            months += 1
+    assert months > 2_000
+
+
+@pytest.mark.spec("RET-02")
+def test_known_exception_with_two_different_etfs() -> None:
+    """A higher amount can work, but the shown amount still works."""
+
+    def etf(name: str, value: float, gain: float) -> Asset:
+        return Asset(name, AssetType.ETF, value, annual_gain_rate=gain)
+
+    def job(gross: float, start: int, end: int) -> Asset:
+        return Asset(
+            f"Job {start}",
+            AssetType.PART_TIME_INCOME,
+            0.0,
+            job_gross_monthly_income=gross,
+            job_start_age=start,
+            job_end_age=end,
+        )
+
+    inputs = (
+        _profile(retirement_age=60, end_age=70),
+        [
+            etf("Slow", 3_000, 0.0),
+            etf("Fast", 0, 0.3),
+            job(1_000, 60, 65),
+            job(500, 65, 70),
+            _house(4_000, 61),
+            Asset(
+                "Estate",
+                AssetType.INHERITANCE,
+                0.0,
+                inheritance_gross_amount=10_000,
+                inheritance_age=62,
+            ),
+        ],
+        _plan(0),
+    )
+    assert _answers(*inputs).withdrawal.entered == 810
+    assert _works(inputs, 60, 810)
+    assert not any(_works(inputs, 60, m) for m in range(820, 920, 10))
+    assert _works(inputs, 60, 920)
 
 
 @pytest.mark.spec("RET-09")
