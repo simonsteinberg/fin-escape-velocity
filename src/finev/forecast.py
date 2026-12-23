@@ -134,6 +134,24 @@ def _compound_growth_multiplier(
     return (1 + monthly_rate) ** months_since_start
 
 
+def price_levels(profile: UserProfile, month_index: pd.Series) -> pd.Series:
+    """Return the price level of months relative to the forecast start.
+
+    Args:
+        profile: User profile with the average inflation rate.
+        month_index: Months since the forecast start.
+
+    Returns:
+        Price level of each month, with the index of ``month_index``. An
+        amount of that month divided by it is in today's money.
+    """
+    return month_index.map(
+        lambda months: _compound_growth_multiplier(
+            profile.average_inflation_rate, months
+        )
+    )
+
+
 def _validate_profile(profile: UserProfile) -> ForecastMetadata:
     """Validate user profile inputs and derive timeline metadata.
 

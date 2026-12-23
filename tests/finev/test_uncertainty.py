@@ -9,7 +9,11 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from finev.forecast import forecast_wealth
+from finev.forecast import (
+    explain_forecast,
+    forecast_wealth,
+    price_levels,
+)
 from finev.models import (
     Asset,
     AssetType,
@@ -21,7 +25,11 @@ from finev.models import (
     WithdrawalPlan,
     with_scenario,
 )
-from finev.uncertainty import scenario_inputs, scenario_total
+from finev.uncertainty import (
+    scenario_inputs,
+    scenario_price_levels,
+    scenario_total,
+)
 
 pytestmark = pytest.mark.usefixtures("no_charges")
 
@@ -315,3 +323,27 @@ def _random_case(
         scenario={"monthly_withdrawal": rng.uniform(0, 5_000)},
     )
     return profile, assets, plan
+
+
+@pytest.mark.spec("SCEN-12")
+def test_each_case_has_the_price_level_of_its_inflation_rate() -> None:
+    profile = UserProfile(
+        current_age_years=60,
+        retirement_age=62,
+        end_age=65,
+        average_inflation_rate=0.10,
+        scenario={"average_inflation_rate": 0.20},
+    )
+    months = pd.Series([0, 12, 24])
+
+    assert price_levels(profile, months).tolist() == pytest.approx(
+        [1.0, 1.1, 1.21]
+    )
+    assert scenario_price_levels(profile, months).tolist() == pytest.approx(
+        [1.0, 1.2, 1.44]
+    )
+    # The engine books its amounts at the same price levels.
+    cashflow = explain_forecast(profile, [_etf()]).cashflow
+    assert price_levels(profile, cashflow["month_index"]).tolist() == (
+        cashflow["price_level"].tolist()
+    )
