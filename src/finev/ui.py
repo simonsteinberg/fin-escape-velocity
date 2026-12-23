@@ -30,6 +30,7 @@ from finev.forecast import (
     first_year_tax_saving,
     forecast_wealth,
 )
+from finev.forecast import price_levels as _price_levels
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -163,15 +164,14 @@ from finev.ui_state import (
 from finev.ui_state import (
     load_cached_state as _load_cached_state,
 )
+from finev.ui_state import load_chart_todays_money as _load_chart_todays_money
 from finev.ui_state import (
     load_color_scheme as _load_color_scheme,
 )
 from finev.ui_state import (
     load_language as _load_language,
 )
-from finev.ui_state import (
-    load_log_scale as _load_log_scale,
-)
+from finev.ui_state import load_log_scale as _load_log_scale
 from finev.ui_state import (
     load_profile_state as _load_profile_state,
 )
@@ -219,6 +219,7 @@ from finev.ui_view import depot_subsidy_note as _depot_subsidy_note
 from finev.ui_view import (
     depot_text_values as _depot_text_values,
 )
+from finev.ui_view import divide_by_price_level as _divide_by_price_level
 from finev.ui_view import (
     export_csv_filename as _export_csv_filename,
 )
@@ -253,6 +254,7 @@ from finev.ui_view import (
     yearly_scenario_band as _yearly_scenario_band,
 )
 from finev.uncertainty import ForecastInputs
+from finev.uncertainty import scenario_price_levels as _scenario_price_levels
 from finev.uncertainty import scenario_total as _scenario_total
 
 _logger = logging.getLogger(__name__)
@@ -1495,6 +1497,7 @@ class _WealthPage:
     color_scheme_button: ui.button
     language_toggle: ui.toggle
     log_scale_toggle: ui.switch
+    chart_todays_money_toggle: ui.switch
     cashflow_panel: _CashflowPanel
 
     def __init__(self) -> None:
@@ -1534,6 +1537,7 @@ class _WealthPage:
         )
         self.log_scale: bool = _load_log_scale(cached_state)
         self.todays_money: bool = _load_todays_money(cached_state)
+        self.chart_todays_money: bool = _load_chart_todays_money(cached_state)
         #: Whether the last forecast had income without an asset for it.
         self._had_uninvested_income = False
         self._age_dependent_notes: list[Callable[[], None]] = []
@@ -2095,6 +2099,17 @@ class _WealthPage:
         self.run_forecast()
         self._save_state("notify.color_scheme_persist_fail")
 
+    def set_chart_todays_money(self, todays_money: bool) -> None:
+        """Show the forecast chart in today's money or that of each year.
+
+        Args:
+            todays_money: ``True`` to divide by the price level.
+        """
+        self.chart_todays_money = todays_money
+        self.run_forecast()
+        # Saved also when the inputs give no forecast.
+        self._save_state()
+
     def _build_file_dialog(self) -> None:
         """Build the File window holding the save/load/delete profile controls.
 
@@ -2416,11 +2431,29 @@ class _WealthPage:
         self.table.update()
 
         self.chart.options["xAxis"]["data"] = age_labels
-        series = _chart_series(rounded, asset_columns, self.log_scale)
-        if scenario is not None:
+        # The chart may show today's money; the table above never does.
+        chart_yearly = display_df
+        total = df["total"]
+        chart_scenario = scenario
+        if self.chart_todays_money:
+            levels = _price_levels(profile, df["month_index"])
+            chart_yearly = _divide_by_price_level(
+                display_df, asset_columns, levels
+            )
+            total = total / levels
+            if scenario is not None:
+                chart_scenario = scenario / _scenario_price_levels(
+                    profile, df["month_index"]
+                )
+        series = _chart_series(
+            chart_yearly[asset_columns].round(0).astype(int),
+            asset_columns,
+            self.log_scale,
+        )
+        if chart_scenario is not None:
             series = _add_scenario_band(
                 series,
-                _yearly_scenario_band(df["total"], scenario, display_df),
+                _yearly_scenario_band(total, chart_scenario, display_df),
                 self.t,
                 self.log_scale,
             )
@@ -2430,17 +2463,21 @@ class _WealthPage:
         )
         self.chart.update()
 
-        final_total = float(df["total"].iloc[-1])
-        self.summary_label.text = self.t("forecast.total").format(
+        final_total = float(total.iloc[-1])
+        self.summary_label.text = self.t(
+            "forecast.total_todays_money"
+            if self.chart_todays_money
+            else "forecast.total"
+        ).format(
             age=profile.end_age,
             amount=_format_currency(final_total, profile.currency),
         )
-        if scenario is not None:
+        if chart_scenario is not None:
             self.summary_label.text += self.t(
                 "forecast.total_scenario"
             ).format(
                 scenario=_format_currency(
-                    float(scenario.iloc[-1]), profile.currency
+                    float(chart_scenario.iloc[-1]), profile.currency
                 )
             )
         self.cashflow_panel.show(explained, profile.currency)
@@ -2517,6 +2554,7 @@ class _WealthPage:
             "language": self.language,
             "color_scheme": self.color_scheme.value,
             "log_scale": self.log_scale,
+            "chart_todays_money": self.chart_todays_money,
             "todays_money": self.todays_money,
             "assets": [_normalize_asset_row(row) for row in self.asset_rows],
             "profile": {
@@ -2914,13 +2952,21 @@ class _WealthPage:
                             self.summary_label = ui.label(
                                 self.t("forecast.none")
                             ).classes("text-sm")
-                            self.log_scale_toggle = ui.switch(
-                                self.t("chart.log_scale"),
-                                value=self.log_scale,
-                                on_change=lambda e: self.set_log_scale(
-                                    e.value
-                                ),
-                            ).props("dense")
+                            with ui.row().classes("items-center gap-4"):
+                                self.log_scale_toggle = ui.switch(
+                                    self.t("chart.log_scale"),
+                                    value=self.log_scale,
+                                    on_change=lambda e: self.set_log_scale(
+                                        e.value
+                                    ),
+                                ).props("dense")
+                                self.chart_todays_money_toggle = ui.switch(
+                                    self.t("cashflow.todays_money"),
+                                    value=self.chart_todays_money,
+                                    on_change=lambda e: (
+                                        self.set_chart_todays_money(e.value)
+                                    ),
+                                ).props("dense")
                         self._build_retirement_answers()
                         # Tight margins keep the age axis in view on laptops.
                         ui.label(self.t("disclaimer.notice")).classes(

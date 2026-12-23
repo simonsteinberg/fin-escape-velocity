@@ -590,6 +590,27 @@ def chart_series(
     ]
 
 
+def divide_by_price_level(
+    yearly: pd.DataFrame, columns: list[str], price_level: pd.Series
+) -> pd.DataFrame:
+    """Return the yearly view with amounts in today's money.
+
+    Args:
+        yearly: Yearly view as returned by :func:`yearly_display_frame`.
+        columns: Columns that hold amounts to convert.
+        price_level: Price level of every month, indexed by ``month_index``.
+
+    Returns:
+        A copy of ``yearly``; each of ``columns`` is divided by the price
+        level of the row's month.
+    """
+    result = yearly.copy()
+    levels = price_level.loc[yearly["month_index"]].to_numpy()
+    for column in set(columns):
+        result[column] = result[column] / levels
+    return result
+
+
 def yearly_scenario_band(
     total: pd.Series, scenario: pd.Series, yearly: pd.DataFrame
 ) -> pd.DataFrame:
