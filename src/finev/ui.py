@@ -30,7 +30,6 @@ from finev.forecast import (
     first_year_tax_saving,
     forecast_wealth,
 )
-from finev.forecast import price_levels as _price_levels
 from finev.i18n import (
     LANGUAGE_TOGGLE_LABELS as _LANGUAGE_TOGGLE_LABELS,
 )
@@ -219,7 +218,6 @@ from finev.ui_view import depot_subsidy_note as _depot_subsidy_note
 from finev.ui_view import (
     depot_text_values as _depot_text_values,
 )
-from finev.ui_view import divide_by_price_level as _divide_by_price_level
 from finev.ui_view import (
     export_csv_filename as _export_csv_filename,
 )
@@ -235,6 +233,7 @@ from finev.ui_view import (
 from finev.ui_view import (
     frame_js as _frame_js,
 )
+from finev.ui_view import in_todays_money as _in_todays_money
 from finev.ui_view import (
     inline_logo_svg as _inline_logo_svg,
 )
@@ -250,6 +249,7 @@ from finev.ui_view import (
 from finev.ui_view import (
     yearly_display_frame as _yearly_display_frame,
 )
+from finev.ui_view import yearly_in_todays_money as _yearly_in_todays_money
 from finev.ui_view import (
     yearly_scenario_band as _yearly_scenario_band,
 )
@@ -2402,6 +2402,25 @@ class _WealthPage:
             explained = explain_forecast(profile, assets, withdrawal)
             df = explained.wealth
             scenario = _scenario_total(profile, assets, withdrawal)
+
+            display_df = _yearly_display_frame(df)
+            asset_columns = _asset_value_columns(assets)
+            # The chart may show today's money; the table never does.
+            chart_yearly = display_df
+            total = df["total"]
+            if self.chart_todays_money:
+                levels = explained.cashflow["price_level"]
+                chart_yearly = _yearly_in_todays_money(
+                    display_df, asset_columns, levels
+                )
+                total = _in_todays_money(total, levels)
+                if scenario is not None:
+                    scenario = _in_todays_money(
+                        scenario,
+                        _scenario_price_levels(
+                            profile, explained.cashflow["month_index"]
+                        ),
+                    )
         except OverflowError:
             ui.notify(self.t("notify.values_too_large"), type="negative")
             return
@@ -2409,7 +2428,6 @@ class _WealthPage:
             ui.notify(str(error), type="negative")
             return
 
-        display_df = _yearly_display_frame(df)
         age_labels = [
             f"{int(age)}" for age in display_df["age_years"].tolist()
         ]
@@ -2420,7 +2438,6 @@ class _WealthPage:
             rounded[numeric_columns].round(0).astype(int)
         )
 
-        asset_columns = _asset_value_columns(assets)
         self.table.columns = _forecast_table_columns(
             asset_columns,
             self.t,
@@ -2431,29 +2448,17 @@ class _WealthPage:
         self.table.update()
 
         self.chart.options["xAxis"]["data"] = age_labels
-        # The chart may show today's money; the table above never does.
-        chart_yearly = display_df
-        total = df["total"]
-        chart_scenario = scenario
-        if self.chart_todays_money:
-            levels = _price_levels(profile, df["month_index"])
-            chart_yearly = _divide_by_price_level(
-                display_df, asset_columns, levels
-            )
-            total = total / levels
-            if scenario is not None:
-                chart_scenario = scenario / _scenario_price_levels(
-                    profile, df["month_index"]
-                )
+        # An asset may be named "total" too; its column is taken once.
+        chart_columns = list(dict.fromkeys(asset_columns))
         series = _chart_series(
-            chart_yearly[asset_columns].round(0).astype(int),
+            chart_yearly[chart_columns].round(0).astype(int),
             asset_columns,
             self.log_scale,
         )
-        if chart_scenario is not None:
+        if scenario is not None:
             series = _add_scenario_band(
                 series,
-                _yearly_scenario_band(total, chart_scenario, display_df),
+                _yearly_scenario_band(total, scenario, display_df),
                 self.t,
                 self.log_scale,
             )
@@ -2472,12 +2477,12 @@ class _WealthPage:
             age=profile.end_age,
             amount=_format_currency(final_total, profile.currency),
         )
-        if chart_scenario is not None:
+        if scenario is not None:
             self.summary_label.text += self.t(
                 "forecast.total_scenario"
             ).format(
                 scenario=_format_currency(
-                    float(chart_scenario.iloc[-1]), profile.currency
+                    float(scenario.iloc[-1]), profile.currency
                 )
             )
         self.cashflow_panel.show(explained, profile.currency)

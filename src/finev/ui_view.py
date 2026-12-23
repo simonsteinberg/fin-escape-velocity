@@ -590,8 +590,29 @@ def chart_series(
     ]
 
 
-def divide_by_price_level(
-    yearly: pd.DataFrame, columns: list[str], price_level: pd.Series
+def in_todays_money(amounts: pd.Series, price_level: pd.Series) -> pd.Series:
+    """Return amounts in today's money.
+
+    Args:
+        amounts: Amounts in the money of their month.
+        price_level: Price level of each month, with the same index.
+
+    Returns:
+        Each amount divided by its price level.
+
+    Raises:
+        OverflowError: If an amount is too large to show in whole euros,
+            as after decades of strongly falling prices.
+    """
+    result = amounts / price_level
+    # Also true for an amount that is not a number.
+    if not (result.abs() < 2.0**63).all():
+        raise OverflowError("An amount in today's money is too large.")
+    return result
+
+
+def yearly_in_todays_money(
+    yearly: pd.DataFrame, columns: Iterable[str], price_level: pd.Series
 ) -> pd.DataFrame:
     """Return the yearly view with amounts in today's money.
 
@@ -601,14 +622,15 @@ def divide_by_price_level(
         price_level: Price level of every month, indexed by ``month_index``.
 
     Returns:
-        A copy of ``yearly``; each of ``columns`` is divided by the price
-        level of the row's month.
+        A copy of ``yearly`` with ``columns`` in today's money.
+
+    Raises:
+        OverflowError: If an amount is too large (:func:`in_todays_money`).
     """
-    result = yearly.copy()
-    levels = price_level.loc[yearly["month_index"]].to_numpy()
-    for column in set(columns):
-        result[column] = result[column] / levels
-    return result
+    levels = price_level.loc[yearly["month_index"]].reset_index(drop=True)
+    return yearly.assign(
+        **{name: in_todays_money(yearly[name], levels) for name in columns}
+    )
 
 
 def yearly_scenario_band(

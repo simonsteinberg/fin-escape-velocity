@@ -200,3 +200,101 @@ def test_the_switch_loads_from_new_and_old_states() -> None:
     assert load_chart_todays_money({"chart_todays_money": True}) is True
     assert load_chart_todays_money({"todays_money": True}) is False
     assert load_chart_todays_money(None) is False
+
+
+@pytest.mark.spec("UI-11")
+def test_the_months_of_the_starting_age_count(built: _Page) -> None:
+    _save(built, current_age_months=7)
+
+    def check(page: _WealthPage) -> None:
+        page.chart_todays_money_toggle.value = True
+        # 5 and 65 months after the start at 60 years and 7 months.
+        assert _lines(page)["total"][:2] == [90_000, 86_496]
+        assert _lines(page)["total"][-1] == 53_707
+
+    built.run(check)
+
+
+@pytest.mark.spec("UI-11")
+def test_the_exact_amounts_are_divided_before_rounding(built: _Page) -> None:
+    built.save(
+        chart_todays_money=True,
+        assets=[STATE["assets"][0] | {"current_value": 1.4}],
+        # One euro buys ten times as much after every year.
+        profile=STATE["profile"] | {"average_inflation_rate_pct": -90.0},
+        withdrawal=STATE["withdrawal"] | {"monthly_withdrawal": 0.0},
+    )
+
+    def check(page: _WealthPage) -> None:
+        assert _lines(page)["total"][:3] == [1, 14, 140]
+
+    built.run(check)
+
+
+@pytest.mark.spec("UI-11")
+@pytest.mark.parametrize("todays_money", [False, True])
+def test_an_asset_may_be_named_total(built: _Page, todays_money: bool) -> None:
+    built.save(
+        chart_todays_money=todays_money,
+        assets=[STATE["assets"][0] | {"name": "total"}],
+        withdrawal=STATE["withdrawal"] | {"monthly_withdrawal": 0.0},
+    )
+
+    def check(page: _WealthPage) -> None:
+        assert _lines(page)["total"] == (
+            _DEFLATED if todays_money else _NOMINAL
+        )
+
+    built.run(check)
+
+
+@pytest.mark.spec("UI-11")
+@pytest.mark.parametrize("rate", [-50.0, -99.9])
+@pytest.mark.parametrize("in_scenario", [False, True])
+def test_amounts_too_large_to_show_are_refused(
+    built: _Page,
+    monkeypatch: pytest.MonkeyPatch,
+    rate: float,
+    in_scenario: bool,
+) -> None:
+    key = "average_inflation_rate_pct"
+    _save(
+        built,
+        current_age_years=20,
+        end_age=121,
+        **({"scenario": {key: rate}} if in_scenario else {key: rate}),
+    )
+    notes: list[str] = []
+    monkeypatch.setattr(
+        "finev.ui.ui.notify", lambda text, **kwargs: notes.append(text)
+    )
+
+    def check(page: _WealthPage) -> None:
+        lines = _lines(page)
+        notes.clear()
+        page.chart_todays_money_toggle.value = True
+        assert notes == [page.t("notify.values_too_large")]
+        assert _lines(page) == lines
+
+    built.run(check)
+    # The choice is saved without a forecast, and the page still opens.
+    assert json.loads(built.path.read_text())["chart_todays_money"] is True
+    built.run(lambda page: None)
+
+
+@pytest.mark.spec("SCEN-12")
+def test_the_log_floor_applies_to_the_scenario_area(built: _Page) -> None:
+    built.save(
+        log_scale=True,
+        chart_todays_money=True,
+        assets=[STATE["assets"][0] | {"current_value": 5.0}],
+        profile=STATE["profile"]
+        | {"scenario": {"average_inflation_rate_pct": 100.0}},
+        withdrawal=STATE["withdrawal"] | {"monthly_withdrawal": 0.0},
+    )
+
+    def check(page: _WealthPage) -> None:
+        area = page.chart.options["series"][-1]["data"]
+        assert [low for _, low, _ in area] == [5, 2, 1, 1, 1, 1, 1]
+
+    built.run(check)

@@ -64,7 +64,9 @@ summary line follows the toggle, and the line then says that it is in today's mo
 scenario total is divided by the price level of the scenario
 ([uncertainty.md](uncertainty.md)). The yearly table and the CSV export stay in the money
 of each year. The choice is saved like the log scale (`chart_todays_money`); a state saved
-before the toggle existed loads with it off. It is independent of the toggle of the
+before the toggle existed loads with it off. If an amount in today's money is too large to
+show, after decades of strongly falling prices, a message says so and the outputs stay as
+they were. The toggle is independent of the toggle of the
 living costs ([cashflow.md](cashflow.md)).
 
 A **log-scale toggle** (a `ui.switch` next to the summary label) switches the
