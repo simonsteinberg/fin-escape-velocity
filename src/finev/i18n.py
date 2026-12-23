@@ -300,6 +300,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.table": "Yearly table",
         "forecast.none": "No forecast yet.",
         "forecast.total": "Total at age {age}: {amount}",
+        "forecast.total_todays_money": (
+            "Total at age {age} in today's money: {amount}"
+        ),
         "forecast.total_scenario": " (scenario: {scenario})",
         "chart.scenario": "{value} (scenario: {scenario})",
         # Who pays for the living costs, and the check of one year
@@ -535,7 +538,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "your total and the total of the scenario, with all sliders at "
             "once and for the whole time. It appears as soon as a slider "
             "changes a rate. The scenario says nothing about how likely a "
-            "result is."
+            "result is. In today's money divides the lines by the rise of "
+            "prices since today, at your inflation rate, and the scenario "
+            "by that at its own inflation rate."
         ),
         "panel.pension.help": (
             "German state pension (DRV) inputs: your current gross annual "
@@ -860,6 +865,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "forecast.table": "Jahrestabelle",
         "forecast.none": "Noch keine Prognose.",
         "forecast.total": "Gesamt mit {age}: {amount}",
+        "forecast.total_todays_money": (
+            "Gesamt mit {age} in heutigem Geld: {amount}"
+        ),
         "forecast.total_scenario": " (Szenario: {scenario})",
         "chart.scenario": "{value} (Szenario: {scenario})",
         # Wer den Lebensunterhalt bezahlt, und die Probe eines Jahres
@@ -1126,7 +1134,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Gesamtvermögen und dem des Szenarios, mit allen Reglern "
             "zugleich und über die ganze Zeit. Er erscheint, sobald ein "
             "Regler einen Satz ändert. Das Szenario sagt nichts darüber, wie "
-            "wahrscheinlich ein Ergebnis ist."
+            "wahrscheinlich ein Ergebnis ist. In heutigem Geld teilt die "
+            "Linien durch den Preisanstieg seit heute mit deiner Inflation "
+            "und das Szenario durch den mit seiner eigenen Inflation."
         ),
         "panel.pension.help": (
             "Eingaben zur gesetzlichen Rente (DRV): aktuelles "

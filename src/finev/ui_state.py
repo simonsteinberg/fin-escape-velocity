@@ -298,6 +298,23 @@ def load_log_scale(cached_state: dict[str, Any] | None) -> bool:
     return bool(cached_state.get("log_scale", False))
 
 
+def load_chart_todays_money(cached_state: dict[str, Any] | None) -> bool:
+    """Load whether the forecast chart is shown in today's money.
+
+    Stored like the log-scale preference (:func:`load_log_scale`). A state
+    saved before the switch existed has no such key and gets ``False``.
+
+    Args:
+        cached_state: The loaded cache dict, or ``None`` when no cache exists.
+
+    Returns:
+        ``True`` when the chart amounts should be divided by the price level.
+    """
+    if not cached_state:
+        return False
+    return bool(cached_state.get("chart_todays_money", False))
+
+
 def load_todays_money(cached_state: dict[str, Any] | None) -> bool:
     """Load whether the living costs are shown in today's money.
 

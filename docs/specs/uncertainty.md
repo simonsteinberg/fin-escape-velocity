@@ -112,6 +112,10 @@ edges through the axis itself, so it works on both scales and is clipped to the 
 area. On the log axis its values get the same 1 € minimum as the lines. It uses the same
 curve as the smoothed lines, so one edge runs exactly along the total line.
 
+In today's money ([web-ui.md](web-ui.md)) the forecast total is divided by the price level
+of the entered inflation rate and the scenario total by that of the scenario inflation
+rate, so each is what the money buys in its own case.
+
 The area shares the name of the total line, so ECharts gives both one color (in both
 schemes) and one legend entry that hides and shows them together. It comes last, so no
 line changes its color. The total's tooltip entry reads `1,670,724 (scenario:
@@ -200,3 +204,6 @@ title has a help icon that explains the area.
   value of that tile and of no other, keeps the entered values, puts the sliders on the
   entered values, runs the forecast once and saves. The button is disabled while the
   tile has no scenario value.
+- **SCEN-12** In today's money the area, the tooltip and the summary line divide the
+  scenario total by the price level of the scenario inflation rate, and the forecast total
+  by that of the entered one.

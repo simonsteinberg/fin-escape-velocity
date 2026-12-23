@@ -309,6 +309,27 @@ def test_field_labels_fit_their_column(browser: Browser, app_url: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.spec("UI-11")
+def test_the_chart_switches_fit_on_a_phone(
+    browser: Browser, app_url: str, tmp_path: Path, language: str
+) -> None:
+    (tmp_path / "state.json").write_text(json.dumps({"language": language}))
+    t = make_translator(language)
+    page = _open(browser, app_url, width=390)
+    chart = page.locator(".fev-output", has=page.locator(".fev-chart")).first
+
+    for key in ("cashflow.todays_money", "chart.log_scale"):
+        switch = chart.get_by_role("switch", name=t(key))
+        expect(switch).to_be_visible()
+        assert switch.evaluate("""(element) => {
+            const box = element.getBoundingClientRect();
+            const label = element.querySelector(".q-toggle__label");
+            return box.left >= 0 && box.right <= innerWidth
+              && label.scrollWidth <= label.clientWidth;
+          }""")
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
 @pytest.mark.spec("SCEN-01")
 def test_sliders_fit_on_a_phone(
     browser: Browser, app_url: str, tmp_path: Path, language: str

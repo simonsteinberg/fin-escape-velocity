@@ -10,6 +10,10 @@ version is retired.
 
 ## [Unreleased]
 
+### Added
+
+- The forecast chart has an "In today's money" switch next to the log scale. It divides every line and the amounts of the summary line by the price level of the average inflation rate, and the scenario total by that of the scenario inflation rate. The yearly table and the CSV export stay in the money of each year. The choice is saved.
+
 ## [0.12.0] - 2026-12-22
 
 ### Added

@@ -11,7 +11,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from finev.forecast import forecast_wealth
+from finev.forecast import forecast_wealth, price_levels
 from finev.models import (
     Asset,
     UserProfile,
@@ -103,3 +103,19 @@ def scenario_total(
     if inputs is None:
         return None
     return forecast_wealth(*inputs)["total"]
+
+
+def scenario_price_levels(
+    profile: UserProfile, month_index: pd.Series
+) -> pd.Series:
+    """Return the price levels of the scenario.
+
+    Args:
+        profile: User profile, with its scenario values.
+        month_index: Months since the forecast start.
+
+    Returns:
+        The :func:`~finev.forecast.price_levels` at the scenario inflation
+        rate, which is the entered one when the slider does not change it.
+    """
+    return price_levels(with_scenario(profile), month_index)
