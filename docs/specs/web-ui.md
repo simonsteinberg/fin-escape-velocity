@@ -57,6 +57,16 @@ panel scrolls as a whole. The ECharts chart is pinned to its fixed 500px height
 or control in the inputs keeps the scroll position of its frame, also when it
 rebuilds the asset rows: the new rows replace the old ones in one step.
 
+An **"In today's money" toggle** (a `ui.switch` next to the log-scale toggle, off by
+default) divides every line of the forecast chart by the price level of its month: the
+average inflation rate, compounded from the start of the forecast. The amount in the
+summary line follows the toggle, and the line then says that it is in today's money. The
+scenario total is divided by the price level of the scenario
+([uncertainty.md](uncertainty.md)). The yearly table and the CSV export stay in the money
+of each year. The choice is saved like the log scale (`chart_todays_money`); a state saved
+before the toggle existed loads with it off. It is independent of the toggle of the
+living costs ([cashflow.md](cashflow.md)).
+
 A **log-scale toggle** (a `ui.switch` next to the summary label) switches the
 capital (y) axis between a linear and a logarithmic scale live —
 `set_log_scale` swaps the `yAxis` config (`ui_view.chart_y_axis`), re-runs the
@@ -203,6 +213,9 @@ inputs surface as a negative notification and emit no download.
   block, because colors belong to the series.
 - **The age axis stays in view on laptops.** The rows of a card stand closer together to
   make up for its padding. Rejected: a lower chart.
+- **The forecast chart has its own toggle for today's money.** Rejected: one toggle for
+  both charts, because a control in one card would change another card that may be out of
+  view; dividing the table too, because it would no longer match the CSV export.
 
 ## Requirements
 
@@ -245,3 +258,9 @@ inputs surface as a negative notification and emit no download.
   between them. The surface and the border differ from the panel behind the cards. The
   yearly table has no second frame. The forecast chart keeps its height of 500px and ends
   at most 800px below the top of a window 1280px wide.
+- **UI-11** A toggle shows every line of the forecast chart and the amounts of the summary
+  line in today's money, on both scales: each month divided by its price level. The first
+  point stays the same, and with an inflation rate of 0 nothing changes. The summary line
+  says when it is in today's money. The yearly table, the CSV export and the chart of the
+  living costs do not change. The toggle is off by default, saved and restored, and older
+  saved states load. Its label is translated and not cut off at 390px.
